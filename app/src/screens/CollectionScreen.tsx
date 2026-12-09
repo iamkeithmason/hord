@@ -49,8 +49,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       const on = !summary?.pinned;
       await api("pin", { id: slug, pinned: on });
       await refreshOutline();
-      toast(on ? "Pinned. It's on the home screen now." : "Unpinned.");
-    } catch (e) { fail(e); }
+      toast(on ? "Pinned. It's on the home screen now." : "Unpinned.", { undo: () => api("pin", { id: slug, pinned: !on }) });
+    } catch (e) { fail(e, togglePin); }
   }
   const [col, setCol] = useState<Collection | null>(null);
   const [view, setView] = useState<View | null>(null);
@@ -211,9 +211,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     try {
       const out = withTimes(col!, await api<Rec>("update", { id: rec.id, properties: { [p.key]: value } }));
       setRows(swap(out)); setClosed(swap(out));
+      // A status that closes the row can be taken back (HORD-36).
+      const was = valueOf(before, p);
+      const shut = (v: unknown) => p.options?.find((o) => o.name === v)?.group === "complete";
+      if (p.type === "status" && shut(value) && !shut(was))
+        toast(`Marked ${value}.`, { undo: () => api("update", { id: rec.id, properties: { [p.key]: was ?? null } }) });
     } catch (e) {
       setRows(swap(before)); setClosed(swap(before));
-      fail(e);
+      fail(e, () => saveCell(before, p, value));
     }
   }
 

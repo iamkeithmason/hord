@@ -20,17 +20,21 @@ export function PropertiesPopover({ col, view, shown, hidden, onChanged }: {
   const keys = shown.map((p) => p.key);
   const full: string[] = view.config?.columns ?? col.schema.map((p) => p.key);
 
-  async function run(body: Record<string, unknown>, done: string) {
+  // Every change here can be taken back from its toast (HORD-36): the view's columns go back as they were.
+  const col0 = [...full];
+  const call = (body: Record<string, unknown>) => api("column", { collection: col.slug, view: view.id, ...body });
+  async function run(body: Record<string, unknown>, done: string, undo: () => Promise<unknown>) {
     setBusy(true);
-    try { await api("column", { collection: col.slug, view: view.id, ...body }); await onChanged(); toast(done); }
-    catch (e) { fail(e); } finally { setBusy(false); }
+    const go = async () => { await call(body); await onChanged(); toast(done, { undo }); };
+    try { await go(); } catch (e) { fail(e, go); } finally { setBusy(false); }
   }
+  const back = () => call({ op: "order", columns: col0 });
   const drop = (e: DragEvent, before: string | null) => {
     e.preventDefault();
     const key = dragging; setDragging(null); setOver(null);
     if (!key || key === before) return;
     const next = moveBefore(keys, key, before);
-    if (next.join() !== keys.join()) run({ op: "order", columns: reorder(full, keys, next) }, "Columns reordered.");
+    if (next.join() !== keys.join()) run({ op: "order", columns: reorder(full, keys, next) }, "Columns reordered.", back);
   };
 
   return (
@@ -49,7 +53,7 @@ export function PropertiesPopover({ col, view, shown, hidden, onChanged }: {
               onDrop={(e) => { e.stopPropagation(); drop(e, p.key); }}>
               <Icon name="dots-six-vertical" className="grip" /><Icon name={typeIcon(p)} /><span className="lbl">{p.name}</span>
               <button type="button" className="icon-btn" aria-label={`Hide ${p.name}`} disabled={busy}
-                onClick={() => run({ op: "hide", key: p.key }, `${p.name} is hidden in this view.`)}><Icon name="eye" /></button>
+                onClick={() => run({ op: "hide", key: p.key }, `${p.name} is hidden in this view.`, async () => { await call({ op: "show", key: p.key }); await back(); })}><Icon name="eye" /></button>
             </li>
           ))}
         </ul>
@@ -59,7 +63,7 @@ export function PropertiesPopover({ col, view, shown, hidden, onChanged }: {
             {hidden.map((p) => (
               <li key={p.key} className="off"><span className="grip" /><Icon name={typeIcon(p)} /><span className="lbl">{p.name}</span>
                 <button type="button" className="icon-btn" aria-label={`Show ${p.name}`} disabled={busy}
-                  onClick={() => run({ op: "show", key: p.key }, `${p.name} is showing again.`)}><Icon name="eye-slash" /></button></li>
+                  onClick={() => run({ op: "show", key: p.key }, `${p.name} is showing again.`, () => call({ op: "hide", key: p.key }))}><Icon name="eye-slash" /></button></li>
             ))}
           </ul>
         </>}

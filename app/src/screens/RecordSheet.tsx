@@ -65,10 +65,13 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
   }
 
   async function setStatus(sp: PropDef, name: string, message: string, shut: boolean) {
+    const was = state.current.rec.properties?.[sp.name] ?? null;
     saver.change(`p.${sp.key}`, name, 0);
     await saver.flush();
     if (saver.patch) return; // the save failed; the sheet shows why
-    toast(message);
+    const id = state.current.id;
+    // Closing a row can be taken back from the toast (HORD-36).
+    toast(message, shut && id ? { undo: () => api("update", { id, properties: { [sp.name]: was } }) } : undefined);
     if (shut) onClose(true, col.slug, state.current.id);
     else setRec({ ...state.current.rec });
   }
