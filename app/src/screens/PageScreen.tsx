@@ -88,7 +88,9 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         ...(area ? [{ href: `/a/${area.slug}`, label: area.name, icon: area.icon }] : []),
         ...trail.map((t) => ({ href: `/r/${t.id}`, label: t.title, ...((t as any).icon ? { icon: (t as any).icon } : {}) })),
       ]} title={page.title || "New page"}
-        add={page.id ? { label: "New page inside this one", run: () => go(`/new-page?parent=${page.id}&area=${page.area}`) } : undefined}>
+        add={page.id ? { label: "New page inside this one", icon: "file-plus", run: () => go(`/new-page?parent=${page.id}&area=${page.area}`) } : undefined}
+        more={page.id && area ? [{ id: "add-page", label: `New page in ${area.name}`, icon: "file-text", run: () => go(`/new-page?area=${area.slug}`) },
+          { id: "add-table", label: `New table in ${area.name}`, icon: "table", run: () => go(`/a/${area.slug}?new=table`) }] : undefined}>
         <span className="spacer" />
         <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
         {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>

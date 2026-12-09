@@ -3,6 +3,9 @@
 import { createContext, useContext } from "react";
 
 export interface Crumb { href: string; label: string; icon?: string }
-export interface Head { trail: Crumb[]; title?: string; add?: { label: string; run: () => void } }
+// add: the screen's main new thing. more: the other new things the + offers in its menu (HORD-38), e.g. a page or a
+// table in this area. Home has neither: it stays clean (Keith, 9 Dec).
+export interface AddItem { id: string; label: string; icon: string; run: () => void }
+export interface Head { trail: Crumb[]; title?: string; add?: { label: string; icon?: string; run: () => void }; more?: AddItem[] }
 export const HeadContext = createContext<{ setHead: (h: Head) => void }>({ setHead: () => {} });
 export const useHead = () => useContext(HeadContext);
