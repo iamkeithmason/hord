@@ -4,7 +4,7 @@ name: checks
 on: [push, pull_request]
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # Playwright's browser dependencies are not packaged for 26.04 yet
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
