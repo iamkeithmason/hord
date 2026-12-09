@@ -136,6 +136,16 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     go(`/r/${id}`);
   };
 
+  // Keith folds a group away from its heading (9 Dec); each view remembers which groups are folded.
+  const foldKey = `groups.${col?.slug}.${view?.id}`;
+  const [folded, setFolded] = useState<string[]>([]);
+  useEffect(() => { try { setFolded(JSON.parse(local.get(foldKey) ?? "[]")); } catch { setFolded([]); } }, [foldKey]);
+  const fold = (name: string) => setFolded((f) => {
+    const next = f.includes(name) ? f.filter((x) => x !== name) : [...f, name];
+    local.set(foldKey, JSON.stringify(next));
+    return next;
+  });
+
   if (!col || !view) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
 
   const cols = columns(col, view);
@@ -170,8 +180,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const gp = groupProp(col, view);
   const gs: RowGroup[] = rows ? [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])] : [];
 
-  const groupHead = (g: RowGroup) => (
-    <div className="gh">{g.mark !== undefined && <Gem mark={g.mark} />}<h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></div>
+  const groupHead = (g: RowGroup, canFold = false) => (
+    <div className="gh">{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
+      aria-label={folded.includes(g.name) ? `Show ${g.name}` : `Fold ${g.name} away`} onClick={() => fold(g.name)}>
+      <Icon name={folded.includes(g.name) ? "caret-right" : "caret-down"} solid /></button>}
+      {g.mark !== undefined && <Gem mark={g.mark} />}<h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></div>
   );
   // A group of options wears the same pill as its cells, so the heading and the column read as one (Keith, 9 Dec).
   const headPill = (g: RowGroup): PropDef | null => g.mark !== undefined ? statusProp(col) ?? null
@@ -233,8 +246,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         </div>
         {gs.map((g) => (
           <section key={g.name} className="grp" aria-label={g.name}>
-            {groupHead(g)}
-            {g.rows.length ? g.rows.map((rec) => (
+            {groupHead(g, true)}
+            {folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
               <div key={rec.id} className="tr row" role="row">
                 <span className="td t" role="rowheader"><a className="tl" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
                 {cols.map((p) => cell(rec, p))}

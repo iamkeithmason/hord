@@ -196,6 +196,11 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .gh h2 { font: var(--t-group); margin: 0; }
 .gh .n { font: var(--t-caption); color: var(--mute); }
 .gh h2 .pill { vertical-align: middle; }
+.gh-fold { display: grid; place-items: center; width: var(--tap); height: var(--tap); margin: calc(-1 * var(--sp-5)) 0 calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5)); padding: 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--mute); }
+.gh-fold .ic { width: var(--icon-sm); height: var(--icon-sm); }
+@media (pointer: fine) { .gh-fold { width: var(--sp-12); height: var(--sp-12); margin: 0; } }
+.gh-fold:focus-visible { outline: 2px solid var(--focus); }
+@media (hover: hover) and (pointer: fine) { .gh-fold:hover { background: var(--field-strong); color: var(--ink); } }
 .grp:first-of-type .gh { padding-top: 12px; }
 .empty { color: var(--mute); padding: 8px 2px 12px; font: var(--t-body); margin: 0; }
 @media (min-width: 900px) {

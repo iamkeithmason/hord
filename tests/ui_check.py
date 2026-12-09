@@ -350,6 +350,15 @@ def run():
                     cur = page.eval_on_selector_all("#tree [aria-current]", "els => els.map(e => e.textContent.trim())")
                     check(cur == ["Parked actions"] and page.locator("#tree .tree-view").count() == 0, f"{label}: with its views folded the table is the active row ({cur})")
                     page.click('#tree .disc[aria-expanded="false"]')
+                    # Keith, 9 Dec: a group folds away from its heading, and the view remembers it.
+                    before = page.locator("main .tr.row").count()
+                    page.locator("main .grp").first.locator(".gh-fold").click()
+                    folded = page.locator("main .grp").first.locator(".tr.row").count()
+                    page.reload(); page.wait_for_selector("main .gh")
+                    kept = page.locator("main .grp").first.locator(".gh-fold").get_attribute("aria-expanded")
+                    check(folded == 0 and page.locator("main .tr.row").count() < before and kept == "false", f"{label}: a group folds away and stays folded ({before}, {folded}, {kept})")
+                    page.locator("main .grp").first.locator(".gh-fold").click()
+                    page.wait_for_function(f"document.querySelectorAll('main .tr.row').length === {before}")
                     # The title's icon buttons and the view tools share one size and one right edge.
                     rows = page.evaluate("""(() => { const r = (sel) => [...document.querySelectorAll(sel)].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.right)]; });
                       return [r('#pin-btn, #move-btn'), r('.views .view-tool')]; })()""")
