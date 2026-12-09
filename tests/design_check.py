@@ -249,7 +249,8 @@ def main():
     allowed = lambda f: set(base.get(f, [])) | set(base.get("exceptions", {}).get(f, {}).keys())
     new = [(f, v) for f in FAMILIES for v in off[f] if v not in allowed(f)] + \
           [("source", v) for v in src if v not in set(base.get("source", []))]
-    warn = sum(len(off[f]) for f in FAMILIES) + len(src) - len(new)
+    warn = sum(1 for f in FAMILIES for v in off[f] if v in set(base.get(f, []))) + sum(1 for v in src if v in set(base.get("source", [])))
+    excused = sum(1 for f in FAMILIES for v in off[f] if v in base.get("exceptions", {}).get(f, {}))
     for f, v in new:
         d = inv.get(f, {}).get(v, {})
         print(f"  NEW  {f}: {v}  ({', '.join(d.get('where', [])[:2])} {', '.join(d.get('examples', [])[:2])})")
@@ -258,7 +259,7 @@ def main():
         caught = [w for w in want if any(w in v for _, v in new)]
         print(f"selftest: caught {len(caught)} of {len(want)} planted values {caught}")
         return 0 if len(caught) == len(want) else 1
-    print(f"design check: {len(new)} new drift, {warn} baseline values still to fix")
+    print(f"design check: {len(new)} new drift, {warn} baseline values still to fix, {excused} exceptions with reasons")
     return 1 if new else 0
 
 
