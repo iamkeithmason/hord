@@ -338,6 +338,11 @@ def run():
                     page.click("#col-icon")
                     page.wait_for_selector("#icons .icon-pick")
                     check(page.locator("#icons .icon-pick").count() == 120, f"{label}: the picker opens on the first 120 icons")
+                    # HORD-27: on a computer the picker opens beside the icon it changes, not across the screen.
+                    near = page.evaluate("""(() => { const t = document.querySelector('#col-icon').getBoundingClientRect(), p = document.querySelector('#icons').getBoundingClientRect();
+                      return { dx: Math.round(p.left - t.left), dy: Math.round(p.top - t.bottom), scrim: !!document.querySelector('.scrim') }; })()""")
+                    check(0 <= near["dy"] <= 16 and abs(near["dx"]) <= 16 and not near["scrim"], f"{label}: the icon picker opens as a popover under the icon ({near})")
+                    page.screenshot(path=str(SHOTS / f"icons-open-{w}-{scheme}.png"), full_page=False)
                     page.fill("#icon-q", "push pin")
                     page.wait_for_selector('#icons .icon-pick[aria-label="push pin"]')
                     check(page.locator('#icons .icon-pick[aria-pressed="true"]').get_attribute("aria-label") == "push pin", f"{label}: the picker marks the current icon")
