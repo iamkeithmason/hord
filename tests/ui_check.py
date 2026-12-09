@@ -335,7 +335,7 @@ def run():
                     x = page.evaluate("document.querySelector('a.tl').getBoundingClientRect().left")
                     check(abs(x) < 20, f"{label}: the Action column stays pinned when swiped ({round(x)})")
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 0")
-                st = page.evaluate("(() => { const r = document.querySelector('#col-icon .sf').getBoundingClientRect(); return r.width * r.height; })()")
+                st = page.evaluate("(() => { const r = document.querySelector('#col-icon .st').getBoundingClientRect(); return r.width * r.height; })()")
                 check(st > 50, f"{label}: the collection icon draws")
                 if w >= 900:
                     check(page.locator("#tree .tree-view").count() == len(VIEWS), f"{label}: the tree lists the table's views beneath it")
@@ -343,7 +343,10 @@ def run():
                     # HORD-20: the stone opens the picker; a word narrows it; a tap sets it.
                     page.click("#col-icon")
                     page.wait_for_selector("#icons .icon-pick")
-                    check(page.locator("#icons .icon-pick").count() == 120, f"{label}: the picker opens on the first 120 icons")
+                    groups = page.eval_on_selector_all("#icons .icon-tray section", "els => els.map(e => e.getAttribute('aria-label'))")
+                    check(groups == ["Work", "Writing", "Home", "Nature", "Places", "Things"] and page.locator("#icons .icon-pick").count() == 48,
+                          f"{label}: the picker opens on Keith's tray of 48 in six groups ({groups})")
+                    check(page.locator("#icons use[href$='#t']").count() == 48, f"{label}: tray icons are Phosphor Light")
                     # HORD-27: on a computer the picker opens beside the icon it changes, not across the screen.
                     near = page.evaluate("""(() => { const t = document.querySelector('#col-icon').getBoundingClientRect(), p = document.querySelector('#icons').getBoundingClientRect();
                       return { dx: Math.round(p.left - t.left), dy: Math.round(p.top - t.bottom), scrim: !!document.querySelector('.scrim') }; })()""")
@@ -361,7 +364,11 @@ def run():
                     page.wait_for_selector("#icons", state="detached")
                     sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'set_icon')")
                     check(sent and sent[-1].get("collection") == "parked-actions" and sent[-1].get("icon") == "leaf", f"{label}: the pick is kept ({sent})")
-                    href = page.get_attribute("#col-icon use.sf", "href")
+                    page.click("#col-icon")
+                    page.wait_for_selector('#icons section[aria-label="Recent"] .icon-pick[aria-label="leaf"]')
+                    check(True, f"{label}: a picked icon joins the Recent row")
+                    page.keyboard.press("Escape")
+                    href = page.get_attribute("#col-icon use.st", "href")
                     check(href and "/leaf.svg" in href, f"{label}: the new icon shows at once ({href})")
                 check(page.locator(".tr.row .gem").count() == page.locator(".tr.row .td.st").count() and page.locator(".tr.row > .gem").count() == 0, f"{label}: lozenges only in the Status cell")
                 audit(page, f"{label} table")
@@ -473,7 +480,7 @@ def run():
                     page.click("#page-icon")
                     page.fill("#icon-q", "compass")
                     page.click('#icons .icon-pick[aria-label="compass"]')
-                    page.wait_for_selector('#page-icon use.sf[href*="/compass.svg"]', timeout=5000)
+                    page.wait_for_selector('#page-icon use.st[href*="/compass.svg"]', timeout=5000)
                     check(True, f"{label}: the page shows its new stone")
                     page.screenshot(path=str(SHOTS / f"page-icon-{w}-{scheme}.png"), full_page=False)
                     page.click("#page-icon")
@@ -528,8 +535,8 @@ def run():
                     page.wait_for_selector('#icons .icon-pick[aria-label="book open"]')
                     page.click('#icons .icon-pick[aria-label="book open"]')
                     page.wait_for_selector("#icons", state="detached")
-                    page.wait_for_selector('#area-icon use.sf[href*="book-open"]', timeout=5000)
-                    href = page.get_attribute("#area-icon use.sf", "href")
+                    page.wait_for_selector('#area-icon use.st[href*="book-open"]', timeout=5000)
+                    href = page.get_attribute("#area-icon use.st", "href")
                     check(href and "/book-open.svg" in href, f"{label}: an area's icon changes from its stone ({href})")
 
                 if scheme == "light":
