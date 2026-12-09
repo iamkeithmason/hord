@@ -8,6 +8,7 @@ import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Gem, Icon, PinnedIcon, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
 
 const PAGE = 100;
@@ -26,6 +27,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const { fail, outline, refreshOutline, toast } = useApp();
   const { go } = useNav();
   const [moving, setMoving] = useState(false);
+  const [picking, setPicking] = useState(false);
   const summary = collectionOf(outline, slug);
   const home = summary?.area ? areaOf(outline, summary.area) : null;
   async function togglePin() {
@@ -190,12 +192,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           ))}
         </nav>
       }>
-        <h1 className="title-h"><span id="col-icon" className="col-icon"><Stone name={col.icon} /></span><span id="col-name">{col.name}</span></h1>
+        <h1 className="title-h"><button type="button" id="col-icon" className="icon-btn stone-btn" aria-label="Change icon" onClick={() => setPicking(true)}><Stone name={col.icon} /></button><span id="col-name">{col.name}</span></h1>
         <span className="spacer" />
         <button type="button" className="icon-btn" id="pin-btn" aria-label={summary?.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!summary?.pinned} onClick={togglePin}>
           {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>
         <button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button>
       </TopBar>
+      <IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
+        onPicked={(icon) => setCol((c) => (c ? { ...c, icon } : c))} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>

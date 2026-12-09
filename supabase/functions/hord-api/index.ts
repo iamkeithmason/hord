@@ -6,7 +6,7 @@ import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
   Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
-  move, outline, pageOut, queryRecords, recordOut, searchRecords, setPinned, updateRecord,
+  move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, updateRecord,
 } from "../_shared/store.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
@@ -39,6 +39,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   create_page: async (b) => createPage(b, APP),
   move: async (b) => move(b, APP),
   pin: async (b) => setPinned(b, APP),
+  set_icon: async (b) => setIcon(b, APP),
   create: async (b) => createRecords(await getCollection(b.collection), b.records, APP),
   update: async (b) => {
     const out: any = await updateRecord(b.id, b, APP);

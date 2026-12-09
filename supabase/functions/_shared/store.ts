@@ -416,4 +416,20 @@ export async function setPinned(args: { id?: string; pinned?: boolean }, who: Ac
   return { id: ref, pinned: on };
 }
 
+// A table's or an area's icon: a Phosphor name, drawn as a stone. The app offers only names it ships.
+export async function setIcon(args: { collection?: string; area?: string; icon?: string }, who: Actor) {
+  const icon = String(args.icon ?? "");
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(icon) || icon.length > 60) throw new HordError(`"${icon}" isn't an icon name.`, "invalid");
+  if (args.area) {
+    const a = await getArea(String(args.area));
+    await sql`update hord.areas set icon = ${icon} where id = ${a.id}`;
+    await logEvent(who, "icon", null, null, { area: a.slug, icon });
+    return { area: a.slug, icon };
+  }
+  const c = await getCollection(String(args.collection ?? ""));
+  await sql`update hord.collections set icon = ${icon} where id = ${c.id}`;
+  await logEvent(who, "icon", null, c.id, { icon });
+  return { collection: c.slug, icon };
+}
+
 export { groupOf };

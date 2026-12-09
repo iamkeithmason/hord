@@ -146,6 +146,10 @@ FAKE = r"""
         pinned: false, created_at: "%(today)sT12:00:00Z", updated_at: "%(today)sT12:00:00Z" };
       pages.push(p); return pageOut(p);
     }
+    if (action === "set_icon") {
+      if (b.area) { areas.find((a) => a.slug === b.area).icon = b.icon; return { area: b.area, icon: b.icon }; }
+      col.icon = b.icon; return { collection: col.slug, icon: b.icon };
+    }
     if (action === "pin" && b.id === "parked-actions") { colPinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
     if (action === "move") {
       const pg = pages.find((x) => x.id === b.id);
@@ -277,6 +281,25 @@ def run():
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 0")
                 st = page.evaluate("(() => { const r = document.querySelector('#col-icon .sf').getBoundingClientRect(); return r.width * r.height; })()")
                 check(st > 50, f"{label}: the collection icon draws")
+                if w == 1280 and scheme == "light":
+                    # HORD-20: the stone opens the picker; a word narrows it; a tap sets it.
+                    page.click("#col-icon")
+                    page.wait_for_selector("#icons .icon-pick")
+                    check(page.locator("#icons .icon-pick").count() == 120, f"{label}: the picker opens on the first 120 icons")
+                    page.fill("#icon-q", "push pin")
+                    page.wait_for_selector('#icons .icon-pick[aria-label="push pin"]')
+                    check(page.locator('#icons .icon-pick[aria-pressed="true"]').get_attribute("aria-label") == "push pin", f"{label}: the picker marks the current icon")
+                    page.fill("#icon-q", "leaf")
+                    page.wait_for_selector('#icons .icon-pick[aria-label="leaf"]')
+                    check(page.locator("#icons .icon-pick").count() < 10, f"{label}: a word narrows the icons")
+                    audit(page, f"{label} icon picker")
+                    page.screenshot(path=str(SHOTS / f"icons-{w}-{scheme}.png"), full_page=False)
+                    page.click('#icons .icon-pick[aria-label="leaf"]')
+                    page.wait_for_selector("#icons", state="detached")
+                    sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'set_icon')")
+                    check(sent and sent[-1].get("collection") == "parked-actions" and sent[-1].get("icon") == "leaf", f"{label}: the pick is kept ({sent})")
+                    href = page.get_attribute("#col-icon use.sf", "href")
+                    check(href and "/leaf.svg" in href, f"{label}: the new icon shows at once ({href})")
                 check(page.locator("a.tr .gem").count() == page.locator("a.tr .td.st").count() and page.locator("a.tr > .gem").count() == 0, f"{label}: lozenges only in the Status cell")
                 audit(page, f"{label} table")
                 page.screenshot(path=str(SHOTS / f"table-{w}-{scheme}.png"), full_page=True)
@@ -406,6 +429,15 @@ def run():
                 page.wait_for_selector("#area-pages .hit")
                 check(page.locator("#area-pages .hit", has_text="Lessons from the course").count() == 1, f"{label}: the area lists its pages")
                 audit(page, f"{label} area")
+                if w == 390 and scheme == "light":
+                    page.click("#area-icon")
+                    page.fill("#icon-q", "book open")
+                    page.wait_for_selector('#icons .icon-pick[aria-label="book open"]')
+                    page.click('#icons .icon-pick[aria-label="book open"]')
+                    page.wait_for_selector("#icons", state="detached")
+                    page.wait_for_selector('#area-icon use.sf[href*="book-open"]', timeout=5000)
+                    href = page.get_attribute("#area-icon use.sf", "href")
+                    check(href and "/book-open.svg" in href, f"{label}: an area's icon changes from its stone ({href})")
 
                 if scheme == "light":
                     # A new page in the area, kept once it has a name.
