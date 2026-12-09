@@ -9,6 +9,9 @@ export const TEST = window.__HORD_TEST__ ?? null;
 
 export class SignedOut extends Error {}
 export class NotOwner extends Error {}
+export class Offline extends Error {
+  constructor() { super("You're offline, and this hasn't been opened on this device yet."); }
+}
 
 let client: SupabaseClient | null = null;
 export async function supabase(): Promise<SupabaseClient> {
@@ -20,29 +23,43 @@ export async function supabase(): Promise<SupabaseClient> {
   return client;
 }
 
-// Pages read recently, and the outline, are kept on the device so they open without a signal.
-const KEEP = "hord-offline", KEEP_PAGES = 40;
+// The outline, tables and the pages and table views opened recently are kept on the device, so they open
+// without a signal (airplane mode, the Tube). Reads only: nothing is written while offline.
+const KEEP = "hord-offline", KEEP_EACH = 40;
 function kept(): Record<string, { at: number; v: any }> { try { return JSON.parse(localStorage.getItem(KEEP) ?? "{}"); } catch { return {}; } }
 function keep(key: string, v: any) {
   const all = kept(); all[key] = { at: Date.now(), v };
-  const old = Object.entries(all).filter(([k]) => k.startsWith("page:")).sort((a, b) => b[1].at - a[1].at).slice(KEEP_PAGES);
-  for (const [k] of old) delete all[k];
+  for (const kind of ["page:", "col:", "query:"]) {
+    const old = Object.entries(all).filter(([k]) => k.startsWith(kind)).sort((a, b) => b[1].at - a[1].at).slice(KEEP_EACH);
+    for (const [k] of old) delete all[k];
+  }
   try { localStorage.setItem(KEEP, JSON.stringify(all)); } catch { /* full: skip */ }
 }
 const keyFor = (action: string, body: Record<string, unknown>) =>
-  action === "outline" ? "outline" : action === "fetch" ? `page:${body.id}` : null;
+  action === "outline" ? "outline"
+  : action === "fetch" ? `page:${body.id}`
+  : action === "collection" ? `col:${body.collection}`
+  : action === "query" ? `query:${JSON.stringify(body)}`
+  : null;
+
+// No signal: the fetch fails at once (a TypeError), Supabase's token refresh fails with its own error, or the
+// request hangs on a captive or dying connection. All three count as offline.
+const LOST = (e: unknown) => e instanceof TypeError || /fetch|network/i.test(String((e as Error)?.name ?? "") + String((e as Error)?.message ?? ""));
+const WAIT_MS = 10000;
+const timeout = () => new Promise<never>((_, no) => setTimeout(() => no(new TypeError("timed out")), WAIT_MS));
 
 export async function api<T = any>(action: string, body: Record<string, unknown> = {}): Promise<T> {
   if (TEST) return TEST.api(action, structuredClone(body));
   const key = keyFor(action, body);
+  const copy = () => { const c = key ? kept()[key] : null; if (c) return { ...c.v, offline: true } as T; throw new Offline(); };
+  if (navigator.onLine === false) return copy();
   try {
-    const out = await online<T>(action, body);
-    if (key && (action === "outline" || (out as any)?.collection === null)) keep(key, out);
+    const out = await Promise.race([online<T>(action, body), timeout()]);
+    if (key && (action !== "fetch" || (out as any)?.collection === null)) keep(key, out);
     return out;
   } catch (e) {
     // Only a lost connection falls back to the kept copy; a refusal from Hord still shows.
-    const copy = key && e instanceof TypeError ? kept()[key] : null;
-    if (copy) return { ...copy.v, offline: true } as T;
+    if (LOST(e)) return copy();
     throw e;
   }
 }
