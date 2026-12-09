@@ -46,7 +46,7 @@ A hoard for the things worth keeping: you anchor onto something and hold on to i
 
 1. The internet is ephemeral and run by algorithms; Hord is a way to anchor onto something and hold on to it. Against the feed.
 2. You are under no obligation to organise; the AI takes care of it, and you can arrange and display things when you want to. Against system upkeep as a chore.
-3. Your AI is the primary surface; the screens are for when you want to go in and edit yourself. Against apps that make you come to them.
+3. Your AI is a value add, never a gatekeeper. Anything you can ask Claude to do, you can also do on the screen; Claude makes it quicker, not possible. Against apps that make you come to them, and against an AI you must go through.
 4. Think as wise folk do, speak as common people do (Roger Ascham). Against jargon and the spirit of the age.
 
 ## Refuses to be
