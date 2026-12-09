@@ -179,6 +179,19 @@ FAKE = r"""
       }
       throw new Error("Unknown column op.");
     }
+    if (action === "view") {
+      if (!b.name || !b.name.trim()) throw new Error("A view needs a name.");
+      const cfg = { filter: b.filter ?? [], sort: b.sort ?? [], ...(b.group_by ? { group_by: b.group_by } : {}) };
+      if (b.op === "create") {
+        const v = { id: "v-" + (views.length + 1), name: b.name, kind: b.kind, position: views.length, config: cfg };
+        views.push(v); return v;
+      }
+      const v = views.find((x) => x.id === b.view);
+      const keep = v.config.group_by === b.group_by ? { group_order: v.config.group_order } : {};
+      Object.assign(v, { name: b.name, kind: b.kind, config: { ...v.config, ...cfg, ...keep } });
+      if (!b.group_by) delete v.config.group_by;
+      return v;
+    }
     if (action === "set_icon") {
       if (b.id) { const pg = pages.find((x) => x.id === b.id); pg.icon = b.icon; return { id: b.id, icon: b.icon }; }
       if (b.area) { areas.find((a) => a.slug === b.area).icon = b.icon; return { area: b.area, icon: b.icon }; }
@@ -195,7 +208,8 @@ FAKE = r"""
     if (action === "pin") { const pg = pages.find((x) => x.id === b.id); if (pg) pg.pinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
     if (action === "query") {
       let rows = recs.filter((r) => (b.filter || []).every((f) =>
-        f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value : true));
+        f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value
+          : f.op === "is" ? r.props[keyOf(f.key)] === f.value : f.op === "is_not" ? r.props[keyOf(f.key)] !== f.value : true));
       rows.sort((a, c) => a.updated_at < c.updated_at ? -1 : 1);
       if (b.sort && b.sort[0] && b.sort[0].dir === "desc") rows.reverse();
       const off = b.offset || 0, lim = b.limit || 50, page = rows.slice(off, off + lim);
@@ -354,7 +368,7 @@ def run():
                 check(page.locator(".board .col .card .gem").count() == 0, f"{label}: board cards carry no lozenge")
                 audit(page, f"{label} board")
                 page.screenshot(path=str(SHOTS / f"board-{w}-{scheme}.png"), full_page=True)
-                page.get_by_role("button", name="Table").click()
+                page.locator("#views").get_by_role("button", name="Open", exact=True).click()
                 page.wait_for_selector(".grid .tr.row")
 
                 if scheme == "light":
@@ -623,6 +637,58 @@ def run():
             row("Chase the plumber").locator("a.tl").click()
             page.wait_for_selector("#sheet")
             check(True, f"{label}: the title still opens the row")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.
+        for w in (1280, 390):
+            label = f"{w} views"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            tabs = lambda: page.eval_on_selector_all("#views button:not(.view-tool)", "els => els.map(e => e.textContent)")
+            check(tabs() == ["Open", "Board"], f"{label}: view tabs carry their names ({tabs()})")
+            before = page.locator(".tr.row").count()
+            page.click("#view-edit")
+            page.wait_for_selector("#view-sheet #view-name")
+            check(page.input_value("#view-name") == "Open", f"{label}: the sheet opens on this view")
+            check(page.locator("#view-filter .rule").count() == 1 and page.locator('#view-filter select[aria-label="Test"]').input_value() == "group_is_not",
+                  f"{label}: the view's filter shows as 'Status is open'")
+            page.click("#add-filter")
+            rule = page.locator("#view-filter .rule").nth(1)
+            rule.locator('select[aria-label="Column"]').select_option("project")
+            rule.locator('select[aria-label="Project value"]').select_option("Hord")
+            audit(page, f"{label} view sheet")
+            page.screenshot(path=str(SHOTS / f"view-sheet-{w}-light.png"))
+            page.click("#view-save")
+            page.wait_for_selector("#view-sheet", state="detached")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+            check(sent["op"] == "update" and sent["view"] == "v-open" and len(sent["filter"]) == 2 and sent["filter"][1] == {"key": "project", "op": "is", "value": "Hord"},
+                  f"{label}: saving sends the view's filter ({sent.get('filter')})")
+            page.wait_for_function(f"document.querySelectorAll('.tr.row').length < {before}")
+            check(all("Hord" in t for t in page.eval_on_selector_all(".tr.row .td:nth-child(2)", "els => els.map(e => e.textContent)")),
+                  f"{label}: only Hord rows show after the filter")
+            # A new view: a board grouped by Project.
+            page.click("#view-add")
+            page.wait_for_selector("#view-sheet #view-name")
+            check(page.locator("#view-filter .rule").count() == 0, f"{label}: a new view starts with every row")
+            page.fill("#view-name", "By project")
+            page.click('#view-sheet .type-opt:has-text("Board")')
+            page.select_option("#view-group", "project")
+            page.click("#view-save")
+            page.wait_for_selector("#view-sheet", state="detached")
+            page.wait_for_function("[...document.querySelectorAll('#views button')].some((e) => e.textContent === 'By project' && e.getAttribute('aria-current') === 'true')")
+            check(tabs() == ["Open", "Board", "By project"], f"{label}: the new view joins the tabs and opens ({tabs()})")
+            page.wait_for_selector(".board .col")
+            heads = page.eval_on_selector_all(".board > .col .gh h2", "els => els.map(e => e.textContent)")
+            check(any("Hord" in h for h in heads), f"{label}: the board groups by Project ({heads[:4]})")
+            audit(page, f"{label} new board view")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"view-new-{w}-light.png"), full_page=True)
+            check(page.evaluate("localStorage.getItem('hord.view.parked-actions')") == "v-3", f"{label}: the new view is remembered")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-4: shape the table's columns from its header, on a computer and on a phone.
