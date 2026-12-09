@@ -1,7 +1,7 @@
 // Hord app, v2 (Pages and design session, 9 Dec 2026): React, Vite and shadcn/ui in Hord's own theme.
 // Areas sit in a sidebar from 900 px and in a drawer on the phone; home is search first; pages read in Newsreader.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, local, noteRecent, NotOwner, SignedOut, supabase, TEST } from "@/lib/api";
+import { api, local, noteRecent, NotOwner, Offline, SignedOut, supabase, TEST } from "@/lib/api";
 import { AppContext, areaOf, collectionOf } from "@/lib/app";
 import { NavContext, type Go } from "@/lib/nav";
 import type { Collection, Outline, Rec } from "@/lib/types";
@@ -45,6 +45,7 @@ export default function App() {
   const fail = useCallback((e: unknown) => {
     if (e instanceof SignedOut) return signedOut("Signed out. Sign in again.");
     if (e instanceof NotOwner) return signedOut("That account isn't Hord's owner. Sign in with the owner's email.");
+    if (e instanceof Offline) return toast(e.message);
     console.error(e);
     toast(`Something went wrong: ${(e as Error).message}`);
   }, []);
@@ -68,10 +69,14 @@ export default function App() {
   // Boot: check the session (the tests skip Supabase entirely), then load the outline.
   useEffect(() => {
     if (TEST) return;
+    // Offline with a session kept on the device: go in and read the kept copies rather than ask for a sign-in
+    // that can't arrive. The next call with a signal checks the session properly.
+    const keptSession = () => { try { return !!localStorage.getItem("hord-auth"); } catch { return false; } };
+    if (navigator.onLine === false && keptSession()) { setAuth("in"); return; }
     (async () => {
       const { data: { session } } = await (await supabase()).auth.getSession();
       setAuth(session ? "in" : "out");
-    })().catch(() => setAuth("out"));
+    })().catch(() => setAuth(keptSession() ? "in" : "out"));
   }, []);
   useEffect(() => { if (auth === "in") refreshOutline().catch(fail); }, [auth]);
   useEffect(() => {
