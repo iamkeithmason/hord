@@ -92,7 +92,10 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+/* The page colour as plain values on the root, not light-dark(): Chrome on Android paints an installed app's
+   navigation bar from the root background, and read Hord's as light in dark mode (Hopper, set this way, gets a dark bar). */
+html { -webkit-text-size-adjust: 100%; background: #f6f6f4; }
+@media (prefers-color-scheme: dark) { html { background: #131516; } }
 body { margin: 0; background: var(--ground); color: var(--ink); font: var(--t-input); min-height: 100dvh; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
