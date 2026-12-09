@@ -54,12 +54,14 @@ COLLECT = r"""() => {
   const paint = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1);
     const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3]]; };
   const probe = document.createElement("div"); document.body.appendChild(probe);
-  const tokColour = {}, tokLen = {}, tokType = {};
+  const tokColour = {}, tokLen = {}, tokType = {}, tokDur = {}, tokEase = {};
   for (const t of tokens) {
     probe.style.cssText = `color: var(${t}); width: var(${t}); position: absolute; visibility: hidden`;
     const s = getComputedStyle(probe), raw = root.getPropertyValue(t).trim();
     if (/^(#|rgb|light-dark|color|oklch|hsl)/.test(raw)) tokColour[t] = paint(s.color).slice(0, 3).join(",");
     else if (/px$/.test(raw)) tokLen[t] = parseFloat(s.width);
+    else if (t.startsWith("--dur-")) { probe.style.cssText = `transition-duration: var(${t})`; tokDur[t] = getComputedStyle(probe).transitionDuration; }
+    else if (t.startsWith("--ease-")) { probe.style.cssText = `transition-timing-function: var(${t})`; tokEase[t] = getComputedStyle(probe).transitionTimingFunction; }
     else if (t.startsWith("--t-")) {
       probe.style.cssText = `font: var(${t}); position: absolute; visibility: hidden`;
       const f = getComputedStyle(probe);
@@ -120,9 +122,12 @@ COLLECT = r"""() => {
     const rad = s.borderTopLeftRadius; if (parseFloat(rad)) {
       const rtok = Object.keys(tokLen).find((k) => /^--r(-|$)/.test(k) && Math.abs(tokLen[k] - parseFloat(rad)) < 0.01);
       add("radius", parseFloat(rad) > 500 ? "full" : rtok || rad, el); }
+    // A duration or easing that equals a --dur- or --ease- token is named; anything else stays raw and is drift.
+    const named = (list, toks) => list.split(/,(?![^(]*\))/).map((x) => x.trim())
+      .map((x) => Object.keys(toks).find((k) => toks[k] === x) || x).filter((x, i, a) => a.indexOf(x) === i).join(", ");
     if (s.transitionDuration.split(",").some((d) => parseFloat(d) > 0))
-      add("motion", `transition ${s.transitionProperty} ${s.transitionDuration} ${s.transitionTimingFunction}`, el);
-    if (s.animationName !== "none") add("motion", `animation ${s.animationName} ${s.animationDuration} ${s.animationTimingFunction}`, el);
+      add("motion", `transition ${named(s.transitionDuration, tokDur)} ${named(s.transitionTimingFunction, tokEase)}`, el);
+    if (s.animationName !== "none") add("motion", `animation ${s.animationName} ${named(s.animationDuration, tokDur)} ${named(s.animationTimingFunction, tokEase)}`, el);
   }
   return { tokens, tokColour, tokLen, out };
 }"""
@@ -217,7 +222,10 @@ def is_token(family, value):
     if family == "radius": return value.startswith("--r") or value in ("full", "50%")  # --r-xs, --r-sm, --r, --r-lg
     if family == "type": return value.startswith("--t-")  # a named style, weight or italic aside
     if family == "icon": return value.startswith("--icon")  # a square icon at --icon-sm, --icon or --icon-lg
-    return False  # motion has no tokens yet: every value is baseline or drift
+    if family == "motion":  # every duration and easing named by a --dur- or --ease- token
+        parts = value.split()[2 if value.startswith("animation") else 1:]
+        return all(p.rstrip(",").startswith("--") for p in parts)
+    return False
 
 
 def main():

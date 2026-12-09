@@ -4,12 +4,8 @@
  "spacing": [],
  "colour": [],
  "radius": [],
- "motion": [
-  "transition color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to 0.15s cubic-bezier(0.4, 0, 0.2, 1)"
- ],
- "source": [
-  "index.css: raw duration in animation: settle .25s ease-out"
- ],
+ "motion": [],
+ "source": [],
  "exceptions": {
   "spacing": {
    "110px": "Bottom clearance so the last row clears the floating add button (56 + 20 + room); layout, not rhythm.",
