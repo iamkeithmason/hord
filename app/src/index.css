@@ -273,6 +273,23 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .icon-btn .ic .pf { opacity: .35; }
 @media (min-width: 900px) { .title-h.home-title { visibility: hidden; } }
 .bar .icon-btn[aria-pressed="true"] { color: var(--ink); }
+/* The trail (HORD-16): steps in body type, the current screen's title last. */
+.trail { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex: 0 1 auto; }
+.trail .step { display: none; align-items: center; gap: var(--sp-3); min-width: 0; flex: 0 1 auto; }
+.trail .step a { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); min-width: 0; color: var(--mute); text-decoration: none; font: var(--t-body); }
+.trail .step .stone { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.trail .lbl, .up-link .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trail .sep { color: var(--mute); font: var(--t-body); }
+.trail .now { font: var(--t-body-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (hover: hover) and (pointer: fine) { .trail .step a:hover { color: var(--ink); } .up-link:hover { color: var(--ink); } }
+.up-link { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); margin-left: -10px; padding: 0 var(--sp-4) 0 var(--sp-5); color: var(--ink); text-decoration: none; font: var(--t-body); min-width: 0; max-width: 60%; border-radius: var(--r); }
+.up-link .ic { width: var(--icon); height: var(--icon); flex: none; }
+.drawer-btn.has-trail { display: none; }
+@media (min-width: 900px) {
+  .up-link { display: none; }
+  .trail .step { display: inline-flex; }
+}
+@media (max-width: 899px) { .trail .now { display: none; } .trail:has(.title-h) { flex: 1 1 auto; } }
 
 /* ---------- Home: search first, then pinned and recent ---------- */
 .home { max-width: 680px; margin: 0 auto; padding: 8px var(--gap) calc(110px + env(safe-area-inset-bottom)); }

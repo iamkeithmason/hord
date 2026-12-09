@@ -366,17 +366,31 @@ def run():
                 size = page.eval_on_selector("#reading p", "e => parseFloat(getComputedStyle(e).fontSize)")
                 check(size >= 18, f"{label}: page text at reading size ({size}px)")
                 check(page.locator("#reading table").count() == 1 and page.locator("#reading blockquote").count() == 1, f"{label}: markdown tables and quotes render")
-                check(page.locator(".crumbs a", has_text="Work").count() == 1, f"{label}: the page says its area")
+                check(page.locator("#trail .step a", has_text="Work").count() == 1, f"{label}: the page says its area")
+                if w >= 900:
+                    check(page.locator("#trail .step a", has_text="Work").is_visible() and page.locator("#trail-now").is_visible(), f"{label}: the top bar shows the whole trail and the title (HORD-16)")
+                else:
+                    check(page.locator("#up-link", has_text="Work").is_visible() and not page.locator("#drawer-btn").is_visible(), f"{label}: the top bar shows the way back up (HORD-16)")
+                top0 = page.locator("#top").bounding_box()["y"]
+                page.mouse.wheel(0, 600); page.wait_for_timeout(100)
+                check(abs(page.locator("#top").bounding_box()["y"] - top0) < 1, f"{label}: the top bar stays put while the page scrolls")
+                page.mouse.wheel(0, -600)
                 check(page.locator(".inside .hit", has_text="Lesson one").count() == 1, f"{label}: pages inside are listed")
                 audit(page, f"{label} page")
                 page.screenshot(path=str(SHOTS / f"page-{w}-{scheme}.png"), full_page=True)
                 page.locator("#reading a", has_text="the first lesson").click()
                 page.wait_for_selector("#page-title-read:text('Lesson one: framing the problem')")
-                check(page.locator(".crumbs a", has_text="Lessons from the course").count() == 1, f"{label}: a page link opens in the app, with its trail")
+                check(page.locator("#trail .step a", has_text="Lessons from the course").count() == 1, f"{label}: a page link opens in the app, with its trail")
 
                 # Areas: a sidebar from 900 px, a drawer on the phone.
                 if w < 900:
                     check(not page.locator("aside.side").is_visible(), f"{label}: no sidebar on a phone")
+                    # ← climbs the trail; at the top (an area, home) the drawer button is back.
+                    page.click("#up-link")
+                    page.wait_for_selector("#page-title-read:text('Lessons from the course')")
+                    page.click("#up-link")
+                    page.wait_for_selector("#area-pages .hit")
+                    check(page.locator("#up-link").count() == 0, f"{label}: ← climbs to the area, where the trail ends (HORD-16)")
                     page.click("#drawer-btn")
                     page.wait_for_selector("#drawer .nav")
                     check(page.locator("#drawer .nav a", has_text="Lurûn").count() == 1 and page.locator("#drawer .nav a", has_text="Scratch").count() == 0, f"{label}: the drawer lists the areas, scratch hidden")
@@ -411,10 +425,10 @@ def run():
                     page.click("#edit-btn")
                     page.wait_for_selector("#reading em:text('thoughts')")
                     check(True, f"{label}: Read shows the page as written")
-                    # Move the new page to another area; the crumbs follow.
+                    # Move the new page to another area; the trail follows.
                     page.click("#move-btn")
                     page.locator("#move .hit", has_text="Lurûn").click()
-                    page.wait_for_selector(".crumbs a:has-text('Lurûn')")
+                    page.wait_for_selector("#trail .step a:has-text('Lurûn')", state="attached")
                     mv = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "move"]
                     check(mv and mv[-1].get("area") == "lurun" and mv[-1].get("parent") is None, f"{label}: a page moves to another area")
                     check(page.locator("#move").count() == 0, f"{label}: the move sheet closes after moving")

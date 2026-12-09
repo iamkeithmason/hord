@@ -82,7 +82,10 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
 
   return (
     <>
-      <TopBar>
+      <TopBar trail={[
+        ...(area ? [{ href: `/a/${area.slug}`, label: area.name, icon: area.icon }] : []),
+        ...trail.map((t) => ({ href: `/r/${t.id}`, label: t.title })),
+      ]} title={<span className="now" id="trail-now">{page.title || "New page"}</span>}>
         <span className="spacer" />
         <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
         {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>
@@ -93,10 +96,6 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           <Icon name={editing ? "book-open-text" : "pencil-simple"} /></button>
       </TopBar>
       <main id="main" className="page">
-        <nav className="crumbs" aria-label="Where this page sits">
-          {area && <A href={`/a/${area.slug}`}><Stone name={area.icon} />{area.name}</A>}
-          {trail.map((t) => <span key={t.id} style={{ display: "contents" }}><span aria-hidden="true">/</span><A href={`/r/${t.id}`}>{t.title}</A></span>)}
-        </nav>
         {editing ? (
           <div className="page-edit">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={page.title}
