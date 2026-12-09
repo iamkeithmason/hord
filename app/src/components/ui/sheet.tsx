@@ -10,7 +10,7 @@ export const SheetDescription = SheetPrimitive.Description;
 
 export function SheetContent({
   className, children, side = "right", overlayClassName, ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & { side?: "left" | "right"; overlayClassName?: string }) {
+}: React.ComponentProps<typeof SheetPrimitive.Content> & { side?: "left" | "right" | "centre"; overlayClassName?: string }) {
   return (
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay className={cn("scrim", overlayClassName)} />

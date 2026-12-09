@@ -301,6 +301,13 @@ def run():
                     page.locator("a.tr", has_text="Chase the plumber").click()
                     page.wait_for_selector("#p-resume_note")
                     check(page.url.endswith("/r/" + rid(9)), f"{label}: record has its own address")
+                    page.wait_for_function("document.getElementById('sheet').getAnimations().length === 0")
+                    box = page.locator("#sheet").bounding_box()
+                    if w >= 900:
+                        check(page.get_attribute("#sheet", "data-side") == "centre" and abs((box["x"] + box["width"] / 2) - w / 2) < 2,
+                              f"{label}: a row opens as a dialog in the centre (HORD-19)")
+                    else:
+                        check(box["width"] == w, f"{label}: a row opens full screen on a phone")
                     audit(page, f"{label} sheet")
                     page.screenshot(path=str(SHOTS / f"sheet-{w}.png"), full_page=False)
                     page.fill("#p-resume_note", "Rang twice.\nFind it: plumber date")
