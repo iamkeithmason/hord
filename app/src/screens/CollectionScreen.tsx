@@ -247,7 +247,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   return (
     <>
       <TopBar trail={home ? [{ href: `/a/${home.slug}`, label: home.name, icon: home.icon }] : []} title={col.name}
-        add={{ label: "Keep something new", run: () => onNew(col) }} after={
+        add={{ label: `New row in ${col.name}`, icon: "rows-plus-bottom", run: () => onNew(col) }}
+        more={home ? [{ id: "add-page", label: `New page in ${home.name}`, icon: "file-plus", run: () => go(`/new-page?area=${home.slug}`) },
+          { id: "add-table", label: `New table in ${home.name}`, icon: "table", run: () => go(`/a/${home.slug}?new=table`) }] : undefined} after={
         <nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
             <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>

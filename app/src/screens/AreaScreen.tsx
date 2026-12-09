@@ -9,17 +9,20 @@ import { NewTableSheet } from "@/components/NewTableSheet";
 
 export function AreaScreen({ slug }: { slug: string }) {
   const { outline } = useApp();
-  const { go } = useNav();
+  const { go, path } = useNav();
   const area = areaOf(outline, slug);
   const [picking, setPicking] = useState(false);
   const [making, setMaking] = useState(false);
   useEffect(() => { if (area) document.title = `${area.name} · Hord`; }, [area?.name]);
+  // "New table" from the + elsewhere in this area arrives as ?new=table.
+  useEffect(() => { if (new URLSearchParams(path.split("?")[1] ?? "").get("new") === "table") setMaking(true); }, [path]);
   if (!outline) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
   if (!area) return <><TopBar /><main id="main" className="area"><p className="empty">There's no area called "{slug}".</p></main></>;
   const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
   return (
     <>
-      <TopBar add={{ label: "New page here", run: () => go(`/new-page?area=${area.slug}`) }}><h1 className="title-h"><IconSheet open={picking} onOpenChange={setPicking} target={{ area: area.slug }} current={area.icon}
+      <TopBar add={{ label: "New page", icon: "file-plus", run: () => go(`/new-page?area=${area.slug}`) }}
+        more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h"><IconSheet open={picking} onOpenChange={setPicking} target={{ area: area.slug }} current={area.icon}
         trigger={<button type="button" id="area-icon" className="icon-btn stone-btn" aria-label="Change icon"><Stone name={area.icon} /></button>} />{area.name}</h1></TopBar>
       <NewTableSheet open={making} onOpenChange={setMaking} area={area} />
       <main id="main" className="area">

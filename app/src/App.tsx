@@ -38,11 +38,16 @@ export default function App() {
   // doesn't re-render the shell; only a change in what the header shows does.
   const [head, setHeadState] = useState<Head>({ trail: [] });
   const addRun = useRef<(() => void) | undefined>(undefined);
+  const moreRuns = useRef<Record<string, () => void>>({});
   const setHead = useCallback((h: Head) => {
     addRun.current = h.add?.run;
+    moreRuns.current = Object.fromEntries((h.more ?? []).map((m) => [m.id, m.run]));
+    const moreKey = (m?: Head["more"]) => (m ?? []).map((x) => x.id + x.label).join("|");
     setHeadState((prev) => {
-      const same = prev.title === h.title && prev.add?.label === h.add?.label && JSON.stringify(prev.trail) === JSON.stringify(h.trail);
-      return same ? prev : { trail: h.trail, title: h.title, add: h.add ? { label: h.add.label, run: () => addRun.current?.() } : undefined };
+      const same = prev.title === h.title && prev.add?.label === h.add?.label && moreKey(prev.more) === moreKey(h.more)
+        && JSON.stringify(prev.trail) === JSON.stringify(h.trail);
+      return same ? prev : { trail: h.trail, title: h.title, add: h.add ? { label: h.add.label, icon: h.add.icon, run: () => addRun.current?.() } : undefined,
+        more: h.more?.map((m) => ({ ...m, run: () => moreRuns.current[m.id]?.() })) };
     });
   }, []);
   // The tree beside the content: open until Keith folds it, then remembered (decided 9 Dec).

@@ -1,28 +1,33 @@
 // The shell around every screen (HORD-26): one full-width header, the same everywhere; beneath it, off the home
 // screen, a rail of areas that opens to the area's tree. On a phone the header is ← and the step above, and the
 // rail becomes a bottom bar: Home, Areas, Search, New.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { cloneElement, useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { api, local } from "@/lib/api";
 import { areaOf, HIDDEN, useApp } from "@/lib/app";
 import type { Head } from "@/lib/head";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { A, useNav } from "@/lib/nav";
 import type { CollectionSummary, PageRef } from "@/lib/types";
 import { Icon, PageMark, Stone } from "./icons";
 
 export interface Here { area?: string | null; collection?: string | null; id?: string | null; home?: boolean }
 
-// A small menu that closes on a click outside it or on Escape.
-function useMenu() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    addEventListener("pointerdown", away); addEventListener("keydown", esc);
-    return () => { removeEventListener("pointerdown", away); removeEventListener("keydown", esc); };
-  }, [open]);
-  return { open, setOpen, ref };
+
+// The + (HORD-38): one action goes straight there; several open a small menu with the screen's own first,
+// so Enter takes it. Shared by the header and the phone's bottom bar.
+function AddButton({ head, onAdd, trigger, side = "bottom" }: { head: Head; onAdd: () => void; trigger: ReactElement<{ onClick?: () => void }>; side?: "top" | "bottom" }) {
+  if (!head.add) return trigger;
+  if (!head.more?.length) return cloneElement(trigger, { onClick: onAdd });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent id="add-menu" side={side} align="end">
+        <DropdownMenuItem id="add-default" onSelect={onAdd}><Icon name={head.add.icon ?? "plus"} />{head.add.label}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {head.more.map((m) => <DropdownMenuItem key={m.id} id={m.id} onSelect={m.run}><Icon name={m.icon} />{m.label}</DropdownMenuItem>)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 export function Header({ head, here, onAdd, onSignOut }: { head: Head; here: Here; onAdd: () => void; onSignOut: () => void }) {
@@ -30,10 +35,7 @@ export function Header({ head, here, onAdd, onSignOut }: { head: Head; here: Her
   const { go, path } = useNav();
   const area = areaOf(outline, here.area);
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
-  const switcher = useMenu();
-  const more = useMenu();
   const [q, setQ] = useState("");
-  useEffect(() => { switcher.setOpen(false); more.setOpen(false); }, [path]);
 
   // The area sits in the switcher, so the trail shows only the steps below it.
   const steps = head.trail.filter((c) => !c.href.startsWith("/a/"));
@@ -53,19 +55,23 @@ export function Header({ head, here, onAdd, onSignOut }: { head: Head; here: Her
       <nav className="trail" id="trail" aria-label="Where you are">
         <A href="/" className="wordmark" aria-label="Hord, home"><img src="/icons/emblem.svg" alt="" />Hord</A>
         <span className="sep" aria-hidden="true">/</span>
-        <div className="menu-wrap" ref={switcher.ref}>
-          <button type="button" className="switch" id="area-switch" aria-haspopup="menu" aria-expanded={switcher.open} onClick={() => switcher.setOpen(!switcher.open)}>
-            {area ? <><Stone name={area.icon} /><span className="lbl">{area.name}</span></> : <span className="lbl">{here.home ? "All areas" : "Across areas"}</span>}
-            <Icon name="caret-down" className="caret" solid />
-          </button>
-          {switcher.open && (
-            <div className="menu" role="menu" id="area-menu">
-              {areas.map((a) => (
-                <A key={a.slug} role="menuitem" href={`/a/${a.slug}`} aria-current={a.slug === here.area ? "true" : undefined}><Stone name={a.icon} /><span className="lbl">{a.name}</span></A>
-              ))}
-            </div>
-          )}
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="switch" id="area-switch">
+              {area ? <><Stone name={area.icon} /><span className="lbl">{area.name}</span></> : <span className="lbl">{here.home ? "All areas" : "Across areas"}</span>}
+              <Icon name="caret-down" className="caret" solid />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent id="area-menu">
+            <DropdownMenuItem asChild><A href="/" aria-current={here.home ? "true" : undefined}><Icon name="house" /><span className="lbl">All areas</span>{here.home && <Icon name="check" className="tick" />}</A></DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {areas.map((a) => (
+              <DropdownMenuItem key={a.slug} asChild>
+                <A href={`/a/${a.slug}`} aria-current={a.slug === here.area ? "true" : undefined}><Stone name={a.icon} /><span className="lbl">{a.name}</span>{a.slug === here.area && <Icon name="check" className="tick" />}</A>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         {steps.map((c) => (
           <span key={c.href} className="step"><span className="sep" aria-hidden="true">/</span><A href={c.href}>{c.icon && <Stone name={c.icon} />}<span className="lbl">{c.label}</span></A></span>
         ))}
@@ -79,15 +85,16 @@ export function Header({ head, here, onAdd, onSignOut }: { head: Head; here: Her
             value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
       )}
-      {head.add && <button type="button" className="head-add" id="add" aria-label={head.add.label} title={head.add.label} onClick={onAdd}><Icon name="plus" /></button>}
-      <div className="menu-wrap" ref={more.ref}>
-        <button type="button" className="icon-btn" id="more-btn" aria-label="More" aria-haspopup="menu" aria-expanded={more.open} onClick={() => more.setOpen(!more.open)}><Icon name="dots-three-vertical" /></button>
-        {more.open && (
-          <div className="menu end" role="menu">
-            <button type="button" role="menuitem" id="sign-out" onClick={onSignOut}><Icon name="sign-out" /><span className="lbl">Sign out on this device</span></button>
-          </div>
-        )}
-      </div>
+      {head.add && <AddButton head={head} onAdd={onAdd}
+        trigger={<button type="button" className="head-add" id="add" aria-label={head.more?.length ? "New" : head.add.label} title={head.more?.length ? "New" : head.add.label}><Icon name="plus" /></button>} />}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="icon-btn" id="more-btn" aria-label="More"><Icon name="dots-three-vertical" /></button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" id="more-menu">
+          <DropdownMenuItem id="sign-out" onSelect={onSignOut}><Icon name="sign-out" /><span className="lbl">Sign out on this device</span></DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </header>
   );
 }
@@ -176,7 +183,9 @@ export function TabBar({ head, onAreas, onAdd }: { head: Head; onAreas: () => vo
       <A href="/" aria-current={path === "/" ? "page" : undefined}><Icon name="house" /><span>Home</span></A>
       <button type="button" id="areas-btn" onClick={onAreas}><Icon name="diamond" /><span>Areas</span></button>
       <button type="button" id="search-btn" onClick={() => go("/?find=1")}><Icon name="magnifying-glass" /><span>Search</span></button>
-      <button type="button" id="bar-add" disabled={!head.add} aria-label={head.add?.label ?? "New"} onClick={onAdd}><Icon name="plus" /><span>New</span></button>
+      {head.add
+        ? <AddButton head={head} onAdd={onAdd} side="top" trigger={<button type="button" id="bar-add" aria-label={head.more?.length ? "New" : head.add.label}><Icon name="plus" /><span>New</span></button>} />
+        : <button type="button" id="bar-add" disabled aria-label="New"><Icon name="plus" /><span>New</span></button>}
     </nav>
   );
 }

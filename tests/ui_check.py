@@ -414,8 +414,12 @@ def run():
                     page.wait_for_selector("button:has-text('Closed (3)')")
                     check(page.locator(".tr.row", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
 
-                    # New record from the add button.
+                    # New record from the add button: it offers a row here, a page or a table in the area (HORD-38).
                     page.click("#add" if w >= 900 else "#bar-add")
+                    if page.locator("#add-menu").count():
+                        items = page.eval_on_selector_all("#add-menu [role=menuitem]", "els => els.map(e => e.textContent)")
+                        check(items[0].startswith("New row in"), f"{label}: the + offers a new row first ({items})")
+                        page.click("#add-default")
                     page.wait_for_selector("#sheet-title")
                     page.fill("#sheet-title", "Try the new board on the phone")
                     page.locator("#sheet-title").blur()
@@ -523,7 +527,12 @@ def run():
                     page.click("#tree-btn")
                     page.wait_for_selector("#tree")
                     page.click("#area-switch")
+                    page.wait_for_selector("#area-menu")
                     check(page.locator("#area-menu a", has_text="Lurûn").count() == 1, f"{label}: the area switcher lists the areas")
+                    names = page.eval_on_selector_all("#area-menu [role=menuitem]", "els => els.map(e => e.textContent)")
+                    check(names[0] == "All areas" and page.locator("#area-menu [aria-current=true] .tick").count() == 1, f"{label}: the switcher starts with All areas and ticks this area ({names[:3]})")
+                    page.keyboard.press("ArrowDown")
+                    check(page.evaluate("document.activeElement.getAttribute('role')") == "menuitem", f"{label}: arrow keys move through the switcher")
                     page.keyboard.press("Escape")
                     page.locator("#rail a[aria-label='Work']").click()
                 page.wait_for_selector("#area-pages .hit")
@@ -540,8 +549,12 @@ def run():
                     check(href and "/book-open.svg" in href, f"{label}: an area's icon changes from its stone ({href})")
 
                 if scheme == "light":
-                    # A new page in the area, kept once it has a name.
+                    # A new page in the area, kept once it has a name. The + offers New page first, then New table.
                     page.click("#add" if w >= 900 else "#bar-add")
+                    page.wait_for_selector("#add-menu")
+                    items = page.eval_on_selector_all("#add-menu [role=menuitem]", "els => els.map(e => e.textContent)")
+                    check(items == ["New page", "New table"], f"{label}: in an area the + offers New page and New table ({items})")
+                    page.click("#add-default")
                     page.wait_for_selector("#page-title")
                     page.fill("#page-title", "Notes on the second lesson")
                     page.locator("#page-title").blur()
