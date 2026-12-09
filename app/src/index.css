@@ -181,9 +181,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .gem.done { background: transparent; box-shadow: 0 0 0 1.5px var(--mute); }
 
 /* Collection icons: a Phosphor duotone drawing set like a stone, its light shape garnet, its line the gold wire. */
-.stone { fill: none; width: var(--icon-lg); height: var(--icon-lg); flex: none; }
-.stone .sf { fill: var(--garnet); }
-.stone .sl { fill: var(--gold); }
+.stone { fill: currentColor; color: var(--ink); width: var(--icon-lg); height: var(--icon-lg); flex: none; }
 .col-icon { display: inline-flex; margin-right: 8px; }
 
 /* Board: columns side by side at every width; swipe across on a phone. One layer: pale cards on the ground. */
@@ -226,12 +224,17 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 /* The icon picker as a popover beside the icon it changes (HORD-27): search on top, the grid scrolls beneath. */
 .popover { z-index: 20; background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 .icon-pop { width: min(calc(10 * var(--tap)), calc(100vw - 2 * var(--sp-8))); max-height: min(calc(10 * var(--tap)), var(--radix-popover-content-available-height)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: var(--sp-6); }
-.icon-pop .icon-grid { overflow-y: auto; overscroll-behavior: contain; }
+.icon-pop .icon-grid, .icon-pop .icon-tray { overflow-y: auto; overscroll-behavior: contain; }
+.icon-tray { display: grid; gap: var(--sp-4); }
+.icon-tray section { display: grid; gap: var(--sp-1); }
+.icon-tray .k { margin: 0; font: var(--t-label); color: var(--mute); }
+.icon-tray .icon-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); overflow: visible; }
 .icon-pop .empty { margin: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .popover[data-state="open"] { animation: pop var(--dur-enter) var(--ease-enter); transform-origin: var(--radix-popover-content-transform-origin); }
   @keyframes pop { from { opacity: 0; scale: .96; } }
 }
+.icon-pick .stone { width: var(--icon); height: var(--icon); }
 .icon-pick { width: 100%; height: var(--tap); border: 0; border-radius: var(--r); background: none; display: grid; place-items: center; }
 .icon-pick[aria-pressed="true"] { background: var(--field-strong); }
 @media (hover: hover) and (pointer: fine) { .icon-pick:hover { background: var(--field); } }

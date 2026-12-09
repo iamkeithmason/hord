@@ -2,7 +2,7 @@
 // On a computer it opens as a popover beside the icon it changes (HORD-27), so the choice sits next to its target;
 // on a phone, where a popover would be cramped, it stays a full-screen sheet.
 import { cloneElement, useEffect, useMemo, useState, type ReactElement } from "react";
-import { api } from "@/lib/api";
+import { api, local } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { Icon, Stone } from "./icons";
 import { useWide } from "@/lib/wide";
@@ -11,6 +11,17 @@ import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 
 const SHOWN = 120;
+// The tray Keith approved (HORD-31, 9 Dec): subject icons in six groups, no interface glyphs. Search reaches all of them.
+const TRAY: [string, string[]][] = [
+  ["Work", ["briefcase", "folder", "file-text", "calendar", "chart-line", "clipboard-text", "kanban", "lightbulb"]],
+  ["Writing", ["book-open", "pen-nib", "notebook", "quotes", "bookmark-simple", "feather", "scroll", "article"]],
+  ["Home", ["house", "cooking-pot", "plant", "bed", "armchair", "key", "coffee", "heart"]],
+  ["Nature", ["leaf", "tree", "mountains", "flower", "sun", "moon", "drop", "bird"]],
+  ["Places", ["map-trifold", "globe-hemisphere-west", "compass", "airplane", "car", "train", "tent", "buildings"]],
+  ["Things", ["camera", "music-notes", "palette", "game-controller", "gift", "wrench", "flask", "star"]],
+];
+const RECENT = "icons.recent";
+const recent = (): string[] => { try { return JSON.parse(local.get(RECENT) ?? "[]").slice(0, 8); } catch { return []; } };
 let names: Promise<string[]> | null = null;
 const allNames = () => (names ??= fetch("/icons/ph-index.json").then((r) => r.json()).catch(() => { names = null; return []; }));
 
@@ -33,6 +44,7 @@ export function IconSheet({ open, onOpenChange, target, current, onPicked, trigg
   async function pick(icon: string | null) {
     try {
       await api("set_icon", { ...target, icon });
+      if (icon) local.set(RECENT, JSON.stringify([icon, ...recent().filter((x) => x !== icon)].slice(0, 8)));
       onOpenChange(false);
       onPicked?.(icon);
       await refreshOutline();
@@ -40,17 +52,25 @@ export function IconSheet({ open, onOpenChange, target, current, onPicked, trigg
     } catch (e) { fail(e); }
   }
 
+  const tile = (n: string) => (
+    <li key={n}><button type="button" className="icon-pick" aria-label={n.replace(/-/g, " ")} title={n.replace(/-/g, " ")}
+      aria-pressed={n === current} onClick={() => pick(n)}><Stone name={n} /></button></li>
+  );
   const body = (
     <>
       <input id="icon-q" type="search" className="field" placeholder="Find an icon, e.g. book or leaf" aria-label="Find an icon"
         value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-      {hits.length ? (
-        <ul className="icon-grid" aria-label="Icons">
-          {hits.slice(0, SHOWN).map((n) => (
-            <li key={n}><button type="button" className="icon-pick" aria-label={n.replace(/-/g, " ")} title={n.replace(/-/g, " ")}
-              aria-pressed={n === current} onClick={() => pick(n)}><Stone name={n} /></button></li>
+      {!q.trim() ? (
+        <div className="icon-tray">
+          {[...(recent().length ? [["Recent", recent()] as [string, string[]]] : []), ...TRAY].map(([group, list]) => (
+            <section key={group} aria-label={group}>
+              <h3 className="k">{group}</h3>
+              <ul className="icon-grid">{list.map(tile)}</ul>
+            </section>
           ))}
-        </ul>
+        </div>
+      ) : hits.length ? (
+        <ul className="icon-grid" aria-label="Icons">{hits.slice(0, SHOWN).map(tile)}</ul>
       ) : <p className="empty">{all.length ? `No icon matches "${q}".` : "Fetching…"}</p>}
       {"id" in target && current && <button type="button" className="quiet" id="icon-remove" onClick={() => pick(null)}>Remove the icon</button>}
       {hits.length > SHOWN && <p className="empty">{hits.length - SHOWN} more: type to narrow them down.</p>}
