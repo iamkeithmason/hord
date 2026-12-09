@@ -5,9 +5,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, createPage, createRecords, deleteRecord, editColumn, fetchRecord, getCollection, getViews, importRecords, listCollections,
+  Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, updateRecord,
 } from "../_shared/store.ts";
+import { editColumn } from "../_shared/columns.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
 const APP: Actor = { actor: "keith", via: "app" };
