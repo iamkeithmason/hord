@@ -379,6 +379,7 @@ def run():
                     page.wait_for_selector("#drawer", state="hidden")
                 else:
                     check(page.locator("aside.side .nav a", has_text="Lurûn").count() == 1, f"{label}: the sidebar lists the areas")
+                    check(page.locator("aside.side .nav a", has_text="Home").count() == 1 and page.locator("aside.side .nav a", has_text="Search").count() == 0, f"{label}: the sidebar's first link reads Home (HORD-14)")
                     check(not page.locator("#drawer-btn").is_visible(), f"{label}: no drawer button beside the sidebar")
                     page.locator("aside.side .nav a", has_text="Work").first.click()
                 page.wait_for_selector("#area-pages .hit")

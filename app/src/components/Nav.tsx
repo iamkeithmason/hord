@@ -13,7 +13,7 @@ export function Nav({ current, onPick, onSignOut }: { current: { area?: string |
   return (
     <nav className="nav" aria-label="Areas" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) onPick?.(); }}>
       <A href="/" className="brand"><img src="/icons/emblem.svg" alt="" />Hord</A>
-      <A href="/" aria-current={here("/")}><Icon name="magnifying-glass" /><span className="lbl">Search</span></A>
+      <A href="/" aria-current={here("/")}><Icon name="house" /><span className="lbl">Home</span></A>
       {pinned.length > 0 && <h3>Pinned</h3>}
       {pinned.map((p) => {
         const href = p.kind === "collection" ? `/c/${p.id}` : `/r/${p.id}`;
