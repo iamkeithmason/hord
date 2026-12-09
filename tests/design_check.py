@@ -55,12 +55,17 @@ COLLECT = r"""() => {
   const paint = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1);
     const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3]]; };
   const probe = document.createElement("div"); document.body.appendChild(probe);
-  const tokColour = {}, tokLen = {};
+  const tokColour = {}, tokLen = {}, tokType = {};
   for (const t of tokens) {
     probe.style.cssText = `color: var(${t}); width: var(${t}); position: absolute; visibility: hidden`;
     const s = getComputedStyle(probe), raw = root.getPropertyValue(t).trim();
     if (/^(#|rgb|light-dark|color|oklch|hsl)/.test(raw)) tokColour[t] = paint(s.color).slice(0, 3).join(",");
     else if (/px$/.test(raw)) tokLen[t] = parseFloat(s.width);
+    else if (t.startsWith("--t-")) {
+      probe.style.cssText = `font: var(${t}); position: absolute; visibility: hidden`;
+      const f = getComputedStyle(probe);
+      tokType[t] = { fam: f.fontFamily.split(",")[0].replace(/"/g, "").trim(), size: parseFloat(f.fontSize), lh: parseFloat(f.lineHeight), weight: f.fontWeight };
+    }
   }
   probe.remove();
   const sel = (el) => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") +
@@ -84,7 +89,11 @@ COLLECT = r"""() => {
       const lh = s.lineHeight === "normal" ? "normal" : Math.round(parseFloat(s.lineHeight) * 10) / 10 + "px";
       const ls = s.letterSpacing === "normal" ? "" : " tracking " + s.letterSpacing;
       const tt = s.textTransform !== "none" ? " " + s.textTransform : "";
-      add("type", `${fam} ${s.fontWeight} ${parseFloat(s.fontSize)}/${lh}${ls}${tt}${s.fontStyle === "italic" ? " italic" : ""}`, el);
+      // A named style: same family, size and line height as a --t- token; weight and italic may vary (Body strong, emphasis).
+      const ttok = !ls && !tt && Object.keys(tokType).find((k) => tokType[k].fam === fam && tokType[k].size === parseFloat(s.fontSize)
+        && Math.abs(tokType[k].lh - parseFloat(s.lineHeight)) < 0.05);
+      add("type", ttok ? `${ttok}${s.fontWeight !== tokType[ttok].weight ? " " + s.fontWeight : ""}${s.fontStyle === "italic" ? " italic" : ""}`
+        : `${fam} ${s.fontWeight} ${parseFloat(s.fontSize)}/${lh}${ls}${tt}${s.fontStyle === "italic" ? " italic" : ""}`, el);
       const c = colour(s.color); if (c) add("colour", "text " + c, el);
     }
     if (el.tagName.toLowerCase() === "svg" && !el.closest("svg svg")) {
@@ -105,8 +114,8 @@ COLLECT = r"""() => {
     }
     if (s.boxShadow !== "none") add("colour", "shadow " + s.boxShadow.replace(/rgba?\([^)]*\)/g, (m) => colour(m) || "none"), el);
     for (const k of ["marginTop", "marginRight", "marginBottom", "marginLeft", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "rowGap", "columnGap"]) {
-      // Auto margins come back as used pixels: skip a centring pair (equal left and right, over 40 px).
-      if ((k === "marginLeft" || k === "marginRight") && s.marginLeft === s.marginRight && parseFloat(s.marginLeft) > 40) continue;
+      // Auto margins come back as used pixels: skip a centring pair (left and right within a pixel, over 40 px).
+      if ((k === "marginLeft" || k === "marginRight") && Math.abs(parseFloat(s.marginLeft) - parseFloat(s.marginRight)) < 1 && parseFloat(s.marginLeft) > 40) continue;
       const v = len(s[k]); if (v && !v.startsWith("-")) add("spacing", v, el);
     }
     const rad = s.borderTopLeftRadius; if (parseFloat(rad)) {
@@ -206,8 +215,9 @@ def is_token(family, value):
     if family == "colour": return "rgb(" not in value
     if family == "spacing": return value.startswith("--")
     if family == "radius": return value in (f"{RADIUS_TOKEN}px", "full", "50%")
+    if family == "type": return value.startswith("--t-")  # a named style, weight or italic aside
     if family == "icon": return value.startswith("--icon")  # a square icon at --icon-sm, --icon or --icon-lg
-    return False  # type and motion have no tokens yet: every value is baseline or drift
+    return False  # motion has no tokens yet: every value is baseline or drift
 
 
 def main():
