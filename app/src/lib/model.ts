@@ -46,20 +46,46 @@ export function rank(c: Collection, v: View, rows: Rec[]): Rec[] {
 
 export interface RowGroup { name: string; rows: Rec[]; mark?: string }
 
+// What a view can group by (HORD-43). A board moves cards between groups by writing the value, so it takes only
+// columns with options; a table can group by any column with values worth gathering (not the title or the short id).
+export const canGroup = (p: PropDef, kind: string) => kind === "board" ? p.type === "status" || p.type === "select"
+  : !["title", "unique_id"].includes(p.type);
+
+// Dates gather into days relative to today, in time order.
+const DAY_BUCKETS = ["Earlier", "Last 7 days", "Yesterday", "Today", "Tomorrow", "Next 7 days", "Later"];
+export function dayBucket(value: string, today = londonToday()): string {
+  const d = dayNum(String(value).slice(0, 10)) - dayNum(today);
+  return d < -7 ? "Earlier" : d < -1 ? "Last 7 days" : d === -1 ? "Yesterday" : d === 0 ? "Today" : d === 1 ? "Tomorrow" : d <= 7 ? "Next 7 days" : "Later";
+}
+
 export function groups(c: Collection, v: View, rows: Rec[]): RowGroup[] {
   const gp = groupProp(c, v);
   if (!gp) return [{ name: "All", rows }];
+  const none: Rec[] = [];
+  const none_ = () => (none.length ? [{ name: `No ${gp.name.toLowerCase()}`, rows: rank(c, v, none) }] : []);
+  if (gp.type !== "status" && gp.type !== "select") {
+    const dated = ["date", "created_time", "last_edited_time"].includes(gp.type);
+    const numeric = ["number", "product"].includes(gp.type);
+    const by = new Map<string, Rec[]>();
+    for (const r of rows) {
+      const raw = valueOf(r, gp);
+      if (raw === null || raw === undefined || raw === "") { none.push(r); continue; }
+      const k = dated ? dayBucket(raw) : String(raw);
+      by.set(k, [...(by.get(k) ?? []), r]);
+    }
+    const keys = [...by.keys()].sort(dated ? (a, b) => DAY_BUCKETS.indexOf(a) - DAY_BUCKETS.indexOf(b)
+      : numeric ? (a, b) => Number(a) - Number(b) : (a, b) => a.localeCompare(b, "en-GB", { sensitivity: "base" }));
+    return [...keys.map((k) => ({ name: k, rows: rank(c, v, by.get(k)!) })), ...none_()];
+  }
   const order = [...(v.config?.group_order ?? [])];
   for (const o of gp.options ?? []) if (!order.includes(o.name)) order.push(o.name);
   const by = new Map<string, Rec[]>(order.map((n) => [n, []]));
-  const none: Rec[] = [];
   for (const r of rows) (by.get(r.properties?.[gp.name]) ?? none).push(r);
   const pinned = new Set(v.config?.group_order ?? []);
   const isStatus = gp === statusProp(c);
   const out: RowGroup[] = order.filter((n) => by.get(n)!.length || pinned.has(n))
     .map((n) => ({ name: n, rows: rank(c, v, by.get(n)!), mark: isStatus ? markOf(c, n) : undefined }));
-  if (none.length) out.push({ name: `No ${gp.name.toLowerCase()}`, rows: rank(c, v, none) });
-  return out;
+  return [...out, ...none_()];
 }
 
 export function closedGroups(c: Collection, closed: Rec[]): RowGroup[] {
