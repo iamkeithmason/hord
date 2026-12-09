@@ -44,7 +44,18 @@
   --field: light-dark(color-mix(in srgb, #5f6e6b 8%, #f6f6f4), color-mix(in srgb, #9fb0ac 8%, #131516));
   --field-strong: light-dark(color-mix(in srgb, #5f6e6b 14%, #f6f6f4), color-mix(in srgb, #9fb0ac 14%, #131516));
   --field-wait: light-dark(color-mix(in srgb, #6b0f24 5%, #f6f6f4), color-mix(in srgb, #9e2a40 6%, #1a1c1d));
+  /* Option pills (HORD-45): quiet earth tints, never blue; the text on them stays --ink. */
+  --pill-rose: light-dark(color-mix(in srgb, #9e2a40 16%, #f6f6f4), color-mix(in srgb, #c25468 30%, #131516));
+  --pill-amber: light-dark(color-mix(in srgb, #c08a1e 22%, #f6f6f4), color-mix(in srgb, #c99a3a 28%, #131516));
+  --pill-moss: light-dark(color-mix(in srgb, #5c7a3a 20%, #f6f6f4), color-mix(in srgb, #7f9d5a 28%, #131516));
+  --pill-clay: light-dark(color-mix(in srgb, #a0583a 18%, #f6f6f4), color-mix(in srgb, #c07a5a 28%, #131516));
+  --pill-plum: light-dark(color-mix(in srgb, #6d3b6b 16%, #f6f6f4), color-mix(in srgb, #9a6a98 30%, #131516));
+  --pill-ochre: light-dark(color-mix(in srgb, #9a8a2a 22%, #f6f6f4), color-mix(in srgb, #b5a64a 26%, #131516));
+  --pill-pine: light-dark(color-mix(in srgb, #2f6b5a 18%, #f6f6f4), color-mix(in srgb, #5a9a86 28%, #131516));
+  --pill-stone: light-dark(color-mix(in srgb, #5f6e6b 16%, #f6f6f4), color-mix(in srgb, #9fb0ac 18%, #131516));
   --focus: light-dark(#231f20, #ecebe8);
+  /* Text and glyphs on a garnet fill (the + button). */
+  --on-garnet: #f6f6f4;
   --hair: light-dark(#e2e4e2, #25282a);
   /* The edge between the sidebar and the page: a step darker than a hairline. */
   --edge: light-dark(#d3d6d3, #34383a);
@@ -341,7 +352,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .head-search { position: relative; display: none; flex: 0 1 360px; }
 .head-search .ic { position: absolute; left: var(--sp-5); top: 50%; transform: translateY(-50%); width: var(--icon-sm); height: var(--icon-sm); color: var(--mute); }
 .head-search input { width: 100%; min-height: var(--row); padding: 0 var(--sp-6) 0 var(--sp-20); border: 0; border-radius: var(--r); background: var(--field); font: var(--t-body); color: var(--ink); }
-.head-add { display: none; place-items: center; width: var(--row); height: var(--row); flex: none; border: 0; border-radius: var(--r); background: var(--ink); color: var(--ground); }
+.head-add { display: none; place-items: center; width: var(--row); height: var(--row); flex: none; border: 0; border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); }
 .head-add .ic { width: var(--icon-sm); height: var(--icon-sm); }
 @media (hover: hover) and (pointer: fine) {
   .trail .step a:hover, .up-link:hover { color: var(--ink); }
@@ -586,3 +597,10 @@ button.hit:disabled { cursor: default; }
 @media (hover: hover) and (pointer: fine) { .cal-day:not(.on):hover { background: var(--field-strong); } }
 .day-quick { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .day-quick .word-btn { font: var(--t-label); padding: 0 var(--sp-4); }
+
+/* Option pills (HORD-45): a select's or a status's value in its earth tint, ink text. */
+.pill { display: inline-flex; align-items: center; max-width: 100%; min-height: var(--sp-12); padding: 0 var(--sp-4); border-radius: var(--r-xs); background: var(--pill-stone); color: var(--ink); font: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill.rose { background: var(--pill-rose); } .pill.amber { background: var(--pill-amber); } .pill.moss { background: var(--pill-moss); }
+.pill.clay { background: var(--pill-clay); } .pill.plum { background: var(--pill-plum); } .pill.ochre { background: var(--pill-ochre); }
+.pill.pine { background: var(--pill-pine); } .pill.stone { background: var(--pill-stone); }
+.td .pill { vertical-align: middle; }

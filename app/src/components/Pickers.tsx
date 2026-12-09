@@ -3,9 +3,9 @@
 // "Create …" for a select. DayPicker takes a day in words (today, +7d, 31/12) or from a month grid, British style.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { dayNum, londonToday, longDate, parseDay, ymd } from "@/lib/dates";
-import { markOf } from "@/lib/model";
+import { pillTone } from "@/lib/model";
 import type { Collection, PropDef } from "@/lib/types";
-import { Gem, Icon } from "./icons";
+import { Icon, Pill } from "./icons";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "./ui/command";
 
 export function OptionList({ p, col, value, onPick, onCreate }: {
@@ -23,8 +23,7 @@ export function OptionList({ p, col, value, onPick, onCreate }: {
         {!canCreate && <CommandEmpty>No option matches.</CommandEmpty>}
         {opts.map((o) => (
           <CommandItem key={o.name} value={o.name} onSelect={() => onPick(o.name)} data-current={o.name === value || undefined}>
-            {p.type === "status" ? <Gem mark={markOf(col, o.name)} /> : <span className="opt-dot" aria-hidden="true" />}
-            <span className="lbl">{o.name}</span>
+            <span className="lbl"><Pill tone={pillTone(col, p, o.name)}>{o.name}</Pill></span>
             {o.name === value && <Icon name="check" className="tick" />}
           </CommandItem>
         ))}

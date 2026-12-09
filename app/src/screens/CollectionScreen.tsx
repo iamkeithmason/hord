@@ -3,10 +3,10 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { api, local } from "@/lib/api";
 import { areaOf, collectionOf, useApp } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
-import { closedGroups, columns, groupProp, groups, markOf, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
+import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
 import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
-import { Gem, Icon, PinnedIcon, Stone } from "@/components/icons";
+import { Gem, Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
@@ -180,7 +180,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       const c = v ? duePhrase(v) : { text: "", over: false };
       return { node: c.text.replace(/^due /, ""), cls: c.over ? "over" : "", title: v ? longDate(v) : undefined };
     }
-    if (p.type === "status") return { node: <>{v ? <Gem mark={markOf(col, v)} /> : null}{v ?? ""}</>, cls: "st" };
+    if (p.type === "status" || p.type === "select") return { node: v ? <Pill tone={pillTone(col, p, v)}>{v}</Pill> : "", cls: p.type === "status" ? "st" : "sel", title: v || undefined };
     const c = cellText(rec, p);
     return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : undefined };
   };

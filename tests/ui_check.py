@@ -372,7 +372,13 @@ def run():
                     page.keyboard.press("Escape")
                     href = page.get_attribute("#col-icon use.st", "href")
                     check(href and "/leaf.svg" in href, f"{label}: the new icon shows at once ({href})")
-                check(page.locator(".tr.row .gem").count() == page.locator(".tr.row .td.st").count() and page.locator(".tr.row > .gem").count() == 0, f"{label}: lozenges only in the Status cell")
+                check(page.locator(".tr.row .gem").count() == 0 and page.locator(".tr.row .td.st .pill").count() == page.locator(".tr.row .td.st").count(), f"{label}: each status shows as a pill (HORD-45)")
+                tones = page.eval_on_selector_all(".tr.row .td.st .pill", "els => [...new Set(els.map(e => getComputedStyle(e).backgroundColor))]")
+                check(len(tones) >= 2, f"{label}: statuses wear different tints ({len(tones)})")
+                if w >= 900:
+                    bg = page.eval_on_selector("#add", "e => getComputedStyle(e).backgroundColor")
+                    garnet = page.evaluate("(() => { const d = document.createElement('i'); d.style.color = 'var(--garnet)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })()")
+                    check(bg == garnet, f"{label}: the + is garnet ({bg})")
                 audit(page, f"{label} table")
                 page.screenshot(path=str(SHOTS / f"table-{w}-{scheme}.png"), full_page=True)
 
@@ -692,7 +698,7 @@ def run():
             check(page.locator("#sheet").count() == 0, f"{label}: Escape closes only the editor")
             # A status change moves the row to its new group.
             row("Build the table view").locator('button[aria-label^="Status for"]').click()
-            check(page.locator("#cell-pick .gem").count() >= 3, f"{label}: each status shows its gem in the picker")
+            check(page.locator("#cell-pick .pill").count() >= 3, f"{label}: each status shows its pill in the picker")
             page.locator("#cell-pick").get_by_role("option", name="Waiting").click()
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 3")
             page.wait_for_selector("section.grp[aria-label=Waiting] .tr.row:has-text('Build the table view')")

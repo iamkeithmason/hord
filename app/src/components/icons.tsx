@@ -27,6 +27,7 @@ export const PageMark = ({ icon }: { icon?: string | null }) => (icon ? <Stone n
 
 // The lozenge: a record's state, set in a gold wire.
 export const Gem = ({ mark }: { mark: string }) => <span className={cn("gem", mark)} aria-hidden="true" />;
+export const Pill = ({ tone, children }: { tone: string; children: React.ReactNode }) => <span className={cn("pill", tone)}>{children}</span>;
 
 // Pinned: the pin drawn with its light shape filled in, so the button shows its state.
 export const PinnedIcon = () => (
