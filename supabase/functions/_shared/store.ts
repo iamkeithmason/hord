@@ -304,11 +304,11 @@ export async function getArea(ref: string): Promise<Area> {
 export async function outline() {
   const areas = await sql<Area[]>`select id, slug, name, icon, position from hord.areas order by position, name`;
   const cols = await listCollections();
-  const pages = await sql`select p.id, p.title, a.slug as area, p.updated_at,
+  const pages = await sql`select p.id, p.title, p.icon, a.slug as area, p.updated_at,
       (select count(*)::int from hord.records k where k.parent_id = p.id) as children
     from hord.records p join hord.areas a on a.id = p.area_id
     where p.collection_id is null and p.parent_id is null order by lower(p.title)`;
-  const pinnedRecs = await sql`select r.id, r.title, r.collection_id, c.slug as collection, c.icon as col_icon, c.name as col_name,
+  const pinnedRecs = await sql`select r.id, r.title, r.icon, r.collection_id, c.slug as collection, c.icon as col_icon, c.name as col_name,
       a.slug as area, a.icon as area_icon, a.name as area_name
     from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
     where r.pinned order by lower(r.title)`;
@@ -317,14 +317,14 @@ export async function outline() {
     areas: areas.map((a) => ({
       slug: a.slug, name: a.name, icon: a.icon,
       collections: cols.filter((c: any) => c.area === a.slug).map(strip),
-      pages: pages.filter((p: any) => p.area === a.slug).map((p: any) => ({ id: p.id, title: p.title, children: p.children, updated_at: p.updated_at })),
+      pages: pages.filter((p: any) => p.area === a.slug).map((p: any) => ({ id: p.id, title: p.title, icon: p.icon, children: p.children, updated_at: p.updated_at })),
     })),
     loose: cols.filter((c: any) => !c.area).map(strip),
     pinned: [
       ...cols.filter((c: any) => c.pinned).map((c: any) => ({ kind: "collection", id: c.slug, title: c.name, icon: c.icon })),
       ...pinnedRecs.map((r: any) => r.collection_id
         ? { kind: "record", id: r.id, title: r.title, icon: r.col_icon, where: r.col_name }
-        : { kind: "page", id: r.id, title: r.title, icon: r.area_icon, where: r.area_name }),
+        : { kind: "page", id: r.id, title: r.title, icon: r.icon ?? r.area_icon, where: r.area_name }),
     ],
   };
 }
@@ -332,17 +332,18 @@ export async function outline() {
 // A page as callers see it: its area, the pages above it (nearest last) and the pages inside it.
 export async function pageOut(r: any) {
   const trail = await sql`with recursive up as (
-      select id, title, parent_id, 0 as depth from hord.records where id = ${r.parent_id ?? null}
-      union all select p.id, p.title, p.parent_id, up.depth + 1 from hord.records p join up on p.id = up.parent_id where up.depth < 20
-    ) select id, title from up order by depth desc`;
-  const children = await sql`select k.id, k.title, k.updated_at, (select count(*)::int from hord.records g where g.parent_id = k.id) as children
+      select id, title, icon, parent_id, 0 as depth from hord.records where id = ${r.parent_id ?? null}
+      union all select p.id, p.title, p.icon, p.parent_id, up.depth + 1 from hord.records p join up on p.id = up.parent_id where up.depth < 20
+    ) select id, title, icon from up order by depth desc`;
+  const children = await sql`select k.id, k.title, k.icon, k.updated_at, (select count(*)::int from hord.records g where g.parent_id = k.id) as children
     from hord.records k where k.parent_id = ${r.id} order by lower(k.title)`;
   const [a] = await sql`select slug, name, icon from hord.areas where id = ${r.area_id}`;
   return {
     ...recordOut({ ...r, area_slug: a?.slug }, null),
+    icon: r.icon ?? null,
     area_name: a?.name ?? null, area_icon: a?.icon ?? null,
-    parents: trail.map((t: any) => ({ id: t.id, title: t.title })),
-    children: children.map((k: any) => ({ id: k.id, title: k.title, children: k.children, updated_at: k.updated_at })),
+    parents: trail.map((t: any) => ({ id: t.id, title: t.title, icon: t.icon ?? null })),
+    children: children.map((k: any) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: k.children, updated_at: k.updated_at })),
     pinned: !!r.pinned,
     created_at: new Date(r.created_at).toISOString(),
     updated_at: new Date(r.updated_at).toISOString(),
@@ -414,6 +415,37 @@ export async function setPinned(args: { id?: string; pinned?: boolean }, who: Ac
     await logEvent(who, on ? "pin" : "unpin", null, c.id);
   }
   return { id: ref, pinned: on };
+}
+
+// A table's, an area's or a page's icon: a Phosphor name, drawn as a stone. The app offers only names it ships.
+// A page may also lose its icon (icon null), and then shows the plain page drawing.
+export async function setIcon(args: { collection?: string; area?: string; id?: string; icon?: string | null }, who: Actor) {
+  if (args.id && args.icon === null) {
+    const { record } = await fetchRecord(String(args.id));
+    if (record.collection_id) throw new HordError("Only pages, tables and areas carry an icon.");
+    await sql`update hord.records set icon = null where id = ${record.id}`;
+    await logEvent(who, "icon", record.id, null, { icon: null });
+    return { id: record.id, icon: null };
+  }
+  const icon = String(args.icon ?? "");
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(icon) || icon.length > 60) throw new HordError(`"${icon}" isn't an icon name.`, "invalid");
+  if (args.id) {
+    const { record } = await fetchRecord(String(args.id));
+    if (record.collection_id) throw new HordError("Only pages, tables and areas carry an icon.");
+    await sql`update hord.records set icon = ${icon} where id = ${record.id}`;
+    await logEvent(who, "icon", record.id, null, { icon });
+    return { id: record.id, icon };
+  }
+  if (args.area) {
+    const a = await getArea(String(args.area));
+    await sql`update hord.areas set icon = ${icon} where id = ${a.id}`;
+    await logEvent(who, "icon", null, null, { area: a.slug, icon });
+    return { area: a.slug, icon };
+  }
+  const c = await getCollection(String(args.collection ?? ""));
+  await sql`update hord.collections set icon = ${icon} where id = ${c.id}`;
+  await logEvent(who, "icon", null, c.id, { icon });
+  return { collection: c.slug, icon };
 }
 
 export { groupOf };

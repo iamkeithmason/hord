@@ -1,7 +1,7 @@
 // Move a page to another area or inside another page, or a table into an area. Pages inside a moved page go with it.
 import { api } from "@/lib/api";
 import { HIDDEN, useApp } from "@/lib/app";
-import { Icon, Stone } from "./icons";
+import { Icon, PageMark, Stone } from "./icons";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 type Target = { kind: "page"; id: string; area?: string | null; parent?: string | null } | { kind: "collection"; slug: string; area?: string | null };
@@ -47,7 +47,7 @@ export function MoveSheet({ open, onOpenChange, target, onMoved }: {
                 {target.kind === "page" && a.pages.filter((p) => p.id !== self).map((p) => (
                   <li key={p.id}><button type="button" className="hit sub" disabled={here(a.slug, p.id)} aria-current={here(a.slug, p.id)}
                     onClick={() => to({ parent: p.id }, p.title)}>
-                    <Icon name="file-text" /><span className="tx"><span className="t">{p.title}</span><span className="w">Inside this page</span></span></button></li>
+                    <PageMark icon={p.icon} /><span className="tx"><span className="t">{p.title}</span><span className="w">Inside this page</span></span></button></li>
                 ))}
               </ul>
             </section>
