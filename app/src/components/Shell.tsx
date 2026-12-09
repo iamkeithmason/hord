@@ -110,9 +110,10 @@ export function Rail({ here, treeOpen, onToggle }: { here: Here; treeOpen: boole
         <A key={a.slug} href={`/a/${a.slug}`} className="rail-btn" aria-label={a.name} title={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Stone name={a.icon} /></A>
       ))}
       <span className="spacer" />
-      <button type="button" className="rail-btn" id="tree-btn" aria-label={treeOpen ? "Fold the tree away" : "Open the tree"} aria-expanded={treeOpen} aria-controls="tree" onClick={onToggle}>
-        <Icon name={treeOpen ? "caret-double-left" : "caret-double-right"} />
-      </button>
+      {/* One fold control at a time (HORD-39): the tree folds from its own header; the rail opens it again. */}
+      {!treeOpen && <button type="button" className="rail-btn" id="tree-btn" aria-label="Open the tree" aria-expanded={false} aria-controls="tree" onClick={onToggle}>
+        <Icon name="caret-double-right" />
+      </button>}
     </aside>
   );
 }
@@ -167,9 +168,9 @@ export function Tree({ here, onFold }: { here: Here; onFold: () => void }) {
     <nav className="tree" id="tree" aria-label={area ? `In ${area.name}` : "Across areas"}>
       <div className="tree-head">
         {area ? <A href={`/a/${area.slug}`} className="tree-title">{area.name}</A> : <span className="tree-title">Across areas</span>}
-        <button type="button" className="icon-btn" aria-label="Fold the tree away" onClick={onFold}><Icon name="caret-left" solid /></button>
+        <button type="button" className="icon-btn" id="tree-fold" aria-label="Fold the tree away" onClick={onFold}><Icon name="caret-left" solid /></button>
       </div>
-      {tables.length > 0 && <><h3>Databases</h3><ul>{tables.map((c) => <TreeTable key={c.slug} c={c} here={here} />)}</ul></>}
+      {tables.length > 0 && <><h3>Tables</h3><ul>{tables.map((c) => <TreeTable key={c.slug} c={c} here={here} />)}</ul></>}
       {area && <><h3>Pages</h3>
         {area.pages.length ? <ul>{area.pages.map((p) => <TreePage key={p.id} p={p} here={here} />)}</ul> : <p className="empty">No pages yet.</p>}</>}
     </nav>

@@ -244,7 +244,10 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .prop > label, .prop > .k { padding-top: var(--sp-6); font: var(--t-label); color: var(--mute); }
 .prop input, .prop select, .prop textarea { background: transparent; padding: 10px 8px; margin-left: -8px; width: calc(100% + 8px); }
 @media (hover: hover) and (pointer: fine) { .prop input:hover, .prop select:hover, .prop textarea:hover { background: var(--field-strong); } }
-.prop ::placeholder, .prop::placeholder { color: var(--mute); opacity: .7; }
+/* Placeholders in --mute at full strength, which passes 4.5:1 on --field (HORD-39). */
+::placeholder { color: var(--mute); opacity: 1; }
+/* The browser's own (blue) search clear is hidden; a search empties with Escape or by deleting. */
+input[type="search"]::-webkit-search-cancel-button { appearance: none; display: none; }
 .prop textarea { resize: none; overflow: hidden; min-height: var(--tap); }
 .prop .v { padding: var(--sp-6) 0; font: var(--t-body); color: var(--mute); }
 .prop .with { display: flex; align-items: center; gap: 4px; }
