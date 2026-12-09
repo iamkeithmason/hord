@@ -15,6 +15,7 @@ import { EDITABLE, EditCell } from "@/components/EditCell";
 import { ViewSheet } from "@/components/ViewSheet";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
+import { ViewChips } from "@/components/ViewChips";
 import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
 
@@ -260,7 +261,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         add={{ label: `New row in ${col.name}`, icon: "rows-plus-bottom", run: () => onNew(col) }}
         more={home ? [{ id: "add-page", label: `New page in ${home.name}`, icon: "file-plus", run: () => go(`/new-page?area=${home.slug}`) },
           { id: "add-table", label: `New table in ${home.name}`, icon: "table", run: () => go(`/a/${home.slug}?new=table`) }] : undefined} after={
-        <nav id="views" className="views" aria-label="Views">
+        <><nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
             <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>
               <Icon name={v.kind === "board" ? "kanban" : "table"} />{v.name}
@@ -269,9 +270,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           <span className="view-tools">
           {view.kind !== "board" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
           <button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button>
-          {view.id !== "all" && <button type="button" className="view-tool" id="view-edit" aria-label={`Shape ${view.name}: filter, order, group`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button>}
+          {view.id !== "all" && <button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, table or board, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button>}
           </span>
         </nav>
+        {view.id !== "all" && <ViewChips col={col} view={view} onChanged={columnsChanged} />}</>
       }>
         <h1 className="title-h"><IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
           onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))}

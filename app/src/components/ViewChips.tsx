@@ -1,0 +1,118 @@
+// A view's filters and sorts as chips under the views (HORD-33), as in Notion. Each chip opens a small popover
+// beside it; every change applies and saves at once. "Filter" and "Sort" add one, starting from a column picked
+// from a list. Hord checks each filter on the server too, so a bad one comes back with a plain reason.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { api } from "@/lib/api";
+import { useApp } from "@/lib/app";
+import { clauseText, firstValue, opsFor, ready } from "@/lib/filters";
+import type { Clause, Collection, PropDef, View } from "@/lib/types";
+import { Icon } from "./icons";
+import { typeIcon } from "./ColumnMenu";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+
+type Sort = { key: string; dir?: string };
+
+export function ViewChips({ col, view, onChanged }: { col: Collection; view: View; onChanged: (viewId?: string) => Promise<void> }) {
+  const { fail } = useApp();
+  const cfg = view.config ?? {};
+  const [filter, setFilter] = useState<Clause[]>(cfg.filter ?? []);
+  const [sort, setSort] = useState<Sort[]>(cfg.sort ?? []);
+  const [open, setOpen] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const prop = (k: string) => col.schema.find((p) => p.key === k);
+  const filterable = col.schema.filter((p) => opsFor(p).length);
+
+  // The view as the server last kept it wins, unless a chip is open (it is being edited).
+  const kept = JSON.stringify([cfg.filter ?? [], cfg.sort ?? []]);
+  useEffect(() => { if (!open) { setFilter(cfg.filter ?? []); setSort(cfg.sort ?? []); } }, [view.id, kept]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  function save(next: { filter?: Clause[]; sort?: Sort[] }, wait = 0) {
+    window.clearTimeout(timer.current);
+    const run = async () => {
+      try { await api("view", { op: "update", collection: col.slug, view: view.id, ...next }); await onChanged(view.id); }
+      catch (e) { fail(e); }
+    };
+    if (wait) timer.current = window.setTimeout(run, wait); else void run();
+  }
+
+  const putFilter = (f: Clause[], wait = 0) => {
+    setFilter(f);
+    if (f.every((c) => { const p = prop(c.key); return p ? ready(p, c) : true; })) save({ filter: f }, wait);
+  };
+  const putSort = (s: Sort[]) => { setSort(s); save({ sort: s }); };
+  const fresh = (p: PropDef): Clause => { const o = opsFor(p)[0]; return { key: p.key, op: o.op, ...(o.value ? { value: firstValue(p, o) } : {}) }; };
+
+  const valueField = (c: Clause, i: number) => {
+    const p = prop(c.key); const o = opsFor(p).find((x) => x.op === c.op);
+    if (!p || !o?.value || o.value === "group") return null;
+    const label = `${p.name} value`;
+    const set = (value: unknown, wait = 0) => putFilter(filter.map((x, j) => (j === i ? { ...x, value } : x)), wait);
+    if (o.value === "option") return (
+      <select aria-label={label} value={String(c.value ?? "")} onChange={(e) => set(e.target.value)}>
+        {(p.options ?? []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+      </select>);
+    if (o.value === "number") return <input aria-label={label} inputMode="decimal" defaultValue={String(c.value ?? "")}
+      onChange={(e) => { const t = e.target.value.trim(); set(t === "" ? "" : Number(t), 600); }} />;
+    return <input aria-label={label} defaultValue={String(c.value ?? "")} placeholder={o.value === "date" ? "today, +7d or 2026-12-31" : "Type a word"}
+      aria-invalid={o.value === "date" && !ready(p, c) ? true : undefined}
+      onChange={(e) => set(e.target.value, 600)} />;
+  };
+
+  const chip = (key: string, label: ReactNode, aria: string, body: ReactNode, cls = "chip") => (
+    <Popover key={key} open={open === key} onOpenChange={(o) => setOpen(o ? key : null)}>
+      <PopoverTrigger asChild><button type="button" className={cls} id={`chip-${key}`} aria-label={aria}>{label}</button></PopoverTrigger>
+      <PopoverContent className="chip-pop" id={`chip-pop-${key}`} onCloseAutoFocus={(e) => { if (open && open !== key) e.preventDefault(); }}>{body}</PopoverContent>
+    </Popover>
+  );
+
+  const pickList = (onPick: (p: PropDef) => void, list: PropDef[]) => (
+    <div className="pick-list" role="listbox" aria-label="Columns">
+      {list.map((p) => (
+        <button key={p.key} type="button" role="option" aria-selected="false" className="menu-item" onClick={() => onPick(p)}>
+          <Icon name={typeIcon(p)} />{p.name}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="chips" id="view-chips" aria-label={`Filters and order for ${view.name}`} role="group">
+      {filter.map((c, i) => {
+        const p = prop(c.key);
+        return chip(`f${i}`, <><Icon name="funnel" /><span>{clauseText(p, c)}</span></>, `Filter: ${clauseText(p, c)}`, <>
+          <div className="rule">
+            <select aria-label="Column" value={c.key} onChange={(e) => putFilter(filter.map((x, j) => (j === i ? fresh(prop(e.target.value)!) : x)))}>
+              {filterable.map((q) => <option key={q.key} value={q.key}>{q.name}</option>)}</select>
+            <select aria-label="Test" value={c.op} onChange={(e) => {
+              const o = opsFor(p).find((x) => x.op === e.target.value)!;
+              const same = opsFor(p).find((x) => x.op === c.op)?.value === o.value;
+              putFilter(filter.map((x, j) => (j === i ? { key: c.key, op: o.op, ...(o.value ? { value: same ? c.value : firstValue(p!, o) } : {}) } : x)));
+            }}>{opsFor(p).map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</select>
+            {valueField(c, i)}
+          </div>
+          <button type="button" className="menu-item" id="chip-remove" onClick={() => { setOpen(null); putFilter(filter.filter((_, j) => j !== i)); }}>
+            <Icon name="trash" />Remove filter</button>
+        </>);
+      })}
+      {sort.map((s, i) => {
+        const p = prop(s.key);
+        const words = `${p?.name ?? s.key}, ${s.dir === "desc" ? "last to first" : "first to last"}`;
+        return chip(`s${i}`, <><Icon name={s.dir === "desc" ? "arrow-down" : "arrow-up"} /><span>{p?.name ?? s.key}</span></>, `Order: ${words}`, <>
+          <div className="rule">
+            <select aria-label="Sort column" value={s.key} onChange={(e) => putSort(sort.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))}>
+              {col.schema.map((q) => <option key={q.key} value={q.key}>{q.name}</option>)}</select>
+            <select aria-label="Direction" value={s.dir ?? "asc"} onChange={(e) => putSort(sort.map((x, j) => (j === i ? { ...x, dir: e.target.value } : x)))}>
+              <option value="asc">first to last</option><option value="desc">last to first</option></select>
+          </div>
+          <button type="button" className="menu-item" id="chip-remove" onClick={() => { setOpen(null); putSort(sort.filter((_, j) => j !== i)); }}>
+            <Icon name="trash" />Remove order</button>
+        </>);
+      })}
+      {chip("add-filter", <><Icon name="plus" /><span>Filter</span></>, "Add a filter",
+        pickList((p) => { const f = [...filter, fresh(p)]; putFilter(f); setOpen(`f${f.length - 1}`); }, filterable), "chip add")}
+      {chip("add-sort", <><Icon name="plus" /><span>Sort</span></>, "Add an order",
+        pickList((p) => { setOpen(null); putSort([...sort, { key: p.key, dir: "asc" }]); }, col.schema.filter((p) => !sort.some((s) => s.key === p.key))), "chip add")}
+    </div>
+  );
+}

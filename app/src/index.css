@@ -134,6 +134,22 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .views .view-tools { display: flex; flex: 1; justify-content: flex-end; }
 .views .view-tool:focus-visible { outline: 2px solid var(--focus); border-radius: var(--r-xs); }
 @media (hover: hover) and (pointer: fine) { .views .view-tool:hover { color: var(--ink); } }
+/* A view's filters and sorts as chips (HORD-33): each opens a popover beside it and applies at once. */
+.chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); max-width: 1180px; margin: 0 auto; padding: var(--sp-3) 0 var(--sp-4); }
+.chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--row-nav); max-width: 100%; padding: 0 var(--sp-5) 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: var(--field); color: var(--ink); font: var(--t-label); }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip .ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--mute); }
+.chip.add { background: none; color: var(--mute); }
+.chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.chip[data-state="open"] { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--field-strong); color: var(--ink); } }
+.chip-pop { width: min(calc(13 * var(--sp-20)), calc(100vw - 2 * var(--sp-8))); display: grid; gap: var(--sp-3); padding: var(--sp-4); }
+.chip-pop .rule { display: grid; gap: var(--sp-3); }
+.chip-pop select, .chip-pop input { font: var(--t-body); min-height: var(--row); padding: var(--sp-3) var(--sp-4); }
+.pick-list { display: grid; max-height: calc(8 * var(--row)); overflow-y: auto; }
+.chip-pop button.menu-item { width: 100%; border: 0; background: none; text-align: left; }
+.chip-pop button.menu-item:focus-visible { background: var(--field); }
+@media (hover: hover) and (pointer: fine) { .chip-pop button.menu-item:hover { background: var(--field); } }
 .menu-item[data-highlighted] { background: var(--field); }
 /* Dropdown menus (HORD-29): rows at the screen's density, icons small and muted, a tick for the current choice. */
 .menu-item { min-height: var(--row-nav); padding: var(--sp-2) var(--sp-4); font: var(--t-body); color: var(--ink); }
