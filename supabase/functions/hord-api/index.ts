@@ -5,7 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
+  Actor, createPage, createRecords, deleteRecord, editColumn, fetchRecord, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, updateRecord,
 } from "../_shared/store.ts";
 
@@ -40,6 +40,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   move: async (b) => move(b, APP),
   pin: async (b) => setPinned(b, APP),
   set_icon: async (b) => setIcon(b, APP),
+  column: async (b) => editColumn(b, APP),
   create: async (b) => createRecords(await getCollection(b.collection), b.records, APP),
   update: async (b) => {
     const out: any = await updateRecord(b.id, b, APP);

@@ -139,7 +139,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 /* Table: a database grid, as in Notion. Title pinned at the left on a phone, the rest swipes across.
    Rows are parted by a hairline only; one gold rule sits under the head. */
 .grid-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap); overscroll-behavior-x: contain; }
-.grid { --tcol: 196px; --cols: var(--tcol) repeat(var(--nc, 3), 124px); width: max-content; min-width: 100%; }
+.grid { --tcol: 196px; --cols: var(--tcol) repeat(var(--nc, 3), 124px) var(--tap); width: max-content; min-width: 100%; }
 .tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--row); border-bottom: 1px solid var(--hair); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { a.tr:hover, a.tr:hover .td.t { background: var(--field); } }
 .td { padding: var(--sp-3) var(--sp-5); font: var(--t-body); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -405,3 +405,31 @@ button.hit:disabled { cursor: default; }
 .inside { margin-top: var(--sp-16); }
 .meta { font: var(--t-caption); color: var(--mute); margin-top: var(--sp-12); }
 }
+
+/* Columns (HORD-4): the header names open the column sheet; + at the end adds one. */
+.th .td.colh { padding: 0; }
+.colh button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; background: none; font: var(--t-caption); color: var(--mute); text-align: left; cursor: pointer; }
+.colh button .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.th .td.t.colh button { padding-left: var(--sp-1); }
+.th .plus { display: grid; place-items: center; padding: 0; }
+.th .plus button { display: grid; place-items: center; width: 100%; min-height: var(--row); border: 0; background: none; color: var(--mute); cursor: pointer; }
+.th .plus .ic { width: var(--icon-sm); height: var(--icon-sm); }
+@media (hover: hover) and (pointer: fine) { .colh button:hover, .th .plus button:hover { background: var(--field); color: var(--ink); } }
+.colh button:focus-visible, .th .plus button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.col-form { gap: var(--sp-8); padding-bottom: var(--sp-8); }
+.col-form .field { display: grid; gap: var(--sp-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.col-form .k { font: var(--t-label); color: var(--mute); margin: 0; padding: 0; }
+.col-form .w { font: var(--t-body); color: var(--mute); margin: 0; }
+.col-form textarea { resize: vertical; }
+.type-pick { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.type-opt { position: relative; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-6); border-radius: var(--r); background: var(--field); font: var(--t-body); color: var(--ink); cursor: pointer; }
+.type-opt input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; cursor: inherit; }
+.type-opt .ic { width: var(--icon-sm); height: var(--icon-sm); }
+.type-opt:has(input:checked) { background: var(--ink); color: var(--ground); }
+.type-opt:has(input:focus-visible) { outline: 2px solid var(--focus); }
+.type-opt:has(input:disabled) { cursor: default; }
+.col-check { display: grid; gap: var(--sp-6); padding: var(--sp-6); border-radius: var(--r); background: var(--field); font: var(--t-body); }
+.col-check p { margin: 0; }
+.col-form .actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.col-form input, .col-form textarea { font: var(--t-input); color: var(--ink); }

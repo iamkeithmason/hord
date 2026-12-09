@@ -216,3 +216,37 @@ export function hitSnippet(body: string, props: Record<string, unknown>, ts: str
   for (const text of [body, ...fields]) { const s = snippet(text, ts, title); if (s) return s; }
   return null;
 }
+
+// A value carried into a column's new type, or undefined when it doesn't fit (it is then cleared, after Keith confirms).
+export function convertValue(v: unknown, type: string): unknown {
+  if (v === null || v === undefined || v === "") return undefined;
+  const s = typeof v === "string" ? v.trim() : String(v);
+  switch (type) {
+    case "text": return typeof v === "string" ? v : s;
+    case "select": return s.length <= 60 ? s : undefined;
+    case "number": {
+      if (typeof v === "number") return v;
+      const n = Number(s.replace(/,/g, ""));
+      return s !== "" && Number.isFinite(n) ? n : undefined;
+    }
+    case "date": {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
+      const d = new Date(`${s}T00:00:00Z`);
+      return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : undefined;
+    }
+    case "url": {
+      try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.toString() : undefined; } catch { return undefined; }
+    }
+  }
+  return undefined;
+}
+
+// A short, stable key from a column's name, unique in its table.
+export function newKey(name: string, schema: { key: string }[]): string {
+  const base = fold(name).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "column";
+  const taken = new Set(schema.map((p) => p.key));
+  let key = base, n = 2;
+  while (taken.has(key)) key = `${base}_${n++}`;
+  return key;
+}
+

@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -132,4 +132,25 @@ Deno.test("product and unique_id: set automatically, filtered as numbers, short 
   const [id] = normaliseFilter(schema, [{ key: "id", op: "is", value: "HORD-12" }], new Date());
   assertEquals([id.target, id.values], [{ kind: "column", column: "num" }, [12]]);
   assertEquals(normaliseSort(schema, [{ key: "ICE Score", dir: "desc" }])[0].target, { kind: "product", keys: ["impact"] });
+});
+
+Deno.test("convertValue: values that fit carry into the new type, the rest come back undefined", () => {
+  assertEquals(convertValue("8", "number"), 8);
+  assertEquals(convertValue("1,200", "number"), 1200);
+  assertEquals(convertValue("eight", "number"), undefined);
+  assertEquals(convertValue(8, "text"), "8");
+  assertEquals(convertValue("Doing", "select"), "Doing");
+  assertEquals(convertValue("2026-12-09", "date"), "2026-12-09");
+  assertEquals(convertValue("2026-02-30", "date"), undefined);
+  assertEquals(convertValue("next week", "date"), undefined);
+  assertEquals(convertValue("https://hord.app", "url"), "https://hord.app/");
+  assertEquals(convertValue("not a link", "url"), undefined);
+  assertEquals(convertValue("", "text"), undefined);
+});
+
+Deno.test("newKey: a short key from the name, unique in its table", () => {
+  assertEquals(newKey("Due date", []), "due_date");
+  assertEquals(newKey("Café notes!", []), "cafe_notes");
+  assertEquals(newKey("Status", [{ key: "status" }, { key: "status_2" }]), "status_3");
+  assertEquals(newKey("!!!", []), "column");
 });

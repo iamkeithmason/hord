@@ -10,6 +10,7 @@ import { Gem, Icon, PinnedIcon, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
+import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
 
 const PAGE = 100;
 
@@ -28,6 +29,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const { go } = useNav();
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [colTarget, setColTarget] = useState<ColumnTarget | null>(null);
+  const [colOpen, setColOpen] = useState(false);
+  const editColumn = (t: ColumnTarget) => { setColTarget(t); setColOpen(true); };
   const summary = collectionOf(outline, slug);
   const home = summary?.area ? areaOf(outline, summary.area) : null;
   async function togglePin() {
@@ -125,6 +129,22 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   if (!col || !view) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
 
   const cols = columns(col, view);
+  const titleProp = propByKey(col, "title");
+  const hiddenCols = col.schema.filter((p) => p.type !== "title" && !cols.includes(p));
+
+  // After a column change: fetch the table again, keep the same view, reload its rows.
+  async function columnsChanged() {
+    if (!col || !view) return;
+    const c: Collection = await api("collection", { collection: col.slug });
+    const v = c.views.find((x) => x.id === view.id) ?? c.views[0] ?? view;
+    setCol(c); setView(v);
+    await loadRows(c, v);
+  }
+  const colHead = (p: PropDef, extra = "") => (
+    <span key={p.key} className={`td colh${extra}`} role="columnheader">
+      <button type="button" aria-label={`${p.name}, column options`} onClick={() => editColumn({ kind: "edit", prop: p })}><span className="lbl">{p.name}</span></button>
+    </span>
+  );
   const gp = groupProp(col, view);
   const gs: RowGroup[] = rows ? [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])] : [];
 
@@ -150,7 +170,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const table = (
     <div className="grid-wrap">
       <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length }}>
-        <div className="tr th" role="row"><span className="td t">{propByKey(col, "title")?.name ?? "Title"}</span>{cols.map((p) => <span key={p.key} className="td">{p.name}</span>)}</div>
+        <div className="tr th" role="row">
+          {titleProp ? colHead(titleProp, " t") : <span className="td t">Title</span>}
+          {cols.map((p) => colHead(p))}
+          <span className="td plus"><button type="button" id="col-plus" aria-label="Add a column" onClick={() => editColumn({ kind: "add" })}><Icon name="plus" /></button></span>
+        </div>
         {gs.map((g) => (
           <section key={g.name} className="grp" aria-label={g.name}>
             {groupHead(g)}
@@ -209,6 +233,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       </TopBar>
       <IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
         onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))} />
+      {view.kind !== "board" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} onChanged={columnsChanged} />}
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>
