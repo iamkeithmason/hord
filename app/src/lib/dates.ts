@@ -31,3 +31,30 @@ export function age(iso: string) {
 }
 export const longDate = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export const stamp = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+
+// A day typed in Keith's words (HORD-35): today, tomorrow, yesterday, +7d, -3d, +2w, 2026-12-31, 31/12/2026, 31/12,
+// "31 Dec 2026" or "31 dec". Returns YYYY-MM-DD, or null when it isn't a day. Day before month, as in Britain.
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+export function ymd(t: number) { return new Date(t * 864e5).toISOString().slice(0, 10); }
+export function parseDay(input: string, today = londonToday()): string | null {
+  const s = input.trim().toLowerCase().replace(/\s+/g, " ");
+  if (!s) return null;
+  const now = dayNum(today);
+  if (s === "today") return today;
+  if (s === "tomorrow") return ymd(now + 1);
+  if (s === "yesterday") return ymd(now - 1);
+  const rel = s.match(/^([+-])\s?(\d{1,4})\s?([dw])$/);
+  if (rel) return ymd(now + (rel[1] === "-" ? -1 : 1) * Number(rel[2]) * (rel[3] === "w" ? 7 : 1));
+  const real = (y: number, m: number, d: number) => {
+    const out = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    return m >= 1 && m <= 12 && d >= 1 && ymd(dayNum(out)) === out ? out : null;
+  };
+  const year = +today.slice(0, 4);
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return real(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2}|\d{4}))?$/);
+  if (m) return real(m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : year, +m[2], +m[1]);
+  m = s.match(/^(\d{1,2}) ([a-z]{3})[a-z]*,? ?(\d{4})?$/);
+  if (m && MONTHS.includes(m[2])) return real(m[3] ? +m[3] : year, MONTHS.indexOf(m[2]) + 1, +m[1]);
+  return null;
+}

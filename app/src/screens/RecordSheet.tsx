@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
-import { stamp } from "@/lib/dates";
-import { valueOf } from "@/lib/model";
+import { longDate, stamp } from "@/lib/dates";
+import { markOf, valueOf } from "@/lib/model";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Collection, PropDef, Rec } from "@/lib/types";
-import { Icon, Stone } from "@/components/icons";
+import { Gem, Icon, Stone } from "@/components/icons";
+import { DayPicker, OptionList } from "@/components/Pickers";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -63,8 +65,6 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
   }
 
   async function setStatus(sp: PropDef, name: string, message: string, shut: boolean) {
-    const sel = document.getElementById(`p-${sp.key}`) as HTMLSelectElement | null;
-    if (sel) sel.value = name;
     saver.change(`p.${sp.key}`, name, 0);
     await saver.flush();
     if (saver.patch) return; // the save failed; the sheet shows why
@@ -94,15 +94,8 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
     if (p.type === "product" || p.type === "unique_id") {
       return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{v ?? (p.type === "unique_id" ? "when kept" : "–")}</span></div>;
     }
-    if (p.type === "select" || p.type === "status") {
-      return <div key={p.key} className="prop">{lab}
-        <select id={id} defaultValue={v ?? ""} onChange={(e) => saver.change(`p.${p.key}`, e.target.value || null, 0)}>
-          {p.type === "select" && <option value="">–</option>}
-          {(p.options ?? []).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
-        </select></div>;
-    }
-    if (p.type === "date") {
-      return <div key={p.key} className="prop">{lab}<input id={id} type="date" defaultValue={v ?? ""} onChange={(e) => saver.change(`p.${p.key}`, e.target.value || null, 0)} /></div>;
+    if (p.type === "select" || p.type === "status" || p.type === "date") {
+      return <PickProp key={`${p.key}:${v ?? ""}`} p={p} col={col} v={v ?? ""} onPick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
     }
     if (p.type === "number") {
       return <div key={p.key} className="prop">{lab}<input id={id} type="number" inputMode="decimal" step="any" defaultValue={v ?? ""} placeholder="Empty"
@@ -151,6 +144,40 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// A select, a status or a date (HORD-35): the value as a button that opens its picker beside it.
+function PickProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v: string; onPick: (v: string | null) => void }) {
+  const { fail, toast } = useApp();
+  const [p, setP] = useState(first);
+  const [value, setValue] = useState(v);
+  const [open, setOpen] = useState(false);
+  const id = `p-${p.key}`;
+  const pick = (x: string | null) => { setOpen(false); if ((x ?? "") === value) return; setValue(x ?? ""); onPick(x); };
+  const create = async (name: string) => {
+    try {
+      const out = await api<{ column: PropDef; option: string }>("column", { collection: col.slug, op: "option", key: p.key, name });
+      setP(out.column); pick(out.option); toast(`Added ${out.option} to ${p.name}.`);
+    } catch (e) { fail(e); }
+  };
+  return (
+    <div className="prop"><label htmlFor={id}>{p.name}</label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" id={id} className="pick-btn" data-value={value} aria-haspopup="dialog">
+            {p.type === "status" && value && <Gem mark={markOf(col, value)} />}
+            <span className={value ? "lbl" : "lbl empty"}>{value ? (p.type === "date" ? longDate(value) : value) : "Empty"}</span>
+            <Icon name="caret-down" className="caret" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className={p.type === "date" ? "day-pop" : "opt-pop"} id={`${id}-pick`}>
+          {p.type === "date"
+            ? <DayPicker value={value} label={p.name} onPick={pick} onCancel={() => setOpen(false)} />
+            : <OptionList p={p} col={col} value={value} onPick={pick} onCreate={p.type === "select" ? create : undefined} />}
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 

@@ -1,24 +1,29 @@
 // A table cell that edits in place (HORD-17): a tap or Enter opens its editor, Enter or leaving keeps the change,
-// Escape puts it back, Tab keeps it and moves on. A select or status keeps its pick at once. Worked-out cells stay read-only.
+// Escape puts it back, Tab keeps it and moves on. Worked-out cells stay read-only. A select, a status or a date opens a
+// picker beside the cell (HORD-35): an option list to type into, or a day field with a month grid.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import type { PropDef } from "@/lib/types";
+import type { Collection, PropDef } from "@/lib/types";
+import { DayPicker, OptionList } from "./Pickers";
+import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
 export const EDITABLE = ["text", "number", "select", "status", "date", "url"];
 
-export function EditCell({ p, value, label, className = "", onSave, children }: {
-  p: PropDef; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>; children: ReactNode;
+export function EditCell({ p, col, value, label, className = "", onSave, onCreate, children }: {
+  p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>;
+  onCreate?: (name: string) => Promise<void>; children: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
-  const field = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const done = useRef(false);
 
   useEffect(() => {
     if (!editing) return;
     done.current = false;
+    if (PICKED.includes(p.type)) return; // the picker takes focus itself
     const f = field.current;
     f?.focus();
-    if (f instanceof HTMLInputElement && f.type !== "date") f.select();
+    f?.select();
   }, [editing]);
 
   const raw = value === undefined || value === null ? "" : String(value);
@@ -63,20 +68,40 @@ export function EditCell({ p, value, label, className = "", onSave, children }: 
     );
   }
 
-  const opts = p.options ?? [];
+  if (PICKED.includes(p.type)) {
+    const pick = async (v: string | null) => {
+      if (done.current) return;
+      done.current = true;
+      setEditing(false);
+      requestAnimationFrame(() => btn.current?.focus());
+      if ((v ?? "") !== raw) await onSave(v);
+    };
+    return (
+      <Popover open onOpenChange={(o) => { if (!o) cancel(); }}>
+        <PopoverAnchor asChild>
+          <span className={`td ec editing ${className}`} role="cell">
+            <button ref={btn} type="button" aria-label={`${label}: ${raw || "empty"}`} aria-expanded="true">{children}</button>
+          </span>
+        </PopoverAnchor>
+        <PopoverContent className={p.type === "date" ? "day-pop" : "opt-pop"} id="cell-pick" aria-label={label}
+          onCloseAutoFocus={(e) => e.preventDefault()}>
+          {p.type === "date"
+            ? <DayPicker value={raw} label={label} onPick={pick} onCancel={cancel} />
+            : <OptionList p={p} col={col} value={raw} onPick={pick} onCreate={onCreate && (async (name) => {
+                done.current = true; setEditing(false); requestAnimationFrame(() => btn.current?.focus()); await onCreate(name);
+              })} />}
+        </PopoverContent>
+      </Popover>
+    );
+  }
+
   return (
     <span className={`td ec editing ${className}`} role="cell">
-      {p.type === "select" || p.type === "status" ? (
-        <select ref={field as RefObject<HTMLSelectElement>} defaultValue={raw} aria-label={label} onKeyDown={keys}
-          onChange={() => keep(true)} onBlur={() => keep(false)}>
-          {(p.type === "select" || !raw) && <option value="">{p.type === "select" ? "Empty" : "Pick one"}</option>}
-          {opts.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
-        </select>
-      ) : (
-        <input ref={field as RefObject<HTMLInputElement>} aria-label={label} defaultValue={raw} onKeyDown={keys} onBlur={() => keep(false)}
-          type={p.type === "date" ? "date" : p.type === "url" ? "url" : "text"}
-          inputMode={p.type === "number" ? "decimal" : p.type === "url" ? "url" : undefined} />
-      )}
+      <input ref={field as RefObject<HTMLInputElement>} aria-label={label} defaultValue={raw} onKeyDown={keys} onBlur={() => keep(false)}
+        type={p.type === "url" ? "url" : "text"}
+        inputMode={p.type === "number" ? "decimal" : p.type === "url" ? "url" : undefined} />
     </span>
   );
 }
+
+const PICKED = ["select", "status", "date"];
