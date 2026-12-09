@@ -41,7 +41,7 @@ check("unknown select value refused with options", err and "Alpha" in out and "B
 err, out = call("search", {"query": f"bad {run}", "collection": "scratch"})
 check("refused create wrote nothing", not err and out["total"] == 0, out)
 err, out = call("create", {"collection": "scratch", "records": [
-    {"title": f"Check run {run} first", "properties": {"Status": "open", "tag": "alpha", "Note": f"Find it: run {run}", "due": "2026-12-18", "Number": 2}},
+    {"title": f"Check run {run} first", "properties": {"Status": "open", "tag": "alpha", "Note": f"Where I stopped.\nFind it: run {run}", "due": "2026-12-18", "Number": 2}},
     {"title": f"Check run {run} second", "properties": {"Status": "Doing", "Note": "nothing to find"}, "body": "First paragraph."},
 ]})
 check("create returns ids and links", not err and len(out) == 2 and all(r["link"].endswith(r["id"]) for r in out), out)
