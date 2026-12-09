@@ -90,12 +90,6 @@
   "transition color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to 0.15s cubic-bezier(0.4, 0, 0.2, 1)"
  ],
  "source": [
-  "index.css: :hover outside @media (hover: hover): a.tr:hover, a.tr:hover .td.t",
-  "index.css: :hover outside @media (hover: hover): .card:hover",
-  "index.css: :hover outside @media (hover: hover): .prop input:hover, .prop select:hover, .prop textarea:hover",
-  "index.css: :hover outside @media (hover: hover): .nav a:hover, .nav button.nav-link:hover",
-  "index.css: :hover outside @media (hover: hover): .hit:hover, .hit:focus-visible",
-  "index.css: :hover outside @media (hover: hover): .crumbs a:hover",
   "index.css: raw duration in animation: settle .25s ease-out"
  ],
  "exceptions": {},

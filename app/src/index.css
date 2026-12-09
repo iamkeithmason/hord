@@ -94,7 +94,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .grid-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap); overscroll-behavior-x: contain; }
 .grid { --tcol: 196px; --cols: var(--tcol) repeat(var(--nc, 3), 124px); width: max-content; min-width: 100%; }
 .tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--tap); border-bottom: 1px solid var(--hair); text-decoration: none; }
-a.tr:hover, a.tr:hover .td.t { background: var(--field); }
+@media (hover: hover) and (pointer: fine) { a.tr:hover, a.tr:hover .td.t { background: var(--field); } }
 .td { padding: 8px 10px; font-size: 14px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .td.t { position: sticky; left: 0; z-index: 1; background: var(--ground); color: var(--ink); font-size: 15px; line-height: 1.35; white-space: normal; padding-left: 2px; box-shadow: 1px 0 0 var(--hair); }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -130,7 +130,7 @@ a.tr:hover, a.tr:hover .td.t { background: var(--field); }
 .col { flex: 0 0 min(80vw, 310px); scroll-snap-align: start; }
 .col .gh { position: static; padding-top: 12px; }
 .card { display: block; background: var(--field); border-radius: 10px; padding: 10px 12px; margin-top: 8px; min-height: var(--tap); text-decoration: none; }
-.card:hover { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .card:hover { background: var(--field-strong); } }
 .card .t { display: block; line-height: 1.35; overflow-wrap: anywhere; }
 .card .m { display: block; font-size: 13px; color: var(--mute); margin-top: 4px; }
 @media (min-width: 900px) { .col { flex: 1 1 0; min-width: 240px; } }
@@ -164,7 +164,7 @@ a.tr:hover, a.tr:hover .td.t { background: var(--field); }
 .prop { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: start; padding: 4px 0; }
 .prop > label, .prop > .k { padding-top: 11px; font-size: 14px; color: var(--mute); }
 .prop input, .prop select, .prop textarea { background: transparent; padding: 10px 8px; margin-left: -8px; width: calc(100% + 8px); }
-.prop input:hover, .prop select:hover, .prop textarea:hover { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .prop input:hover, .prop select:hover, .prop textarea:hover { background: var(--field-strong); } }
 .prop ::placeholder, .prop::placeholder { color: var(--mute); opacity: .7; }
 .prop textarea { resize: none; overflow: hidden; line-height: 1.45; min-height: var(--tap); }
 .prop .v { padding: 11px 0; font-size: 15px; color: var(--mute); }
@@ -202,7 +202,7 @@ a.tr:hover, a.tr:hover .td.t { background: var(--field); }
 .nav .brand img { width: 26px; height: 26px; }
 .nav h3 { font-size: 13px; font-weight: 500; color: var(--mute); margin: 16px 8px 4px; }
 .nav a, .nav button.nav-link { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 6px 8px; border-radius: 8px; text-decoration: none; font-size: 15px; border: 0; background: none; text-align: left; width: 100%; }
-.nav a:hover, .nav button.nav-link:hover { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .nav a:hover, .nav button.nav-link:hover { background: var(--field-strong); } }
 .nav a[aria-current="page"] { background: var(--field-strong); font-weight: 500; }
 .nav .stone { width: 22px; height: 22px; }
 .nav .ic { width: 20px; height: 20px; color: var(--mute); }
@@ -232,7 +232,8 @@ a.tr:hover, a.tr:hover .td.t { background: var(--field); }
 .list { display: grid; gap: 2px; margin: 0 0 8px; padding: 0; list-style: none; }
 .list-h { font-size: 13px; font-weight: 500; color: var(--mute); margin: 18px 2px 6px; }
 .hit { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border-radius: 10px; text-decoration: none; }
-.hit:hover, .hit:focus-visible { background: var(--field); }
+.hit:focus-visible { background: var(--field); }
+@media (hover: hover) and (pointer: fine) { .hit:hover { background: var(--field); } }
 .hit .stone { width: 24px; height: 24px; }
 .hit .tx { display: grid; min-width: 0; }
 .hit .t { line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -250,7 +251,7 @@ button.hit:disabled { cursor: default; }
 .page { max-width: 720px; margin: 0 auto; padding: 4px var(--gap) calc(110px + env(safe-area-inset-bottom)); }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 14px; color: var(--mute); margin: 4px 0 10px; }
 .crumbs a { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap); text-decoration: none; }
-.crumbs a:hover { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .crumbs a:hover { color: var(--ink); } }
 .crumbs .stone { width: 18px; height: 18px; }
 .page h1.page-title { font: 500 34px/1.18 var(--disp); margin: 0 0 18px; letter-spacing: -0.005em; overflow-wrap: anywhere; }
 .reading { font: 400 19px/1.65 var(--disp); overflow-wrap: break-word; }
