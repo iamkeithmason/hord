@@ -146,15 +146,25 @@ function TreeTable({ c, here }: { c: CollectionSummary; here: Here }) {
   const { go } = useNav();
   const saved = local.get(`view.${c.slug}`);
   const views = c.views ?? [];
+  const many = views.length > 1;
+  // Views fold under their table like pages under a page, and stay as Keith leaves them.
+  const [open, setOpen] = useState(local.get(`tree.views.${c.slug}`) !== "closed");
+  const toggle = () => { local.set(`tree.views.${c.slug}`, open ? "closed" : "open"); setOpen(!open); };
+  const on = here.collection === c.slug;
+  // One active row: the open view when the views show, the table when they're folded away (Keith, 9 Dec).
   return (
     <li>
-      <div className="tree-row"><span className="disc" />
-        <A href={`/c/${c.slug}`} aria-current={here.collection === c.slug ? "page" : undefined}><Stone name={c.icon} /><span className="lbl">{c.name}</span></A></div>
-      {views.length > 1 && (
+      <div className="tree-row">
+        {many
+          ? <button type="button" className="disc" aria-label={open ? `Hide ${c.name}'s views` : `Show ${c.name}'s views`} aria-expanded={open} onClick={toggle}><Icon name={open ? "caret-down" : "caret-right"} solid /></button>
+          : <span className="disc" />}
+        <A href={`/c/${c.slug}`} aria-current={on && !(many && open) ? "page" : undefined}><Stone name={c.icon} /><span className="lbl">{c.name}</span></A></div>
+      {many && open && (
         <ul className="views-in">{views.map((v) => (
-          <li key={v.id}><button type="button" className="tree-view" aria-current={here.collection === c.slug && (saved ?? views[0].id) === v.id ? "true" : undefined}
-            onClick={() => { local.set(`view.${c.slug}`, v.id); go(`/c/${c.slug}?view=${v.id}`); }}>
-            <Icon name={v.kind === "board" ? "kanban" : "table"} /><span className="lbl">{v.name}</span></button></li>
+          <li key={v.id}><div className="tree-row"><span className="disc" />
+            <button type="button" className="tree-view" aria-current={on && (saved ?? views[0].id) === v.id ? "true" : undefined}
+              onClick={() => { local.set(`view.${c.slug}`, v.id); go(`/c/${c.slug}?view=${v.id}`); }}>
+              <Icon name={v.kind === "board" ? "kanban" : "table"} /><span className="lbl">{v.name}</span></button></div></li>
         ))}</ul>
       )}
     </li>
