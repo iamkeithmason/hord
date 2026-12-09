@@ -210,10 +210,6 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 }
 
 /* The stone: a lozenge set in a gold wire. Solid when in progress, pale for to do, hollow when waiting. */
-.gem { flex: none; width: 9px; height: 9px; transform: rotate(45deg); background: var(--garnet); box-shadow: 0 0 0 1.5px var(--gold); margin: 0 2px; }
-.gem.todo { background: var(--garnet-pale); }
-.gem.hollow { background: transparent; }
-.gem.done { background: transparent; box-shadow: 0 0 0 1.5px var(--mute); }
 
 /* Collection icons: a Phosphor duotone drawing set like a stone, its light shape garnet, its line the gold wire. */
 .stone { fill: currentColor; color: var(--ink); width: var(--icon-lg); height: var(--icon-lg); flex: none; }

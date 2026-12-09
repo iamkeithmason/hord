@@ -6,7 +6,7 @@ import { age, duePhrase, longDate, stamp } from "@/lib/dates";
 import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
 import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
-import { Gem, Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
+import { Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
@@ -184,7 +184,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     <div className="gh">{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
       aria-label={folded.includes(g.name) ? `Show ${g.name}` : `Fold ${g.name} away`} onClick={() => fold(g.name)}>
       <Icon name={folded.includes(g.name) ? "caret-right" : "caret-down"} solid /></button>}
-      {g.mark !== undefined && <Gem mark={g.mark} />}<h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></div>
+<h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></div>
   );
   // A group of options wears the same pill as its cells, so the heading and the column read as one (Keith, 9 Dec).
   const headPill = (g: RowGroup): PropDef | null => g.mark !== undefined ? statusProp(col) ?? null
