@@ -20,7 +20,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const [page, setPage] = useState<PageRec>(first);
   const [editing, setEditing] = useState(!!isNew);
   const [moving, setMoving] = useState(false);
-  const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
+  const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: (first as any).offline ? "Offline copy" : "" });
   const state = useRef({ id: first.id as string | null, page: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
