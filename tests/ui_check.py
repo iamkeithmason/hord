@@ -400,7 +400,7 @@ def run():
                 check(not cut, f"{label}: every pill shows its whole value ({cut[:3]})")
                 same = page.evaluate("""[...document.querySelectorAll('main .grp')].every((g) => { const h = g.querySelector('.gh h2 .pill'), c = g.querySelector('.tr.row .td.st .pill');
                   return h && (!c || getComputedStyle(h).backgroundColor === getComputedStyle(c).backgroundColor); })""")
-                check(same, f"{label}: each group heading wears its cells' pill")
+                check(same and page.locator("main .gh .gem").count() == 0, f"{label}: each group heading is its cells' pill alone, no stone")
                 tones = page.eval_on_selector_all(".tr.row .td.st .pill", "els => [...new Set(els.map(e => getComputedStyle(e).backgroundColor))]")
                 check(len(tones) >= 2, f"{label}: statuses wear different tints ({len(tones)})")
                 if w >= 900:

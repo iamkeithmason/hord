@@ -1,5 +1,5 @@
 // The pickers a select, a status and a date open (HORD-35), shared by table cells and the record dialog.
-// OptionList is shadcn's Combobox body: type to narrow, arrows and Enter to pick, each status with its gem, and
+// OptionList is shadcn's Combobox body: type to narrow, arrows and Enter to pick, each option as its pill, and
 // "Create …" for a select. DayPicker takes a day in words (today, +7d, 31/12) or from a month grid, British style.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { dayNum, londonToday, longDate, parseDay, ymd } from "@/lib/dates";
