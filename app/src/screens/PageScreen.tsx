@@ -100,9 +100,10 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           <Icon name={editing ? "check" : "pencil-simple"} />{editing ? "Done" : "Edit"}</button>
       </TopBar>
       <main id="main" className="page">
-        {page.id && (page.icon
-          ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon" onClick={() => setPicking(true)}><Stone name={page.icon} /></button>
-          : <button type="button" id="page-icon" className="add-icon" onClick={() => setPicking(true)}><Icon name="diamond" />Add icon</button>)}
+        {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
+          onPicked={(icon) => setPage((p) => ({ ...p, icon }))} trigger={page.icon
+            ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon"><Stone name={page.icon} /></button>
+            : <button type="button" id="page-icon" className="add-icon"><Icon name="diamond" />Add icon</button>} />}
         {editing ? (
           <div className="page-edit">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={page.title}
@@ -134,8 +135,6 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         )}
         {page.updated_at && !editing && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
       </main>
-      {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
-        onPicked={(icon) => setPage((p) => ({ ...p, icon }))} />}
       {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
         onMoved={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); }} />}
     </>

@@ -213,6 +213,15 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .sheet-bar .saved { margin-left: auto; font: var(--t-caption); color: var(--mute); padding-right: 8px; }
 .sheet-body { padding: 0 var(--gap); display: grid; gap: var(--sp-8); }
 .icon-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr)); gap: var(--sp-2); }
+/* The icon picker as a popover beside the icon it changes (HORD-27): search on top, the grid scrolls beneath. */
+.popover { z-index: 20; background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
+.icon-pop { width: min(calc(10 * var(--tap)), calc(100vw - 2 * var(--sp-8))); max-height: min(calc(10 * var(--tap)), var(--radix-popover-content-available-height)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: var(--sp-6); }
+.icon-pop .icon-grid { overflow-y: auto; overscroll-behavior: contain; }
+.icon-pop .empty { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .popover[data-state="open"] { animation: pop var(--dur-enter) var(--ease-enter); transform-origin: var(--radix-popover-content-transform-origin); }
+  @keyframes pop { from { opacity: 0; scale: .96; } }
+}
 .icon-pick { width: 100%; height: var(--tap); border: 0; border-radius: var(--r); background: none; display: grid; place-items: center; }
 .icon-pick[aria-pressed="true"] { background: var(--field-strong); }
 @media (hover: hover) and (pointer: fine) { .icon-pick:hover { background: var(--field); } }

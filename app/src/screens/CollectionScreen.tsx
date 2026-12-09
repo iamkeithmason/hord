@@ -254,14 +254,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           </span>
         </nav>
       }>
-        <h1 className="title-h"><button type="button" id="col-icon" className="icon-btn stone-btn" aria-label="Change icon" onClick={() => setPicking(true)}><Stone name={col.icon} /></button><span id="col-name">{col.name}</span></h1>
+        <h1 className="title-h"><IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
+          onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))}
+          trigger={<button type="button" id="col-icon" className="icon-btn stone-btn" aria-label="Change icon"><Stone name={col.icon} /></button>} /><span id="col-name">{col.name}</span></h1>
         <span className="spacer" />
         <button type="button" className="icon-btn" id="pin-btn" aria-label={summary?.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!summary?.pinned} onClick={togglePin}>
           {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>
         <button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button>
       </TopBar>
-      <IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
-        onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))} />
       {view.kind !== "board" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} onChanged={columnsChanged} />}
       <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
