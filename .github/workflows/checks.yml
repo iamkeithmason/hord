@@ -1,0 +1,23 @@
+# Offline checks on every push and pull request: no secrets, no live data.
+# The live checks (mcp_check.py, auth_check.sh) stay manual because they need tokens.
+name: checks
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - run: deno test supabase/functions/_shared/
+      - run: deno check supabase/functions/hord-mcp/index.ts supabase/functions/hord-api/index.ts
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      # Prove the browser is there, so a missing Chrome can't read as a pass.
+      - run: python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); p.chromium.launch().close(); p.stop()"
+      - run: python3 tests/ui_check.py
+      - run: HORD_SKIP_BUILD=1 python3 tests/design_check.py --selftest
+      - run: HORD_SKIP_BUILD=1 python3 tests/design_check.py

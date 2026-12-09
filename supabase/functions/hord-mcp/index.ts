@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-// Hord MCP server, version 2 (9 Dec 2026: areas and standalone pages). Nine tools over MCP Streamable HTTP, stateless, JSON responses only.
+// Hord MCP server, version 2.1 (9 Dec 2026: areas and standalone pages; short ids and product properties). Nine tools over MCP Streamable HTTP, stateless, JSON responses only.
 // Tool names follow the Notion tools Keith's skills already call, so moving them is mostly a change of connector.
 // No delete tool: rows end as Done or Dropped. Writes are capped at 120 an hour. Every call is logged in hord.events.
 // Auth: see _shared/auth.ts. OAuth clients find the authorisation server through the protected-resource metadata.
@@ -49,7 +49,7 @@ const TOOLS = [
   },
   {
     name: "fetch",
-    description: "One record or page by id or app link (title, properties, body, times, link; a page also gives its area, the pages above it and the pages inside it), or a collection by slug (its schema and saved views).",
+    description: "One record or page by id, app link or short id such as HORD-12 (title, properties, body, times, link; a page also gives its area, the pages above it and the pages inside it), or a collection by slug (its schema and saved views).",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "A record id or link, or a collection slug such as parked-actions." } },
@@ -166,7 +166,7 @@ const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
   })),
   fetch: async (a) => {
     const id = String(a?.id ?? "");
-    if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
+    if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) || /^[a-z]+-\d+$/i.test(id.trim())) {
       const { record, collection } = await fetchRecord(id);
       if (!collection) return pageOut(record);
       return {
@@ -200,7 +200,7 @@ async function handle(msg: any) {
       return ok({
         protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "hord", title: "Hord", version: "2.0.0" },
+        serverInfo: { name: "hord", title: "Hord", version: "2.1.0" },
         instructions: INSTRUCTIONS,
       });
     case "ping":

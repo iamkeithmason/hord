@@ -21,6 +21,7 @@ Read `README.md` for the layout and `CONCEPT.md` for what Hord is and how it sho
 - `HORD_MCP_TOKEN=... python3 tests/mcp_check.py` (live, scratch only)
 - `bash tests/auth_check.sh` (live refusals)
 - `python3 tests/ui_check.py` (the app against a fake API; screenshots in tests/screens/, gitignored)
+- `python3 tests/design_check.py` (rendered design values must be tokens or in `tests/design-baseline.json`, which may only shrink; `--selftest` proves it fails). CI runs the offline checks on every push (`.github/workflows/checks.yml`)
 
 ## Style
 

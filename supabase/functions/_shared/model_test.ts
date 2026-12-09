@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -101,4 +101,27 @@ Deno.test("sameProps: key order doesn't matter, values do", () => {
   assertEquals(sameProps({ status: "Open", note: "x" }, { note: "x", status: "Open" }), true);
   assertEquals(sameProps({ status: "Open" }, { status: "Done" }), false);
   assertEquals(sameProps({ status: "Open" }, { status: "Open", note: "x" }), false);
+});
+
+Deno.test("snippet: the words around the first match, markdown stripped, none when the title explains it", () => {
+  const body = "## Framing\n\nStart with the **person**, not the screen. " + "Filler words go on and on here. ".repeat(6) + "Then [test it](https://x.y) with a person.";
+  assertEquals(snippet(body, ["person"], "Lesson one"), "Framing Start with the person, not the screen. Filler words go on and on here. Filler words go on and on here. Filler…");
+  assertEquals(snippet(body, ["lesson"], "Lesson one"), null);
+  const far = snippet(body, ["test"], "Lesson one")!;
+  assertEquals(far.startsWith("…") && far.includes("Then test it with a person."), true);
+  assertEquals(snippet("", ["x"]), null);
+  assertEquals(snippet("nothing here", ["absent"]), null);
+});
+
+Deno.test("product and unique_id: set automatically, filtered as numbers, short ids accepted", () => {
+  const schema: PropDef[] = [
+    { key: "title", name: "Feature", type: "title" }, { key: "impact", name: "Impact", type: "number" },
+    { key: "ice", name: "ICE Score", type: "product", of: ["impact"] }, { key: "id", name: "ID", type: "unique_id", prefix: "HORD" }];
+  assertThrows(() => validateProps(schema, { "ICE Score": 9 }, { partial: true }), HordError, "set automatically");
+  assertThrows(() => validateProps(schema, { ID: "HORD-1" }, { partial: true }), HordError, "set automatically");
+  const [ice] = normaliseFilter(schema, [{ key: "ICE Score", op: "after", value: 100 }], new Date());
+  assertEquals(ice.target, { kind: "product", keys: ["impact"] });
+  const [id] = normaliseFilter(schema, [{ key: "id", op: "is", value: "HORD-12" }], new Date());
+  assertEquals([id.target, id.values], [{ kind: "column", column: "num" }, [12]]);
+  assertEquals(normaliseSort(schema, [{ key: "ICE Score", dir: "desc" }])[0].target, { kind: "product", keys: ["impact"] });
 });

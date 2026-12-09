@@ -8,8 +8,9 @@ import { stamp } from "@/lib/dates";
 import { A, internalPath, useNav } from "@/lib/nav";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Rec } from "@/lib/types";
-import { Icon, Stone } from "@/components/icons";
+import { Icon, PinnedIcon, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { MoveSheet } from "@/components/MoveSheet";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string }[] };
 
@@ -18,7 +19,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const { go } = useNav();
   const [page, setPage] = useState<PageRec>(first);
   const [editing, setEditing] = useState(!!isNew);
-  const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
+  const [moving, setMoving] = useState(false);
+  const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: (first as any).offline ? "Offline copy" : "" });
   const state = useRef({ id: first.id as string | null, page: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -85,6 +87,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
         {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>
           {page.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>}
+        {page.id && <button type="button" className="icon-btn" id="move-btn" aria-label="Move" onClick={() => setMoving(true)}>
+          <Icon name="arrows-out-cardinal" /></button>}
         <button type="button" className="icon-btn" id="edit-btn" aria-label={editing ? "Read" : "Edit"} aria-pressed={editing} onClick={toggleEdit}>
           <Icon name={editing ? "book-open-text" : "pencil-simple"} /></button>
       </TopBar>
@@ -124,12 +128,9 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         )}
         {page.updated_at && !editing && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
       </main>
+      {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
+        onMoved={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); }} />}
       {page.id && <button type="button" id="add" className="add" aria-label="New page inside this one" onClick={() => go(`/new-page?parent=${page.id}&area=${page.area}`)}><Icon name="plus" /></button>}
     </>
   );
 }
-
-// Pinned: the pin drawn with its light shape filled in, so the button shows its state.
-const PinnedIcon = () => (
-  <svg viewBox="0 0 256 256" className="ic" aria-hidden="true"><use href="/icons/ph/push-pin.svg#f" className="pf" /><use href="/icons/ph/push-pin.svg#l" /></svg>
-);

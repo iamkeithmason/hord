@@ -2,12 +2,17 @@
 // No database here, so it can be tested on its own (model_test.ts). store.ts turns the results into SQL.
 
 export type PropType =
-  | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "created_time" | "last_edited_time";
+  | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "created_time" | "last_edited_time"
+  | "product" | "unique_id";
 export type Group = "todo" | "in_progress" | "complete";
 export interface Option { name: string; group?: Group }
-export interface PropDef { key: string; name: string; type: PropType; options?: Option[] }
+// product: a number worked out as the product of other number properties (of), e.g. ICE = Impact x Confidence x Ease.
+// unique_id: a short id per collection, shown as PREFIX-n, numbered in the order rows were kept.
+export interface PropDef { key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string }
 
-export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" };
+export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" | "num" }
+  | { kind: "product"; keys: string[] };
+export const NUMERIC: PropType[] = ["number", "product", "unique_id"];
 export type Op =
   | "is" | "is_not" | "in" | "not_in" | "is_empty" | "is_not_empty"
   | "before" | "after" | "on_or_before" | "on_or_after" | "contains";
@@ -21,7 +26,7 @@ export class HordError extends Error {
 
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const GROUPS: Group[] = ["todo", "in_progress", "complete"];
-const AUTO: PropType[] = ["title", "created_time", "last_edited_time"];
+const AUTO: PropType[] = ["title", "created_time", "last_edited_time", "product", "unique_id"];
 
 // A property by key or by name, ignoring case and accents.
 export function findProp(schema: PropDef[], ref: string): PropDef {
@@ -115,20 +120,22 @@ function targetOf(def: PropDef): Target {
   if (def.type === "title") return { kind: "column", column: "title" };
   if (def.type === "created_time") return { kind: "column", column: "created_at" };
   if (def.type === "last_edited_time") return { kind: "column", column: "updated_at" };
+  if (def.type === "unique_id") return { kind: "column", column: "num" };
+  if (def.type === "product") return { kind: "product", keys: def.of ?? [] };
   return { kind: "prop", key: def.key };
 }
 
 const OPS: Record<string, PropType[]> = {
-  is: ["title", "text", "number", "select", "status", "date", "url"],
-  is_not: ["title", "text", "number", "select", "status", "date", "url"],
-  in: ["select", "status", "number", "text"],
-  not_in: ["select", "status", "number", "text"],
-  is_empty: ["text", "number", "select", "status", "date", "url"],
-  is_not_empty: ["text", "number", "select", "status", "date", "url"],
-  before: ["date", "created_time", "last_edited_time", "number"],
-  after: ["date", "created_time", "last_edited_time", "number"],
-  on_or_before: ["date", "created_time", "last_edited_time", "number"],
-  on_or_after: ["date", "created_time", "last_edited_time", "number"],
+  is: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url"],
+  is_not: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url"],
+  in: ["select", "status", "number", "product", "unique_id", "text"],
+  not_in: ["select", "status", "number", "product", "unique_id", "text"],
+  is_empty: ["text", "number", "product", "select", "status", "date", "url"],
+  is_not_empty: ["text", "number", "product", "select", "status", "date", "url"],
+  before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
+  after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
+  on_or_before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
+  on_or_after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   contains: ["title", "text", "url"],
   group_is: ["status"],
   group_is_not: ["status"],
@@ -153,9 +160,10 @@ export function normaliseFilter(schema: PropDef[], filters: FilterInput[] | unde
     }
     if (f.op === "is_empty" || f.op === "is_not_empty") return { target, type: def.type, op: f.op, values: [] };
     const raw = f.op === "in" || f.op === "not_in" ? (Array.isArray(f.value) ? f.value : [f.value]) : [f.value];
-    const values = raw.map((v) => {
+    const values = raw.map((v: any) => {
       if (def.type === "select" || def.type === "status") return option(def, v);
-      if (def.type === "number") {
+      if (NUMERIC.includes(def.type)) {
+        if (def.type === "unique_id" && typeof v === "string") v = Number(v.replace(/^[a-z]+-/i, ""));
         if (typeof v !== "number" || !Number.isFinite(v)) throw new HordError(`${def.name} compares with a number.`);
         return v;
       }
@@ -185,4 +193,18 @@ export function sameProps(a: Record<string, unknown>, b: Record<string, unknown>
   const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
   for (const k of keys) if (JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k])) return false;
   return true;
+}
+
+// A short excerpt of the body around the first word searched for, when the title alone doesn't show why it matched.
+export function snippet(body: string, ts: string[], title = ""): string | null {
+  if (!body || ts.every((t) => title.toLowerCase().includes(t))) return null;
+  const plain = body.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]+/g, "").replace(/[#>|]+/g, " ").replace(/\s+/g, " ").trim();
+  const low = plain.toLowerCase();
+  let at = -1;
+  for (const t of ts) { const m = low.match(new RegExp("\\b" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))); if (m?.index !== undefined && (at < 0 || m.index < at)) at = m.index; }
+  if (at < 0) return null;
+  const start = at <= 50 ? 0 : plain.lastIndexOf(" ", at - 50) + 1;
+  const endAt = plain.indexOf(" ", Math.min(plain.length, at + 90));
+  const end = endAt < 0 ? plain.length : endAt;
+  return (start > 0 ? "…" : "") + plain.slice(start, end) + (end < plain.length ? "…" : "");
 }

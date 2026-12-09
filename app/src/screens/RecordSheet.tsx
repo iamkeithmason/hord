@@ -33,6 +33,10 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
       } else {
         s.rec = await api<Rec>("update", { id: s.id, ...patch });
       }
+      // Worked-out values (a product, a short id) change on the server: show the new ones.
+      for (const p of col.schema) if (p.type === "product" || p.type === "unique_id") {
+        const el = document.getElementById(`p-${p.key}`); if (el) el.textContent = String(s.rec.properties?.[p.name] ?? "–");
+      }
     },
     (text, err) => setSaved({ text, err }),
     (patch) => !!state.current.id || !!(patch.title ?? state.current.rec.title).trim(), // a new record is kept once it has a name
@@ -77,6 +81,9 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
     const lab = <label htmlFor={id}>{p.name}</label>;
     if (p.type === "created_time" || p.type === "last_edited_time") {
       return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{v ? stamp(v) : "when kept"}</span></div>;
+    }
+    if (p.type === "product" || p.type === "unique_id") {
+      return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{v ?? (p.type === "unique_id" ? "when kept" : "–")}</span></div>;
     }
     if (p.type === "select" || p.type === "status") {
       return <div key={p.key} className="prop">{lab}
