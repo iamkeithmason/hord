@@ -17,7 +17,7 @@ export function AreaScreen({ slug }: { slug: string }) {
   const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
   return (
     <>
-      <TopBar><h1 className="title-h"><button type="button" id="area-icon" className="icon-btn stone-btn" aria-label="Change icon" onClick={() => setPicking(true)}><Stone name={area.icon} /></button>{area.name}</h1></TopBar>
+      <TopBar add={{ label: "New page here", run: () => go(`/new-page?area=${area.slug}`) }}><h1 className="title-h"><button type="button" id="area-icon" className="icon-btn stone-btn" aria-label="Change icon" onClick={() => setPicking(true)}><Stone name={area.icon} /></button>{area.name}</h1></TopBar>
       <IconSheet open={picking} onOpenChange={setPicking} target={{ area: area.slug }} current={area.icon} />
       <main id="main" className="area">
         {tables.length > 0 && <section aria-label="Tables"><h2 className="list-h">Tables</h2><ul className="list">{tables.map((c) => (
@@ -30,7 +30,6 @@ export function AreaScreen({ slug }: { slug: string }) {
           ))}</ul> : <p className="empty">No pages here yet.{tables.length ? "" : " Nothing kept here yet."}</p>}
         </section>
       </main>
-      <button type="button" id="add" className="add" aria-label="New page here" onClick={() => go(`/new-page?area=${area.slug}`)}><Icon name="plus" /></button>
     </>
   );
 }

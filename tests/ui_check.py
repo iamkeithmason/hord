@@ -120,7 +120,7 @@ FAKE = r"""
   const outline = () => ({
     areas: areas.map((a) => ({ ...a, collections: [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
       .map((p) => ({ id: p.id, title: p.title, children: pages.filter((k) => k.parent === p.id).length })) })),
-    loose: [{ ...col, pinned: colPinned }, scratch],
+    loose: [{ ...col, pinned: colPinned, views }, scratch],
     pinned: [...(colPinned ? [{ kind: "collection", id: "parked-actions", title: "Parked actions", icon: "push-pin" }] : []),
       ...pages.filter((p) => p.pinned).map((p) => ({ kind: "page", id: p.id, title: p.title, icon: "briefcase", where: "Work" }))] });
   let pn = 900;
@@ -284,6 +284,8 @@ def run():
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 0")
                 st = page.evaluate("(() => { const r = document.querySelector('#col-icon .sf').getBoundingClientRect(); return r.width * r.height; })()")
                 check(st > 50, f"{label}: the collection icon draws")
+                if w >= 900:
+                    check(page.locator("#tree .tree-view").count() == len(VIEWS), f"{label}: the tree lists the table's views beneath it")
                 if w == 1280 and scheme == "light":
                     # HORD-20: the stone opens the picker; a word narrows it; a tap sets it.
                     page.click("#col-icon")
@@ -312,7 +314,7 @@ def run():
                 check(field_names(page)[-2:] == ["Done", "Dropped"], f"{label}: closed rows one tap away")
                 page.get_by_role("button", name="Hide closed").click()
 
-                page.get_by_role("button", name="Board").click()
+                page.locator("#views button", has_text="Board").click()
                 page.wait_for_selector(".board .card")
                 tops = page.eval_on_selector_all(".board > .col", "els => els.map(e => Math.round(e.getBoundingClientRect().top))")
                 check(len(set(tops)) == 1, f"{label}: board columns side by side")
@@ -348,7 +350,7 @@ def run():
                     check(page.locator("a.tr", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
 
                     # New record from the add button.
-                    page.click("#add")
+                    page.click("#add" if w >= 900 else "#bar-add")
                     page.wait_for_selector("#sheet-title")
                     page.fill("#sheet-title", "Try the new board on the phone")
                     page.locator("#sheet-title").blur()
@@ -392,11 +394,14 @@ def run():
                 size = page.eval_on_selector("#reading p", "e => parseFloat(getComputedStyle(e).fontSize)")
                 check(size >= 18, f"{label}: page text at reading size ({size}px)")
                 check(page.locator("#reading table").count() == 1 and page.locator("#reading blockquote").count() == 1, f"{label}: markdown tables and quotes render")
-                check(page.locator("#trail .step a", has_text="Work").count() == 1, f"{label}: the page says its area")
+                check(page.locator("#area-switch", has_text="Work").count() == 1, f"{label}: the page says its area")
                 if w >= 900:
-                    check(page.locator("#trail .step a", has_text="Work").is_visible() and page.locator("#trail-now").is_visible(), f"{label}: the top bar shows the whole trail and the title (HORD-16)")
+                    check(page.locator("#area-switch", has_text="Work").is_visible() and page.locator("#trail-now").is_visible(), f"{label}: the header shows Hord / area / the page (HORD-26)")
+                    check(page.locator("#rail").is_visible() and page.locator("#tree").is_visible(), f"{label}: the rail and the tree sit beneath the header on a page (HORD-26)")
+                    hb = page.locator("#top").bounding_box(); rb = page.locator("#rail").bounding_box()
+                    check(hb["x"] == 0 and hb["width"] >= w - 1 and rb["y"] >= hb["y"] + hb["height"] - 1, f"{label}: the header runs the full width, the rail beneath it")
                 else:
-                    check(page.locator("#up-link", has_text="Work").is_visible() and not page.locator("#drawer-btn").is_visible(), f"{label}: the top bar shows the way back up (HORD-16)")
+                    check(page.locator("#up-link", has_text="Work").is_visible() and page.locator("#tabbar").is_visible(), f"{label}: the header shows the way back up; the bottom bar sits below (HORD-26)")
                 top0 = page.locator("#top").bounding_box()["y"]
                 page.mouse.wheel(0, 600); page.wait_for_timeout(100)
                 check(abs(page.locator("#top").bounding_box()["y"] - top0) < 1, f"{label}: the top bar stays put while the page scrolls")
@@ -421,16 +426,16 @@ def run():
                 page.wait_for_selector("#page-title-read:text('Lesson one: framing the problem')")
                 check(page.locator("#trail .step a", has_text="Lessons from the course").count() == 1, f"{label}: a page link opens in the app, with its trail")
 
-                # Areas: a sidebar from 900 px, a drawer on the phone.
+                # Areas: a rail and the area's tree from 900 px; on the phone, the bottom bar's Areas opens the drawer.
                 if w < 900:
-                    check(not page.locator("aside.side").is_visible(), f"{label}: no sidebar on a phone")
-                    # ← climbs the trail; at the top (an area, home) the drawer button is back.
+                    check(not page.locator("#rail").is_visible(), f"{label}: no rail on a phone")
+                    # ← climbs the trail; at the top (an area, home) the header shows Hord.
                     page.click("#up-link")
                     page.wait_for_selector("#page-title-read:text('Lessons from the course')")
                     page.click("#up-link")
                     page.wait_for_selector("#area-pages .hit")
                     check(page.locator("#up-link").count() == 0, f"{label}: ← climbs to the area, where the trail ends (HORD-16)")
-                    page.click("#drawer-btn")
+                    page.click("#areas-btn")
                     page.wait_for_selector("#drawer .nav")
                     check(page.locator("#drawer .nav a", has_text="Lurûn").count() == 1 and page.locator("#drawer .nav a", has_text="Scratch").count() == 0, f"{label}: the drawer lists the areas, scratch hidden")
                     audit(page, f"{label} drawer")
@@ -438,10 +443,24 @@ def run():
                     page.locator("#drawer .nav a", has_text="Work").click()
                     page.wait_for_selector("#drawer", state="hidden")
                 else:
-                    check(page.locator("aside.side .nav a", has_text="Lurûn").count() == 1, f"{label}: the sidebar lists the areas")
-                    check(page.locator("aside.side .nav a", has_text="Home").count() == 1 and page.locator("aside.side .nav a", has_text="Search").count() == 0, f"{label}: the sidebar's first link reads Home (HORD-14)")
-                    check(not page.locator("#drawer-btn").is_visible(), f"{label}: no drawer button beside the sidebar")
-                    page.locator("aside.side .nav a", has_text="Work").first.click()
+                    check(page.locator("#rail a[aria-label='Lurûn']").count() == 1 and page.locator("#rail a[aria-label='Scratch']").count() == 0, f"{label}: the rail lists the areas, scratch hidden")
+                    check(page.locator("#rail a[aria-label='Home']").count() == 1 and not page.locator("#tabbar").is_visible(), f"{label}: the rail starts with Home; no bottom bar on a computer")
+                    check(page.locator("#tree .tree-row a", has_text="Lessons from the course").count() == 1, f"{label}: the tree lists the area's pages")
+                    page.click("#tree .disc[aria-label='Open Lessons from the course']")
+                    page.wait_for_selector("#tree .tree-row a:has-text('Lesson one')")
+                    check(page.locator("#tree .tree-row a[aria-current=page]", has_text="Lesson one").count() == 1, f"{label}: the tree opens a page to the pages inside it and marks where you are")
+                    audit(page, f"{label} tree")
+                    page.screenshot(path=str(SHOTS / f"tree-{w}-{scheme}.png"), full_page=False)
+                    page.click("#tree-btn")
+                    page.wait_for_selector("#tree", state="detached")
+                    page.reload(); page.wait_for_selector("#page-title-read")
+                    check(page.locator("#tree").count() == 0, f"{label}: a folded tree stays folded (remembered)")
+                    page.click("#tree-btn")
+                    page.wait_for_selector("#tree")
+                    page.click("#area-switch")
+                    check(page.locator("#area-menu a", has_text="Lurûn").count() == 1, f"{label}: the area switcher lists the areas")
+                    page.keyboard.press("Escape")
+                    page.locator("#rail a[aria-label='Work']").click()
                 page.wait_for_selector("#area-pages .hit")
                 check(page.locator("#area-pages .hit", has_text="Lessons from the course").count() == 1, f"{label}: the area lists its pages")
                 audit(page, f"{label} area")
@@ -457,7 +476,7 @@ def run():
 
                 if scheme == "light":
                     # A new page in the area, kept once it has a name.
-                    page.click("#add")
+                    page.click("#add" if w >= 900 else "#bar-add")
                     page.wait_for_selector("#page-title")
                     page.fill("#page-title", "Notes on the second lesson")
                     page.locator("#page-title").blur()
@@ -476,7 +495,7 @@ def run():
                     # Move the new page to another area; the trail follows.
                     page.click("#move-btn")
                     page.locator("#move .hit", has_text="Lurûn").click()
-                    page.wait_for_selector("#trail .step a:has-text('Lurûn')", state="attached")
+                    page.wait_for_selector("#area-switch:has-text('Lurûn')", state="attached")
                     mv = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "move"]
                     check(mv and mv[-1].get("area") == "lurun" and mv[-1].get("parent") is None, f"{label}: a page moves to another area")
                     check(page.locator("#move").count() == 0, f"{label}: the move sheet closes after moving")

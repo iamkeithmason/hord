@@ -2,10 +2,11 @@
 // icons: the same Phosphor duotone drawing set like a stone, its light shape in garnet inside a gold wire.
 import { cn } from "@/lib/utils";
 
-export function Icon({ name, className }: { name: string; className?: string }) {
+// solid: the drawing's filled shape, for small marks such as the tree's carets.
+export function Icon({ name, className, solid }: { name: string; className?: string; solid?: boolean }) {
   return (
     <svg viewBox="0 0 256 256" className={cn("ic", className)} aria-hidden="true">
-      <use href={`/icons/ph/${name}.svg#l`} />
+      <use href={`/icons/ph/${name}.svg#${solid ? "f" : "l"}`} />
     </svg>
   );
 }

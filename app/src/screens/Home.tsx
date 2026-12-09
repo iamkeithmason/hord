@@ -9,14 +9,15 @@ import { TopBar } from "@/components/TopBar";
 
 export function Home() {
   const { outline, fail } = useApp();
-  const [q, setQ] = useState("");
+  const params = new URLSearchParams(location.search);
+  const [q, setQ] = useState(params.get("q") ?? "");
   const [hits, setHits] = useState<Hit[] | null>(null);
   const seq = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.title = "Hord";
-    if (matchMedia("(min-width: 900px)").matches) input.current?.focus();
+    if (matchMedia("(min-width: 900px)").matches || params.has("find")) input.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -39,10 +40,11 @@ export function Home() {
 
   const recent = recents();
   const pinned = outline?.pinned ?? [];
+  const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
 
   return (
     <>
-      <TopBar><h1 className="title-h home-title">Hord</h1></TopBar>
+      <TopBar />
       <main id="main" className="home">
         <form role="search" className="searchbox" onSubmit={(e) => e.preventDefault()}>
           <Icon name="magnifying-glass" />
@@ -58,6 +60,9 @@ export function Home() {
           </section>
         ) : (
           <>
+            {areas.length > 0 && <section aria-label="Areas"><h2 className="list-h">Areas</h2><ul className="list" id="home-areas">{areas.map((a) => (
+              <li key={a.slug}><A className="hit" href={`/a/${a.slug}`}><Stone name={a.icon} /><span className="tx"><span className="t">{a.name}</span></span></A></li>
+            ))}</ul></section>}
             {pinned.length > 0 && <section aria-label="Pinned"><h2 className="list-h">Pinned</h2><ul className="list">{pinned.map((p) => (
               <li key={p.kind + p.id}><A className="hit" href={p.kind === "collection" ? `/c/${p.id}` : `/r/${p.id}`}><Stone name={p.icon} />
                 <span className="tx"><span className="t">{p.title}</span>{p.where && <span className="w">{p.where}</span>}</span></A></li>

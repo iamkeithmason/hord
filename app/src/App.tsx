@@ -1,11 +1,14 @@
 // Hord app, v2 (Pages and design session, 9 Dec 2026): React, Vite and shadcn/ui in Hord's own theme.
-// Areas sit in a sidebar from 900 px and in a drawer on the phone; home is search first; pages read in Newsreader.
+// One full-width header; beneath it, off home, a rail of areas with the area's tree (HORD-26). On a phone, a bottom
+// bar (Home, Areas, Search, New) and the areas in a drawer. Home is search first; pages read in Newsreader.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, local, noteRecent, NotOwner, Offline, SignedOut, supabase, TEST } from "@/lib/api";
 import { AppContext, areaOf, collectionOf } from "@/lib/app";
 import { NavContext, type Go } from "@/lib/nav";
+import { HeadContext, type Head } from "@/lib/head";
 import type { Collection, Outline, Rec } from "@/lib/types";
 import { Nav } from "@/components/Nav";
+import { Header, Rail, TabBar, Tree, type Here } from "@/components/Shell";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { AreaScreen } from "@/screens/AreaScreen";
 import { CollectionScreen } from "@/screens/CollectionScreen";
@@ -31,6 +34,20 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [drawer, setDrawer] = useState(false);
+  // The screen's trail, title and add action. The add action itself sits in a ref, so a new closure each render
+  // doesn't re-render the shell; only a change in what the header shows does.
+  const [head, setHeadState] = useState<Head>({ trail: [] });
+  const addRun = useRef<(() => void) | undefined>(undefined);
+  const setHead = useCallback((h: Head) => {
+    addRun.current = h.add?.run;
+    setHeadState((prev) => {
+      const same = prev.title === h.title && prev.add?.label === h.add?.label && JSON.stringify(prev.trail) === JSON.stringify(h.trail);
+      return same ? prev : { trail: h.trail, title: h.title, add: h.add ? { label: h.add.label, run: () => addRun.current?.() } : undefined };
+    });
+  }, []);
+  // The tree beside the content: open until Keith folds it, then remembered (decided 9 Dec).
+  const [treeOpen, setTreeOpen] = useState(() => local.get("tree") !== "closed");
+  const toggleTree = () => setTreeOpen((o) => { local.set("tree", o ? "closed" : "open"); return !o; });
   const [toastText, setToast] = useState("");
   const toastTimer = useRef(0);
   const cols = useRef(new Map<string, Collection>());
@@ -139,23 +156,31 @@ export default function App() {
   if (auth === "checking") return null;
   if (auth === "out") return <SignIn message={signinMsg} onIn={() => { setSigninMsg(""); setAuth("in"); }} />;
 
-  const current = base?.kind === "collection" ? { collection: base.slug, area: collectionOf(outline, base.slug)?.area ?? null }
+  const current: Here = base?.kind === "collection" ? { collection: base.slug, area: collectionOf(outline, base.slug)?.area ?? null }
     : base?.kind === "area" ? { area: base.slug }
-      : base?.kind === "page" ? { area: base.page.area ?? null, id: base.page.id } : {};
+      : base?.kind === "page" ? { area: base.page.area ?? null, id: base.page.id } : { home: true };
+  // A screen knows its own area best (a page just moved keeps its old one in the route until the next visit).
+  const trailArea = head.trail.find((c) => c.href.startsWith("/a/"))?.href.slice(3);
+  if (trailArea && !current.home) current.area = trailArea;
+  const onAdd = () => addRun.current?.();
 
   let screen = null;
-  if (base?.kind === "home") screen = <Home />;
+  if (base?.kind === "home") screen = <Home key={path} />;
   else if (base?.kind === "collection") screen = <CollectionScreen key={base.slug} slug={base.slug} version={version} onNew={() => go("/r/new")} />;
   else if (base?.kind === "area") screen = <AreaScreen key={base.slug} slug={base.slug} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;
 
   return (
     <NavContext.Provider value={{ path, go }}>
-      <AppContext.Provider value={{ outline, refreshOutline, toast, fail, openDrawer: () => setDrawer(true) }}>
-        <div className="shell" id="home">
-          <aside className="side"><Nav current={current} onSignOut={signOut} /></aside>
+      <AppContext.Provider value={{ outline, refreshOutline, toast, fail }}>
+      <HeadContext.Provider value={{ setHead }}>
+        <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} />
+        <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}`} id="home">
+          {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
+          {!current.home && treeOpen && <Tree here={current} onFold={toggleTree} />}
           <div className="page-col">{screen}</div>
         </div>
+        <TabBar head={head} onAreas={() => setDrawer(true)} onAdd={onAdd} />
         <Sheet open={drawer} onOpenChange={setDrawer}>
           <SheetContent side="left" id="drawer" aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()}>
             <SheetTitle className="sr-only">Areas</SheetTitle>
@@ -168,6 +193,7 @@ export default function App() {
             onClose={(kept, slug) => { setSheet(null); if (kept) setVersion((v) => v + 1); go(`/c/${slug}`); }} />
         )}
         <div id="toast" className="toast" role="status" hidden={!toastText}>{toastText}</div>
+      </HeadContext.Provider>
       </AppContext.Provider>
     </NavContext.Provider>
   );
