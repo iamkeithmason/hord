@@ -12,7 +12,7 @@ Read `README.md` for the layout and `CONCEPT.md` for what Hord is and how it sho
 - Both edge functions deploy with JWT verification off (they check tokens themselves in `_shared/auth.ts`).
 - Tests that write go to the `scratch` collection only, never to real collections.
 - No delete through MCP. No new paid services. Hord makes no model calls in v1.
-- Design changes that are ambiguous: talk them back and confirm before building. The concept's rules hold: gold is spent, not spread; garnet is a stone, never an ink; a cool light ground.
+- Design changes that are ambiguous: talk them back and confirm before building. The concept's rules hold: gold is spent, not spread; garnet fills (stones, the + button) but never writes; option pills in earth tints, never blue; a cool light ground.
 
 ## Checks
 

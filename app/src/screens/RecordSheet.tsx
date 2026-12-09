@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { longDate, stamp } from "@/lib/dates";
-import { markOf, valueOf } from "@/lib/model";
+import { pillTone, valueOf } from "@/lib/model";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Collection, PropDef, Rec } from "@/lib/types";
-import { Gem, Icon, Stone } from "@/components/icons";
+import { Icon, Pill, Stone } from "@/components/icons";
 import { DayPicker, OptionList } from "@/components/Pickers";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
@@ -166,8 +166,7 @@ function PickProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" id={id} className="pick-btn" data-value={value} aria-haspopup="dialog">
-            {p.type === "status" && value && <Gem mark={markOf(col, value)} />}
-            <span className={value ? "lbl" : "lbl empty"}>{value ? (p.type === "date" ? longDate(value) : value) : "Empty"}</span>
+            <span className={value ? "lbl" : "lbl empty"}>{value ? (p.type === "date" ? longDate(value) : <Pill tone={pillTone(col, p, value)}>{value}</Pill>) : "Empty"}</span>
             <Icon name="caret-down" className="caret" />
           </button>
         </PopoverTrigger>

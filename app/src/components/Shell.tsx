@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { A, useNav } from "@/lib/nav";
 import type { CollectionSummary, PageRef } from "@/lib/types";
 import { Icon, PageMark, Stone } from "./icons";
+import { Tip } from "./ui/tooltip";
 
 export interface Here { area?: string | null; collection?: string | null; id?: string | null; home?: boolean }
 
@@ -88,9 +89,9 @@ export function Header({ head, here, onAdd, onSignOut }: { head: Head; here: Her
       {head.add && <AddButton head={head} onAdd={onAdd}
         trigger={<button type="button" className="head-add" id="add" aria-label={head.more?.length ? "New" : head.add.label} title={head.more?.length ? "New" : head.add.label}><Icon name="plus" /></button>} />}
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <Tip label="More"><DropdownMenuTrigger asChild>
           <button type="button" className="icon-btn" id="more-btn" aria-label="More"><Icon name="dots-three-vertical" /></button>
-        </DropdownMenuTrigger>
+        </DropdownMenuTrigger></Tip>
         <DropdownMenuContent align="end" id="more-menu">
           <DropdownMenuItem id="sign-out" onSelect={onSignOut}><Icon name="sign-out" /><span className="lbl">Sign out on this device</span></DropdownMenuItem>
         </DropdownMenuContent>
@@ -168,7 +169,7 @@ export function Tree({ here, onFold }: { here: Here; onFold: () => void }) {
     <nav className="tree" id="tree" aria-label={area ? `In ${area.name}` : "Across areas"}>
       <div className="tree-head">
         {area ? <A href={`/a/${area.slug}`} className="tree-title">{area.name}</A> : <span className="tree-title">Across areas</span>}
-        <button type="button" className="icon-btn" id="tree-fold" aria-label="Fold the tree away" onClick={onFold}><Icon name="caret-left" solid /></button>
+        <Tip label="Fold the tree away"><button type="button" className="icon-btn" id="tree-fold" aria-label="Fold the tree away" onClick={onFold}><Icon name="caret-left" solid /></button></Tip>
       </div>
       {tables.length > 0 && <><h3>Tables</h3><ul>{tables.map((c) => <TreeTable key={c.slug} c={c} here={here} />)}</ul></>}
       {area && <><h3>Pages</h3>

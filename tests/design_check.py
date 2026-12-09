@@ -148,7 +148,7 @@ MUTATE = """document.addEventListener("DOMContentLoaded", () => { const s = docu
 
 def source_rules():
     """Rules the rendered check cannot see: hover guards, raw durations, scale(0)."""
-    css = CSS.read_text()
+    css = re.sub(r"/\*.*?\*/", "", CSS.read_text(), flags=re.S)  # a comment before a block would hide its @media
     problems = []
     depth, stack, buf, i = 0, [], "", 0
     # Walk the blocks, tracking which @media each rule sits in.

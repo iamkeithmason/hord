@@ -16,6 +16,7 @@ import { Home } from "@/screens/Home";
 import { PageScreen } from "@/screens/PageScreen";
 import { RecordSheet } from "@/screens/RecordSheet";
 import { SignIn } from "@/screens/SignIn";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 type Base =
   | { kind: "home" }
@@ -179,6 +180,7 @@ export default function App() {
     <NavContext.Provider value={{ path, go }}>
       <AppContext.Provider value={{ outline, refreshOutline, toast, fail }}>
       <HeadContext.Provider value={{ setHead }}>
+      <TooltipProvider delayDuration={400}>
         <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} />
         <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}`} id="home">
           {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
@@ -198,6 +200,7 @@ export default function App() {
             onClose={(kept, slug) => { setSheet(null); if (kept) setVersion((v) => v + 1); go(`/c/${slug}`); }} />
         )}
         <div id="toast" className="toast" role="status" hidden={!toastText}>{toastText}</div>
+      </TooltipProvider>
       </HeadContext.Provider>
       </AppContext.Provider>
     </NavContext.Provider>

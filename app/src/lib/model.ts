@@ -73,3 +73,16 @@ export function closedGroups(c: Collection, closed: Rec[]): RowGroup[] {
 // The table shows the view's columns, title first. Status stays in, even when grouped by it: its cell carries the stone.
 export const columns = (c: Collection, v: View) => (v.config?.columns ?? c.schema.map((p) => p.key))
   .map((k) => propByKey(c, k)).filter((p): p is PropDef => !!p && p.type !== "title");
+
+// An option's pill tint (HORD-45). A status takes its tint from what it means (to do, under way, waiting, done);
+// a select's options take the earth tints in turn, so the same option always wears the same tint.
+const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
+export function pillTone(c: Collection, p: PropDef, value: string | undefined | null): string {
+  if (!value) return "";
+  if (p.type === "status") {
+    const mark = markOf(c, value);
+    return mark === "done" ? "moss" : mark === "hollow" ? "amber" : mark === "todo" ? "stone" : "rose";
+  }
+  const i = (p.options ?? []).findIndex((o) => o.name === value);
+  return TINTS[(i < 0 ? 7 : i) % TINTS.length];
+}

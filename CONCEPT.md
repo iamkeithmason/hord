@@ -19,8 +19,8 @@ A hoard for the things worth keeping: you anchor onto something and hold on to i
   2. Each cell is cut to its stone: layouts fit their content rather than a fixed grid.
   3. One stone per cell: one thing per record, one value per field.
   4. Light from beneath: smiths set patterned gold foil behind each garnet; a record shows what it holds before its fields.
-  5. Few colours: garnet and gold carry the meaning. No blue accent, because dark and royal blue belong to Stromata.
-  6. Garnet is a stone, never an ink: it marks records and states, with light coming through it, but text is never set in red. Red-and-black rubrication belongs to the prayer book and the manuscript (Stromata, the Daily Office idea).
+  5. Few colours: garnet and gold carry the meaning. Options in a table wear quiet earth tints as pills (rose, amber, moss, clay, plum, ochre, pine, stone), so a column scans at a glance (Keith, 9 Dec 2026). The text on a pill stays ink. No blue, because dark and royal blue belong to Stromata.
+  6. Garnet fills, it never writes: it is the stone in a record and a group, and the one primary button (+, the emblem's "add to the hoard"), always as a solid with light text on it (Keith, 9 Dec 2026). Running text is never set in red: red-and-black rubrication belongs to the prayer book and the manuscript (Stromata, the Daily Office idea).
   7. Ornament comes from disciplined repetition, never applied decoration.
 
 ## The scenes
