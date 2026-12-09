@@ -179,3 +179,10 @@ export function normaliseSort(schema: PropDef[], sort: SortInput[] | undefined):
     return { target: targetOf(def), type: def.type, dir };
   });
 }
+
+// Two property sets hold the same values, whatever order their keys came back in from Postgres.
+export function sameProps(a: Record<string, unknown>, b: Record<string, unknown>) {
+  const keys = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
+  for (const k of keys) if (JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k])) return false;
+  return true;
+}

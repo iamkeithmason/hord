@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, validateProps,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -95,4 +95,10 @@ Deno.test("sort: keys resolve, direction defaults to ascending", () => {
     { target: { kind: "column", column: "updated_at" }, type: "last_edited_time", dir: "desc" },
   ]);
   assertThrows(() => normaliseSort(schema, [{ key: "due", dir: "sideways" }]), HordError);
+});
+
+Deno.test("sameProps: key order doesn't matter, values do", () => {
+  assertEquals(sameProps({ status: "Open", note: "x" }, { note: "x", status: "Open" }), true);
+  assertEquals(sameProps({ status: "Open" }, { status: "Done" }), false);
+  assertEquals(sameProps({ status: "Open" }, { status: "Open", note: "x" }), false);
 });

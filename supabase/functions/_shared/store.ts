@@ -2,7 +2,7 @@
 // so validation, the event log and the write cap apply the same way to Claude and to the app.
 import postgres from "npm:postgres@3.4.4";
 import {
-  Clause, fold, groupOf, HordError, normaliseFilter, normaliseSort, PropDef, SortKey, Target, validateProps,
+  Clause, fold, groupOf, HordError, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
 } from "./model.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
@@ -233,7 +233,7 @@ export async function importRecords(c: Collection, items: any[]) {
       if (isNaN(created.getTime()) || isNaN(edited.getTime())) throw new HordError("created_at and updated_at must be dates.");
       const title = cleanTitle(it.title), body = String(it.body ?? "");
       const [old] = await sql`select title, props, body, updated_at from hord.records where collection_id = ${c.id} and source_ref = ${ref}`;
-      if (old && old.title === title && old.body === body && JSON.stringify(old.props) === JSON.stringify(props)
+      if (old && old.title === title && old.body === body && sameProps(old.props, props)
         && new Date(old.updated_at).getTime() === edited.getTime()) { unchanged++; continue; }
       await sql`insert into hord.records (collection_id, title, props, body, created_at, updated_at, source_ref)
         values (${c.id}, ${title}, ${sql.json(props as any)}, ${body}, ${created}, ${edited}, ${ref})
