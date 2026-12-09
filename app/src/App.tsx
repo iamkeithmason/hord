@@ -17,6 +17,7 @@ import { PageScreen } from "@/screens/PageScreen";
 import { RecordSheet } from "@/screens/RecordSheet";
 import { SignIn } from "@/screens/SignIn";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Icon } from "@/components/icons";
 
 type Base =
   | { kind: "home" }
@@ -54,24 +55,40 @@ export default function App() {
   // The tree beside the content: open until Keith folds it, then remembered (decided 9 Dec).
   const [treeOpen, setTreeOpen] = useState(() => local.get("tree") !== "closed");
   const toggleTree = () => setTreeOpen((o) => { local.set("tree", o ? "closed" : "open"); return !o; });
-  const [toastText, setToast] = useState("");
+  type Note = { text: string; undo?: () => Promise<unknown>; error?: boolean; retry?: () => unknown };
+  const [note, setNote] = useState<Note | null>(null);
   const toastTimer = useRef(0);
   const cols = useRef(new Map<string, Collection>());
 
-  const toast = useCallback((text: string) => {
-    setToast(text); clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(""), 2600);
+  const show = useCallback((n: Note | null, ms = 0) => {
+    setNote(n); clearTimeout(toastTimer.current);
+    if (n && ms) toastTimer.current = window.setTimeout(() => setNote(null), ms);
   }, []);
+  const toast = useCallback((text: string, opts?: { undo?: () => Promise<unknown> }) => {
+    show({ text, undo: opts?.undo }, opts?.undo ? 8000 : 2600);
+  }, [show]);
 
   const signedOut = useCallback((msg = "") => { setSheet(null); setSigninMsg(msg); setAuth("out"); }, []);
 
-  const fail = useCallback((e: unknown) => {
+  // Errors stay until dismissed. The server's refusals are already plain sentences; anything else gets a plain cause.
+  const fail = useCallback((e: unknown, retry?: () => unknown) => {
     if (e instanceof SignedOut) return signedOut("Signed out. Sign in again.");
     if (e instanceof NotOwner) return signedOut("That account isn't Hord's owner. Sign in with the owner's email.");
-    if (e instanceof Offline) return toast(e.message);
     console.error(e);
-    toast(`Something went wrong: ${(e as Error).message}`);
-  }, []);
+    const msg = (e as Error)?.message ?? "";
+    const plain = e instanceof Offline || /[.?!]$/.test(msg) && !/^(TypeError|Failed to fetch|NetworkError)/.test(msg) && !msg.startsWith("Hord error:")
+      ? msg : !navigator.onLine ? "You're offline, so that wasn't kept." : "Hord couldn't reach its store, so that wasn't kept.";
+    show({ text: plain, error: true, retry });
+  }, [show]);
+
+  const undo = async () => {
+    const u = note?.undo;
+    if (!u) return;
+    show(null);
+    try { await u(); setVersion((v) => v + 1); await refreshOutline(); show({ text: "Undone." }, 2600); } catch (e) { fail(e); }
+  };
+  const retry = () => { const r = note?.retry; show(null); r?.(); };
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
 
   const go: Go = useCallback((to, opts) => {
     if (opts?.replace) history.replaceState({}, "", to); else history.pushState({}, "", to);
@@ -178,7 +195,7 @@ export default function App() {
 
   return (
     <NavContext.Provider value={{ path, go }}>
-      <AppContext.Provider value={{ outline, refreshOutline, toast, fail }}>
+      <AppContext.Provider value={{ outline, refreshOutline, toast, fail, refresh }}>
       <HeadContext.Provider value={{ setHead }}>
       <TooltipProvider delayDuration={400}>
         <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} />
@@ -199,7 +216,12 @@ export default function App() {
             onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")}
             onClose={(kept, slug) => { setSheet(null); if (kept) setVersion((v) => v + 1); go(`/c/${slug}`); }} />
         )}
-        <div id="toast" className="toast" role="status" hidden={!toastText}>{toastText}</div>
+        <div id="toast" className={note?.error ? "toast err-toast" : "toast"} role={note?.error ? "alert" : "status"} hidden={!note}>
+          <span className="msg">{note?.text}</span>
+          {note?.undo && <button type="button" id="toast-undo" onClick={undo}>Undo</button>}
+          {note?.error && note.retry && <button type="button" id="toast-retry" onClick={retry}>Retry</button>}
+          {note?.error && <button type="button" id="toast-close" aria-label="Dismiss" onClick={() => show(null)}><Icon name="x" /></button>}
+        </div>
       </TooltipProvider>
       </HeadContext.Provider>
       </AppContext.Provider>

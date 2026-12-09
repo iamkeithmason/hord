@@ -5,8 +5,12 @@ import type { Area, CollectionSummary, Outline } from "./types";
 export interface AppCtx {
   outline: Outline | null;
   refreshOutline: () => Promise<void>;
-  toast: (text: string) => void;
-  fail: (e: unknown) => void;
+  // A note that fades; with undo it offers to take the change back for a few seconds (HORD-36).
+  toast: (text: string, opts?: { undo?: () => Promise<unknown> }) => void;
+  // An error stays until dismissed, in plain words, with Retry when the step can be tried again.
+  fail: (e: unknown, retry?: () => unknown) => void;
+  // Reload the open table after a change made outside it (an undo, a closed row).
+  refresh: () => void;
 }
 export const AppContext = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(AppContext);

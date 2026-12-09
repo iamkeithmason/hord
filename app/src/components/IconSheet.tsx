@@ -48,7 +48,8 @@ export function IconSheet({ open, onOpenChange, target, current, onPicked, trigg
       onOpenChange(false);
       onPicked?.(icon);
       await refreshOutline();
-      toast(icon ? "Icon changed." : "Icon removed.");
+      const was = current ?? null;
+      toast(icon ? "Icon changed." : "Icon removed.", was || "id" in target ? { undo: async () => { await api("set_icon", { ...target, icon: was }); onPicked?.(was); } } : undefined);
     } catch (e) { fail(e); }
   }
 

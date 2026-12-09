@@ -127,6 +127,7 @@ FAKE = r"""
   window.__HORD_TEST__ = { today: "%(today)s", api: async (action, b) => {
     calls.push({ action, ...b });
     await new Promise((r) => setTimeout(r, 20));
+    if (window.__HORD_FAIL__ === action) { window.__HORD_FAIL__ = null; throw new TypeError("Failed to fetch"); }
     if (action === "collections") return [col, scratch];
     if (action === "collection") return { ...col, views };
     if (action === "outline") return outline();
@@ -466,7 +467,7 @@ def run():
                           f"{label}: a day picked in the dialog keeps and shows")
                     page.get_by_role("button", name="Done", exact=True).click()
                     page.wait_for_selector("#sheet", state="hidden")
-                    check(page.locator("#toast").inner_text() == "Kept. Marked Done.", f"{label}: Done says 'Kept. Marked Done.'")
+                    check(page.locator("#toast .msg").inner_text() == "Kept. Marked Done." and page.locator("#toast-undo").count() == 1, f"{label}: Done says 'Kept. Marked Done.' and offers Undo")
                     page.wait_for_selector("button:has-text('Closed (3)')")
                     check(page.locator(".tr.row", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
 
@@ -889,10 +890,41 @@ def run():
         page.wait_for_selector("#column #col-check")
         check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'retype' && c.confirm).length") == 0, f"{label}: nothing is cleared before the yes")
         page.keyboard.press("Escape")
+        # HORD-36: Escape puts a half-typed name back where it can be seen; a second Escape closes the menu.
+        n_rename = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'rename').length")
+        page.click('.th button[aria-label="Project, column options"]')
+        page.fill("#col-menu-name", "Projx")
+        page.keyboard.press("Escape")
+        check(page.input_value("#col-menu-name") == "Project" and page.locator("#col-menu").count() == 1, f"{label}: Escape reverts a column rename in view")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#col-menu", state="detached")
+        check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'rename').length") == n_rename, f"{label}: an escaped rename isn't kept")
+        # An error stays, in plain words, with Retry; the change then offers Undo.
+        heads = lambda: page.eval_on_selector_all(".th .colh .lbl", "els => els.map((e) => e.textContent)")
+        before = heads()
+        page.evaluate("window.__HORD_FAIL__ = 'column'")
+        page.click('.th button[aria-label="Project, column options"]')
+        page.click("#col-move-right")
+        page.wait_for_selector("#toast[role=alert] #toast-retry")
+        page.wait_for_timeout(3200)
+        msg = page.locator("#toast .msg").inner_text()
+        check(page.locator("#toast[role=alert]").is_visible() and "Failed to fetch" not in msg, f"{label}: an error stays, in plain words ({msg})")
+        audit(page, f"{label} error toast")
+        page.click("#toast-retry")
+        page.wait_for_function(f"[...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent).join() !== {json.dumps(','.join(before))}")
+        page.click("#toast-undo")
+        page.wait_for_function(f"[...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent).join() === {json.dumps(','.join(before))}")
+        check(heads() == before, f"{label}: Retry moves the column and Undo puts it back ({heads()})")
         page.click('.th button[aria-label="Project, column options"]')
         page.click("#col-menu-hide")
         page.wait_for_function("![...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Project')")
         check(True, f"{label}: Hide in this view works from the menu")
+        page.click("#toast-undo")
+        page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Project')")
+        check(heads() == before, f"{label}: Undo shows a hidden column again, in its place ({heads()})")
+        page.click('.th button[aria-label="Project, column options"]')
+        page.click("#col-menu-hide")
+        page.wait_for_function("![...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Project')")
         # HORD-32: Properties lists every column; the eye shows a hidden one again; dragging reorders (HORD-28).
         page.click("#props-btn")
         page.wait_for_selector("#props .props-list")
@@ -905,13 +937,14 @@ def run():
         check(True, f"{label}: the eye shows a hidden column again")
         page.wait_for_selector('#props li[draggable="true"]:has-text("Project")')
         before = heads()
+        n_order = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'order').length")
         page.locator('#props li[draggable="true"]', has_text="Last touched").drag_to(page.locator('#props li[draggable="true"]', has_text="Status"))
-        page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'order')")
+        page.wait_for_function(f"window.__HORD_CALLS__.filter((c) => c.op === 'order').length === {n_order + 1}")
         page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent).indexOf('Last touched') < [...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent).indexOf('Status')")
         check(True, f"{label}: dragging in Properties reorders the columns ({before} to {heads()})")
         page.keyboard.press("Escape")
         page.locator('.th .colh[draggable="true"]', has_text="Due by").drag_to(page.locator('.th .colh[draggable="true"]', has_text="Last touched"))
-        page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.op === 'order').length === 2")
+        page.wait_for_function(f"window.__HORD_CALLS__.filter((c) => c.op === 'order').length === {n_order + 2}")
         page.wait_for_function("(() => { const h = [...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent); return h.indexOf('Due by') < h.indexOf('Last touched'); })()")
         check(True, f"{label}: dragging a header onto another puts it there ({heads()})")
         check(not errors, f"{label}: no script errors {errors[:2]}")

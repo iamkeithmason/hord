@@ -19,8 +19,11 @@ export function MoveSheet({ open, onOpenChange, target, onMoved }: {
       onOpenChange(false);
       await refreshOutline();
       onMoved(out);
-      toast(`Moved to ${label}.`);
-    } catch (e) { fail(e); }
+      // Back where it was: inside its old page, or in its old area (or outside every area).
+      const back = target.kind === "page" ? (target.parent ? { parent: target.parent } : target.area !== undefined ? { area: target.area, parent: null } : null)
+        : target.area !== undefined ? { area: target.area ?? null } : null;
+      toast(`Moved to ${label}.`, back ? { undo: async () => { onMoved(await api("move", { id: target.kind === "page" ? target.id : target.slug, ...back })); } } : undefined);
+    } catch (e) { fail(e, () => to(dest, label)); }
   }
 
   const here = (area: string | null, parent: string | null) =>

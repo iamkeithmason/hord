@@ -1,7 +1,7 @@
 // A column's menu under its header on a computer (HORD-29), as in Notion and shadcn's data table: rename on top,
 // change type, sort, move, insert and hide, without covering the column. A phone keeps the column sheet.
 // A type change that would clear values hands over to the sheet, which shows the count and waits for a yes.
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import type { Collection, PropDef, View } from "@/lib/types";
@@ -29,24 +29,39 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   const sorted = view.config?.sort?.[0]?.key === prop.key ? (view.config.sort[0].dir ?? "asc") : null;
   const canRetype = TYPES.some((t) => t.type === prop.type);
 
-  async function run(body: Record<string, unknown>, done: string, action = "column") {
+  // Each change can be taken back from its toast (HORD-36): undo is the call that puts things as they were.
+  const order0 = [...order];
+  const sort0 = view.config?.sort ?? null;
+  async function run(body: Record<string, unknown>, done: string, action = "column", undo?: Record<string, unknown> | (() => Promise<unknown>)) {
     setOpen(false);
-    try {
+    const go = async () => {
       await api(action, { collection: col.slug, ...body });
       await onChanged();
-      toast(done);
-    } catch (e) { fail(e); }
+      toast(done, undo ? { undo: typeof undo === "function" ? undo : () => api(action, { collection: col.slug, ...undo }) } : undefined);
+    };
+    try { await go(); } catch (e) { fail(e, go); }
   }
+  const backOrder = { op: "order", view: view.id, columns: order0 };
+  const backSort = { op: "update", view: view.id, sort: sort0 };
 
+  // Enter keeps a new name and so does any other way out, except Escape, which first puts the old name back where it
+  // can be seen; a second Escape closes the menu.
+  const skip = useRef(false);
   function rename() {
+    if (skip.current) { skip.current = false; return; }
     const n = name.trim();
     if (!n || n === prop.name) { setName(prop.name); return; }
-    run({ op: "rename", key: prop.key, name: n }, `Renamed to ${n}.`);
+    run({ op: "rename", key: prop.key, name: n }, `Renamed to ${n}.`, "column", { op: "rename", key: prop.key, name: prop.name });
   }
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation(); // the menu's typeahead would take the letters
     if (e.key === "Enter") { e.preventDefault(); rename(); }
-    if (e.key === "Escape") { setName(prop.name); setOpen(false); }
+  };
+  // Radix hears Escape first, on the document: a changed name goes back and the menu stays; otherwise it closes unchanged.
+  const escape = (e: globalThis.KeyboardEvent) => {
+    const input = document.getElementById("col-menu-name") as HTMLInputElement | null;
+    if (input && document.activeElement === input && input.value !== prop.name) { e.preventDefault(); setName(prop.name); input.select(); }
+    else skip.current = true;
   };
 
   async function retype(t: string) {
@@ -69,15 +84,15 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
       onDrop={(e) => { e.preventDefault(); setOver(false); const from = e.dataTransfer.getData("text/hord-column"); if (from && from !== prop.key) onDropOn?.(from, prop.key); }}>
       {/* The header is a plain button that can also be dragged (HORD-28); the menu hangs from a quiet anchor inside it,
           since Radix's own trigger takes the press and so would stop a drag. A click or Enter opens it. */}
-      <DropdownMenu open={open} onOpenChange={(o) => { setOpen(o); if (o) setName(prop.name); }}>
+      <DropdownMenu open={open} onOpenChange={(o) => { setOpen(o); if (o) { setName(prop.name); skip.current = false; } }}>
         <button type="button" aria-label={`${prop.name}, column options`} aria-haspopup="menu" aria-expanded={open}
-          onClick={() => { setName(prop.name); setOpen(true); }}>
+          onClick={() => { setName(prop.name); skip.current = false; setOpen(true); }}>
           <Icon name={typeIcon(prop)} className="ty" /><span className="lbl">{prop.name}</span>
           {sorted && <Icon name={sorted === "desc" ? "arrow-down" : "arrow-up"} className="ty" />}
           <Icon name="caret-down" className="caret" />
         </button>
         <DropdownMenuTrigger asChild><span className="menu-anchor" aria-hidden="true" tabIndex={-1} /></DropdownMenuTrigger>
-        <DropdownMenuContent className="col-menu" id="col-menu" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenuContent className="col-menu" id="col-menu" onCloseAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={escape}>
           <div className="menu-field">
             <input id="col-menu-name" aria-label="Column name" value={name} maxLength={60} autoFocus
               onChange={(e) => setName(e.target.value)} onKeyDown={keys} onBlur={rename} />
@@ -93,23 +108,26 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
             </DropdownMenuSub>
           )}
           {saved && <>
-            <DropdownMenuItem id="col-sort-asc" onSelect={() => run({ op: "update", view: view.id, sort: [{ key: prop.key, dir: "asc" }] }, `Sorted by ${prop.name}, first to last.`, "view")}>
+            <DropdownMenuItem id="col-sort-asc" onSelect={() => run({ op: "update", view: view.id, sort: [{ key: prop.key, dir: "asc" }] }, `Sorted by ${prop.name}, first to last.`, "view", backSort)}>
               <Icon name="sort-ascending" />Sort first to last</DropdownMenuItem>
-            <DropdownMenuItem id="col-sort-desc" onSelect={() => run({ op: "update", view: view.id, sort: [{ key: prop.key, dir: "desc" }] }, `Sorted by ${prop.name}, last to first.`, "view")}>
+            <DropdownMenuItem id="col-sort-desc" onSelect={() => run({ op: "update", view: view.id, sort: [{ key: prop.key, dir: "desc" }] }, `Sorted by ${prop.name}, last to first.`, "view", backSort)}>
               <Icon name="sort-descending" />Sort last to first</DropdownMenuItem>
           </>}
           <DropdownMenuSeparator />
           {saved && prop.type !== "title" && <>
-            <DropdownMenuItem id="col-move-left" disabled={at <= 0} onSelect={() => run({ op: "move", key: prop.key, view: view.id, side: "left" }, `Moved ${prop.name} left.`)}>
+            <DropdownMenuItem id="col-move-left" disabled={at <= 0} onSelect={() => run({ op: "move", key: prop.key, view: view.id, side: "left" }, `Moved ${prop.name} left.`, "column", backOrder)}>
               <Icon name="arrow-left" />Move left</DropdownMenuItem>
-            <DropdownMenuItem id="col-move-right" disabled={at < 0 || at >= order.length - 1} onSelect={() => run({ op: "move", key: prop.key, view: view.id, side: "right" }, `Moved ${prop.name} right.`)}>
+            <DropdownMenuItem id="col-move-right" disabled={at < 0 || at >= order.length - 1} onSelect={() => run({ op: "move", key: prop.key, view: view.id, side: "right" }, `Moved ${prop.name} right.`, "column", backOrder)}>
               <Icon name="arrow-right" />Move right</DropdownMenuItem>
           </>}
           <DropdownMenuItem id="col-menu-left" onSelect={() => openSheet({ kind: "add", beside: prop.key, side: "left" })}><Icon name="arrow-line-left" />Insert left</DropdownMenuItem>
           <DropdownMenuItem id="col-menu-right" onSelect={() => openSheet({ kind: "add", beside: prop.key, side: "right" })}><Icon name="arrow-line-right" />Insert right</DropdownMenuItem>
           {saved && prop.type !== "title" && <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem id="col-menu-hide" onSelect={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from Properties.`)}>
+            <DropdownMenuItem id="col-menu-hide" onSelect={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view.`, "column", async () => {
+              await api("column", { collection: col.slug, op: "show", key: prop.key, view: view.id });
+              await api("column", { collection: col.slug, ...backOrder });
+            })}>
               <Icon name="eye-slash" />Hide in this view</DropdownMenuItem>
           </>}
         </DropdownMenuContent>
