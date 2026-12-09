@@ -2,7 +2,7 @@
 // so validation, the event log and the write cap apply the same way to Claude and to the app.
 import postgres from "npm:postgres@3.4.4";
 import {
-  Clause, fold, groupOf, HordError, NUMERIC, snippet, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
+  Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
 } from "./model.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
@@ -156,7 +156,7 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
   const ranked = rows.map((r) => ({ r, s: score(r) })).sort((a, b) => b.s - a.s).slice(0, Math.min(Math.max(limit, 1), 100));
   return { total: rows.length, rows: ranked.map(({ r }) => {
     const out: any = recordOut(r, r.collection_id ? byId.get(r.collection_id)! : null);
-    const snip = snippet(String(r.text ?? ""), ts, r.title);
+    const snip = hitSnippet(String(r.text ?? ""), r.props, ts, r.title);
     return snip ? { ...out, snippet: snip } : out;
   }) };
 }
