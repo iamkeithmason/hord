@@ -161,6 +161,12 @@ FAKE = r"""
         return { column: def };
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
+      if (b.op === "move") {
+        const v = views.find((x) => x.id === b.view);
+        const cols = [...(v.config.columns ?? schema.map((x) => x.key))], i = cols.indexOf(b.key), j = b.side === "left" ? i - 1 : i + 1;
+        if (j < 1 || j >= cols.length) throw new Error("Can't move further.");
+        [cols[i], cols[j]] = [cols[j], cols[i]]; v.config.columns = cols; return { columns: cols };
+      }
       if (b.op === "hide" || b.op === "show") {
         const v = views.find((x) => x.id === b.view);
         const cols = (v.config.columns ?? schema.map((x) => x.key)).filter((k) => k !== b.key);
@@ -180,16 +186,16 @@ FAKE = r"""
       throw new Error("Unknown column op.");
     }
     if (action === "view") {
-      if (!b.name || !b.name.trim()) throw new Error("A view needs a name.");
-      const cfg = { filter: b.filter ?? [], sort: b.sort ?? [], ...(b.group_by ? { group_by: b.group_by } : {}) };
+      if (b.op === "create" && (!b.name || !b.name.trim())) throw new Error("A view needs a name.");
+      const cfg = { ...(b.filter !== undefined ? { filter: b.filter } : {}), ...(b.sort !== undefined ? { sort: b.sort } : {}), ...(b.group_by ? { group_by: b.group_by } : {}) };
       if (b.op === "create") {
         const v = { id: "v-" + (views.length + 1), name: b.name, kind: b.kind, position: views.length, config: cfg };
         views.push(v); return v;
       }
       const v = views.find((x) => x.id === b.view);
       const keep = v.config.group_by === b.group_by ? { group_order: v.config.group_order } : {};
-      Object.assign(v, { name: b.name, kind: b.kind, config: { ...v.config, ...cfg, ...keep } });
-      if (!b.group_by) delete v.config.group_by;
+      Object.assign(v, { name: b.name ?? v.name, kind: b.kind ?? v.kind, config: { ...v.config, ...cfg, ...(b.group_by !== undefined ? keep : {}) } });
+      if (b.group_by === null || b.group_by === "") delete v.config.group_by;
       return v;
     }
     if (action === "set_icon") {
@@ -696,8 +702,54 @@ def run():
             check(page.evaluate("localStorage.getItem('hord.view.parked-actions')") == "v-3", f"{label}: the new view is remembered")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
-        # HORD-4: shape the table's columns from its header, on a computer and on a phone.
-        for w in (1280, 390):
+        # HORD-29: on a computer a header opens a small menu under it, not a sheet over the table.
+        label = "1280 column menu"
+        ctx = browser.new_context(viewport={"width": 1280, "height": 860}, color_scheme="light")
+        ctx.add_init_script(fake_js())
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(base + "/c/parked-actions")
+        page.wait_for_selector("main .tr.row")
+        heads = lambda: page.eval_on_selector_all(".th .colh button .lbl", "els => els.map(e => e.textContent)")
+        page.click('.th button[aria-label="Due, column options"]')
+        page.wait_for_selector("#col-menu #col-menu-name")
+        box = page.evaluate("""(() => { const h = document.querySelector('.th button[aria-label="Due, column options"]').getBoundingClientRect(), m = document.querySelector('#col-menu').getBoundingClientRect();
+          return { dx: Math.round(m.left - h.left), dy: Math.round(m.top - h.bottom), w: Math.round(m.width) }; })()""")
+        check(abs(box["dx"]) <= 16 and 0 <= box["dy"] <= 12 and box["w"] < 400 and page.locator(".scrim").count() == 0, f"{label}: the menu opens under its header ({box})")
+        check(page.locator(".th .colh button .ty").count() >= 5, f"{label}: each header shows its type icon")
+        audit(page, label)
+        page.screenshot(path=str(SHOTS / "column-menu-1280-light.png"))
+        page.fill("#col-menu-name", "Due by")
+        page.press("#col-menu-name", "Enter")
+        page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Due by')")
+        check("Due by" in heads(), f"{label}: a column renames from the menu")
+        page.click('.th button[aria-label="Project, column options"]')
+        page.click("#col-move-right")
+        page.wait_for_function("document.querySelectorAll('.th .colh .lbl')[2].textContent === 'Project'")
+        check(heads()[1:3] == ["Status", "Project"], f"{label}: Move right swaps Project with Status ({heads()[1:3]})")
+        page.click('.th button[aria-label="Project, column options"]')
+        page.click("#col-sort-desc")
+        page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'view' && c.sort)")
+        sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+        check(sent["sort"] == [{"key": "project", "dir": "desc"}] and sent["view"] == "v-open", f"{label}: sort from the menu saves to the view ({sent.get('sort')})")
+        page.wait_for_selector('.th .colh[aria-sort="descending"]')
+        check(True, f"{label}: the sorted header says so")
+        # A type change that would clear values hands over to the sheet, which asks first.
+        page.click('.th button[aria-label="Project, column options"]')
+        page.click("#col-menu-type")
+        page.get_by_role("menuitemradio", name="Number").click()
+        page.wait_for_selector("#column #col-check")
+        check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'retype' && c.confirm).length") == 0, f"{label}: nothing is cleared before the yes")
+        page.keyboard.press("Escape")
+        page.click('.th button[aria-label="Project, column options"]')
+        page.click("#col-menu-hide")
+        page.wait_for_function("![...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Project')")
+        check(True, f"{label}: Hide in this view works from the menu")
+        check(not errors, f"{label}: no script errors {errors[:2]}")
+        ctx.close()
+        # HORD-4: shape the table's columns from its header on a phone (a computer uses the menu above).
+        for w in (390,):
             label = f"{w} columns"
             ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
                                       device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)

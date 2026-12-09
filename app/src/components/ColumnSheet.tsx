@@ -21,12 +21,13 @@ const AUTO: Record<string, string> = {
   product: "Worked out from other columns", unique_id: "Numbered automatically",
 };
 
-export type ColumnTarget = { kind: "edit"; prop: PropDef } | { kind: "add"; beside?: string; side?: "left" | "right" };
+export type ColumnTarget = { kind: "edit"; prop: PropDef; retype?: { type: string; keep: number; lose: number } } | { kind: "add"; beside?: string; side?: "left" | "right" };
 
-export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, onChanged }: {
+export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, order, onChanged }: {
   open: boolean; onOpenChange: (o: boolean) => void; col: Collection; view: View; target: ColumnTarget | null;
-  hidden: PropDef[]; onChanged: () => Promise<void>;
+  hidden: PropDef[]; order: string[]; onChanged: () => Promise<void>;
 }) {
+  const moveAt = (k: string) => { const i = order.indexOf(k); return i < 0 ? -1 : i; };
   const { toast, fail } = useApp();
   const [mode, setMode] = useState<ColumnTarget | null>(target);
   const [name, setName] = useState("");
@@ -40,7 +41,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, onC
     setMode(target);
     setName(target?.kind === "edit" ? target.prop.name : "");
     setType(target?.kind === "edit" ? target.prop.type : "text");
-    setOptions(""); setCheck(null); setBusy(false);
+    setOptions(""); setCheck(target?.kind === "edit" ? target.retype ?? null : null); setBusy(false);
   }, [open, target]);
 
   const prop = mode?.kind === "edit" ? mode.prop : null;
@@ -153,6 +154,14 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, onC
                 <Icon name="arrow-line-left" /><span className="tx"><span className="t">Insert left</span></span></button></li>
               <li><button type="button" className="hit" id="col-right" onClick={() => insert("right")}>
                 <Icon name="arrow-line-right" /><span className="tx"><span className="t">Insert right</span></span></button></li>
+              {prop.type !== "title" && view.id !== "all" && <>
+                <li><button type="button" className="hit" id="col-move-l" disabled={busy || moveAt(prop.key) <= 0}
+                  onClick={() => run({ op: "move", key: prop.key, view: view.id, side: "left" }, `Moved ${prop.name} left.`)}>
+                  <Icon name="arrow-left" /><span className="tx"><span className="t">Move left</span></span></button></li>
+                <li><button type="button" className="hit" id="col-move-r" disabled={busy || moveAt(prop.key) >= order.length - 1}
+                  onClick={() => run({ op: "move", key: prop.key, view: view.id, side: "right" }, `Moved ${prop.name} right.`)}>
+                  <Icon name="arrow-right" /><span className="tx"><span className="t">Move right</span></span></button></li>
+              </>}
               {prop.type !== "title" && (
                 <li><button type="button" className="hit" id="col-hide" disabled={busy}
                   onClick={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from +.`)}>

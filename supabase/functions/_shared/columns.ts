@@ -83,6 +83,23 @@ export async function editColumn(args: {
     return { collection: c.slug, view: v.id, columns: next };
   }
 
+  // Move a column one step left or right in this view (HORD-28, HORD-29). Order belongs to the view, like hiding.
+  if (args.op === "move") {
+    const p = find(args.key);
+    const v = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to change.", "not_found");
+    if (args.side !== "left" && args.side !== "right") throw new HordError("A column moves left or right.");
+    const cols: string[] = [...(v.config?.columns ?? schema.map((x) => x.key))];
+    const i = cols.indexOf(p.key);
+    if (i < 0) throw new HordError(`${p.name} is hidden in this view.`);
+    const j = args.side === "left" ? i - 1 : i + 1;
+    if (j < 0 || j >= cols.length || cols[j] === "title" || p.type === "title") throw new HordError(`${p.name} can't move further ${args.side}.`);
+    [cols[i], cols[j]] = [cols[j], cols[i]];
+    await saveViewColumns(v.id, cols);
+    await logEvent(who, "column_move", null, c.id, { key: p.key, view: v.id, side: args.side });
+    return { collection: c.slug, view: v.id, columns: cols };
+  }
+
   if (args.op === "retype") {
     const p = find(args.key);
     const type = String(args.type ?? "");
@@ -115,7 +132,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, retype, hide or show.");
+  throw new HordError("op is add, rename, retype, move, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {

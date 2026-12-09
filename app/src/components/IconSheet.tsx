@@ -5,18 +5,10 @@ import { cloneElement, useEffect, useMemo, useState, type ReactElement } from "r
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { Icon, Stone } from "./icons";
+import { useWide } from "@/lib/wide";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
-const WIDE = "(min-width: 900px)";
-function useWide() {
-  const [wide, setWide] = useState(() => typeof matchMedia !== "undefined" && matchMedia(WIDE).matches);
-  useEffect(() => {
-    const m = matchMedia(WIDE), on = () => setWide(m.matches);
-    m.addEventListener("change", on); return () => m.removeEventListener("change", on);
-  }, []);
-  return wide;
-}
 
 const SHOWN = 120;
 let names: Promise<string[]> | null = null;
