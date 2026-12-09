@@ -7,3 +7,4 @@ ops/consumers-before.md
 node_modules/
 tests/screens/
 tests/design-inventory.json
+__pycache__/
