@@ -12,6 +12,7 @@ import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
 import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
 import { EDITABLE, EditCell } from "@/components/EditCell";
+import { ViewSheet } from "@/components/ViewSheet";
 
 const PAGE = 100;
 
@@ -32,6 +33,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [picking, setPicking] = useState(false);
   const [colTarget, setColTarget] = useState<ColumnTarget | null>(null);
   const [colOpen, setColOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState<"edit" | "new" | null>(null);
   const editColumn = (t: ColumnTarget) => { setColTarget(t); setColOpen(true); };
   const summary = collectionOf(outline, slug);
   const home = summary?.area ? areaOf(outline, summary.area) : null;
@@ -134,10 +136,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const hiddenCols = col.schema.filter((p) => p.type !== "title" && !cols.includes(p));
 
   // After a column change: fetch the table again, keep the same view, reload its rows.
-  async function columnsChanged() {
+  async function columnsChanged(viewId?: string) {
     if (!col || !view) return;
     const c: Collection = await api("collection", { collection: col.slug });
-    const v = c.views.find((x) => x.id === view.id) ?? c.views[0] ?? view;
+    const v = c.views.find((x) => x.id === (viewId ?? view.id)) ?? c.views[0] ?? view;
+    if (v.id !== view.id) local.set(`view.${c.slug}`, v.id);
     setCol(c); setView(v);
     await loadRows(c, v);
   }
@@ -242,9 +245,13 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         <nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
             <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>
-              <Icon name={v.kind === "board" ? "kanban" : "table"} />{v.kind === "board" ? "Board" : "Table"}
+              <Icon name={v.kind === "board" ? "kanban" : "table"} />{v.name}
             </button>
           ))}
+          <span className="view-tools">
+          <button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button>
+          {view.id !== "all" && <button type="button" className="view-tool" id="view-edit" aria-label={`Shape ${view.name}: filter, order, group`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button>}
+          </span>
         </nav>
       }>
         <h1 className="title-h"><button type="button" id="col-icon" className="icon-btn stone-btn" aria-label="Change icon" onClick={() => setPicking(true)}><Stone name={col.icon} /></button><span id="col-name">{col.name}</span></h1>
@@ -256,6 +263,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       <IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
         onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))} />
       {view.kind !== "board" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} onChanged={columnsChanged} />}
+      <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>

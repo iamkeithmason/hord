@@ -130,6 +130,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .views button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 10px 0 6px; min-height: var(--tap); color: var(--mute); font: var(--t-body); border-bottom: 2px solid transparent; }
 .views .ic { width: var(--icon-sm); height: var(--icon-sm); }
 .views button[aria-current="true"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--gold); }
+.views .view-tool { justify-content: center; min-width: var(--tap); padding-inline: var(--sp-2); }
+.views .view-tools { display: flex; flex: 1; justify-content: flex-end; }
+.views .view-tool:focus-visible { outline: 2px solid var(--focus); border-radius: var(--r-xs); }
+@media (hover: hover) and (pointer: fine) { .views .view-tool:hover { color: var(--ink); } }
 .menu { min-width: 220px; background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); padding: 6px; display: grid; z-index: 20; }
 .menu-item { padding: 10px 12px; min-height: var(--tap); border-radius: var(--r-sm); display: flex; align-items: center; gap: 10px; cursor: pointer; outline: none; }
 .menu-item[data-highlighted] { background: var(--field); }
@@ -432,7 +436,11 @@ button.hit:disabled { cursor: default; }
 .col-check { display: grid; gap: var(--sp-6); padding: var(--sp-6); border-radius: var(--r); background: var(--field); font: var(--t-body); }
 .col-check p { margin: 0; }
 .col-form .actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
-.col-form input, .col-form textarea { font: var(--t-input); color: var(--ink); }
+.col-form input, .col-form textarea, .col-form select { font: var(--t-input); color: var(--ink); }
+/* View sheet (HORD-18): one filter or order per line, its parts side by side, wrapping on a phone. */
+.rule { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.rule select, .rule input { flex: 1 1 calc(3 * var(--sp-20)); width: auto; min-width: 0; }
+.rule .icon-btn { flex: none; }
 
 /* Cells that edit in place (HORD-17): the title opens the row; other cells are buttons that open their editor. */
 .tr.row .td.t { padding: 0; align-self: stretch; display: flex; }

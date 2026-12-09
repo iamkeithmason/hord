@@ -1,6 +1,6 @@
 // Columns (HORD-4): Keith shapes a table's columns from its header in the app. Kept apart from store.ts so the store
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
-import { convertValue, fold, HordError, newKey, newSlug, PropDef } from "./model.ts";
+import { convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef } from "./model.ts";
 import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./store.ts";
 
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
@@ -168,4 +168,88 @@ export async function createCollection(args: { name?: string; area?: string | nu
   });
   await logEvent(who, "collection_create", null, id, { slug, shape, area: area?.slug ?? null });
   return { slug, name, icon, area: area?.slug ?? null };
+}
+
+// ---------- Views (HORD-18) ----------
+// Keith adds a view and sets its name, table or board, filter, sort and grouping on screen. Filters and sorts are
+// checked exactly as Claude's queries are, then kept with canonical keys. A board needs a status or select to group by.
+
+const GROUPABLE = ["status", "select"];
+
+function viewShape(schema: PropDef[], args: any, current: any) {
+  const cfg: any = { ...(current ?? {}) };
+  if (args.filter !== undefined) {
+    if (args.filter === null || (Array.isArray(args.filter) && !args.filter.length)) delete cfg.filter;
+    else {
+      normaliseFilter(schema, args.filter, new Date()); // throws with a plain reason if anything is off
+      cfg.filter = args.filter.map((f: any) => ({ key: findProp(schema, f.key).key, op: f.op, ...(f.value !== undefined ? { value: f.value } : {}) }));
+    }
+  }
+  if (args.sort !== undefined) {
+    if (args.sort === null || (Array.isArray(args.sort) && !args.sort.length)) delete cfg.sort;
+    else {
+      normaliseSort(schema, args.sort);
+      cfg.sort = args.sort.map((x: any) => ({ key: findProp(schema, x.key).key, dir: x.dir === "desc" ? "desc" : "asc" }));
+    }
+  }
+  if (args.group_by !== undefined) {
+    if (args.group_by === null || args.group_by === "") { delete cfg.group_by; delete cfg.group_order; }
+    else {
+      const g = findProp(schema, args.group_by);
+      if (!GROUPABLE.includes(g.type)) throw new HordError(`Group by a status or select column; ${g.name} is neither.`);
+      if (cfg.group_by !== g.key) delete cfg.group_order;
+      cfg.group_by = g.key;
+    }
+  }
+  return cfg;
+}
+
+export async function editView(args: {
+  collection?: string; op?: string; view?: string; name?: string; kind?: string;
+  filter?: unknown; sort?: unknown; group_by?: string | null;
+}, who: Actor) {
+  const c = await getCollection(String(args.collection ?? ""));
+  const views = await getViews(c.id);
+  const kindOf = (k: unknown, fallback: string) => {
+    const kind = String(k ?? fallback);
+    if (kind !== "table" && kind !== "board") throw new HordError("A view is a table or a board.");
+    return kind;
+  };
+  const nameOf = (n: unknown) => {
+    const s = String(n ?? "").trim();
+    if (!s) throw new HordError("A view needs a name.");
+    if (s.length > 40) throw new HordError("View names are 40 characters at most.");
+    return s;
+  };
+
+  if (args.op === "create") {
+    const name = nameOf(args.name);
+    const kind = kindOf(args.kind, "table");
+    const cfg = viewShape(c.schema, args, {});
+    if (kind === "board" && !cfg.group_by) {
+      const g = c.schema.find((p) => p.type === "status") ?? c.schema.find((p) => p.type === "select");
+      if (!g) throw new HordError("A board needs a status or select column to sort its cards into. Add one first.");
+      cfg.group_by = g.key;
+    }
+    const position = views.reduce((m: number, v: any) => Math.max(m, v.position ?? 0), -1) + 1;
+    const [v] = await sql`insert into hord.views (collection_id, name, kind, config, position)
+      values (${c.id}, ${name}, ${kind}, ${sql.json(cfg)}, ${position}) returning id, name, kind, config, position`;
+    await logEvent(who, "view_create", null, c.id, { view: v.id, kind });
+    return v;
+  }
+
+  if (args.op === "update") {
+    const v: any = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to change.", "not_found");
+    const name = args.name !== undefined ? nameOf(args.name) : v.name;
+    const kind = kindOf(args.kind, v.kind);
+    const cfg = viewShape(c.schema, args, v.config);
+    if (kind === "board" && !cfg.group_by) throw new HordError("A board needs something to group by.");
+    const [out] = await sql`update hord.views set name = ${name}, kind = ${kind}, config = ${sql.json(cfg)}
+      where id = ${v.id} returning id, name, kind, config, position`;
+    await logEvent(who, "view_update", null, c.id, { view: v.id });
+    return out;
+  }
+
+  throw new HordError("op is create or update.");
 }
