@@ -164,7 +164,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
               </>}
               {prop.type !== "title" && (
                 <li><button type="button" className="hit" id="col-hide" disabled={busy}
-                  onClick={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from +.`)}>
+                  onClick={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from Properties.`)}>
                   <Icon name="eye-slash" /><span className="tx"><span className="t">Hide in this view</span></span></button></li>
               )}
             </ul>

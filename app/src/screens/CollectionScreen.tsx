@@ -14,6 +14,8 @@ import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
 import { EDITABLE, EditCell } from "@/components/EditCell";
 import { ViewSheet } from "@/components/ViewSheet";
 import { ColumnMenu } from "@/components/ColumnMenu";
+import { PropertiesPopover } from "@/components/PropertiesPopover";
+import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
 
 const PAGE = 100;
@@ -148,8 +150,16 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     await loadRows(c, v);
   }
   const order = cols.map((p) => p.key);
+  async function dropColumn(from: string, before: string) {
+    if (!col || !view) return;
+    const next = moveBefore(order, from, before);
+    try {
+      await api("column", { collection: col.slug, view: view.id, op: "order", columns: reorder(view.config?.columns ?? col.schema.map((p) => p.key), order, next) });
+      await columnsChanged();
+    } catch (e) { fail(e); }
+  }
   const colHead = (p: PropDef, extra = "") => wide ? (
-    <ColumnMenu key={p.key} col={col} view={view} prop={p} order={order} extra={extra} onChanged={columnsChanged} openSheet={editColumn} />
+    <ColumnMenu key={p.key} col={col} view={view} prop={p} order={order} extra={extra} onChanged={columnsChanged} openSheet={editColumn} onDropOn={dropColumn} />
   ) : (
     <span key={p.key} className={`td colh${extra}`} role="columnheader">
       <button type="button" aria-label={`${p.name}, column options`} onClick={() => editColumn({ kind: "edit", prop: p })}><span className="lbl">{p.name}</span></button>
@@ -257,6 +267,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             </button>
           ))}
           <span className="view-tools">
+          {view.kind !== "board" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
           <button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button>
           {view.id !== "all" && <button type="button" className="view-tool" id="view-edit" aria-label={`Shape ${view.name}: filter, order, group`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button>}
           </span>

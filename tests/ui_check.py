@@ -161,6 +161,7 @@ FAKE = r"""
         return { column: def };
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
+      if (b.op === "order") { const v = views.find((x) => x.id === b.view); v.config.columns = [...b.columns]; return { columns: v.config.columns }; }
       if (b.op === "move") {
         const v = views.find((x) => x.id === b.view);
         const cols = [...(v.config.columns ?? schema.map((x) => x.key))], i = cols.indexOf(b.key), j = b.side === "left" ? i - 1 : i + 1;
@@ -768,6 +769,27 @@ def run():
         page.click("#col-menu-hide")
         page.wait_for_function("![...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Project')")
         check(True, f"{label}: Hide in this view works from the menu")
+        # HORD-32: Properties lists every column; the eye shows a hidden one again; dragging reorders (HORD-28).
+        page.click("#props-btn")
+        page.wait_for_selector("#props .props-list")
+        hidden = page.eval_on_selector_all("#props li.off .lbl", "els => els.map(e => e.textContent)")
+        check("Project" in hidden, f"{label}: Properties lists the hidden column ({hidden})")
+        audit(page, f"{label} properties")
+        page.screenshot(path=str(SHOTS / "properties-1280-light.png"))
+        page.click('#props button[aria-label="Show Project"]')
+        page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Project')")
+        check(True, f"{label}: the eye shows a hidden column again")
+        page.wait_for_selector('#props li[draggable="true"]:has-text("Project")')
+        before = heads()
+        page.locator('#props li[draggable="true"]', has_text="Last touched").drag_to(page.locator('#props li[draggable="true"]', has_text="Status"))
+        page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'order')")
+        page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent).indexOf('Last touched') < [...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent).indexOf('Status')")
+        check(True, f"{label}: dragging in Properties reorders the columns ({before} to {heads()})")
+        page.keyboard.press("Escape")
+        page.locator('.th .colh[draggable="true"]', has_text="Due by").drag_to(page.locator('.th .colh[draggable="true"]', has_text="Last touched"))
+        page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.op === 'order').length === 2")
+        page.wait_for_function("(() => { const h = [...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent); return h.indexOf('Due by') < h.indexOf('Last touched'); })()")
+        check(True, f"{label}: dragging a header onto another puts it there ({heads()})")
         check(not errors, f"{label}: no script errors {errors[:2]}")
         ctx.close()
         # HORD-4: shape the table's columns from its header on a phone (a computer uses the menu above).
