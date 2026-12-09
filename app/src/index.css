@@ -223,6 +223,22 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .popover { z-index: 20; background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 .icon-pop { width: min(calc(10 * var(--tap)), calc(100vw - 2 * var(--sp-8))); max-height: min(calc(10 * var(--tap)), var(--radix-popover-content-available-height)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: var(--sp-6); }
 .icon-pop .icon-grid, .icon-pop .icon-tray { overflow-y: auto; overscroll-behavior: contain; }
+/* Properties (HORD-32): the table's columns with an eye and a drag handle each. */
+.props-pop { width: calc(7 * var(--sp-20)); max-height: min(70vh, var(--radix-popover-content-available-height)); overflow-y: auto; display: grid; gap: var(--sp-2); padding: var(--sp-4); }
+.props-pop .k { margin: var(--sp-2) var(--sp-2) 0; font: var(--t-label); color: var(--mute); }
+.props-pop .w { margin: var(--sp-2); font: var(--t-caption); color: var(--mute); }
+.props-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.props-list li { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--row-nav); padding: 0 0 0 var(--sp-2); border-radius: var(--r-sm); font: var(--t-body); }
+.props-list li[draggable="true"] { cursor: grab; }
+.props-list li.dragging { opacity: .5; }
+.props-list li.over { box-shadow: inset 0 2px 0 var(--focus); }
+.props-list li.off { color: var(--mute); }
+.props-list .ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--mute); }
+.props-list .grip { width: var(--icon-sm); flex: none; }
+.props-list .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.props-list .icon-btn { margin: 0; }
+.th .td.colh.over { box-shadow: inset 2px 0 0 var(--focus); }
+.th .td.colh[draggable="true"] { cursor: grab; }
 .icon-tray { display: grid; gap: var(--sp-4); }
 .icon-tray section { display: grid; gap: var(--sp-1); }
 .icon-tray .k { margin: 0; font: var(--t-label); color: var(--mute); }
@@ -435,11 +451,12 @@ button.hit:disabled { cursor: default; }
 }
 
 /* Columns (HORD-4): the header names open the column sheet; + at the end adds one. */
-.th .td.colh { padding: 0; }
+.th .td.colh { padding: 0; position: relative; }
+.colh .menu-anchor { position: absolute; inset: 0; pointer-events: none; }
 .colh button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; background: none; font: var(--t-caption); color: var(--mute); text-align: left; cursor: pointer; }
 .colh button .ty { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
 .colh button .caret { width: var(--icon-sm); height: var(--icon-sm); flex: none; margin-left: auto; opacity: 0; }
-.colh button[data-state="open"] .caret { opacity: 1; }
+.colh button[aria-expanded="true"] .caret { opacity: 1; }
 @media (hover: hover) and (pointer: fine) { .colh button:hover .caret { opacity: 1; } }
 .colh button .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .th .td.t.colh button { padding-left: var(--sp-1); }

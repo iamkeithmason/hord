@@ -10,7 +10,7 @@ export const NEW_COLUMN_TYPES = ["text", "number", "select", "date", "url"];
 
 export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
-  beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean;
+  beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[];
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -100,6 +100,19 @@ export async function editColumn(args: {
     return { collection: c.slug, view: v.id, columns: cols };
   }
 
+  // Set this view's whole column order at once (HORD-28 drag, HORD-32 Properties): the same columns, rearranged.
+  if (args.op === "order") {
+    const v = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to change.", "not_found");
+    const cols: string[] = v.config?.columns ?? schema.map((x) => x.key);
+    const next = Array.isArray(args.columns) ? args.columns.map(String) : [];
+    const same = next.length === cols.length && new Set(next).size === next.length && next.every((k) => cols.includes(k));
+    if (!same) throw new HordError("A new order has the same columns as the view, each once.");
+    await saveViewColumns(v.id, next);
+    await logEvent(who, "column_order", null, c.id, { view: v.id });
+    return { collection: c.slug, view: v.id, columns: next };
+  }
+
   if (args.op === "retype") {
     const p = find(args.key);
     const type = String(args.type ?? "");
@@ -132,7 +145,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, retype, move, hide or show.");
+  throw new HordError("op is add, rename, retype, move, order, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {

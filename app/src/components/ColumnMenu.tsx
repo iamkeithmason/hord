@@ -15,10 +15,12 @@ import {
 export const typeIcon = (p: PropDef) =>
   TYPES.find((t) => t.type === p.type)?.icon ?? ({ title: "text-aa", status: "circle-half", created_time: "clock", last_edited_time: "clock-clockwise", product: "function", unique_id: "hash" } as Record<string, string>)[p.type] ?? "text-t";
 
-export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, extra = "" }: {
+export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDropOn, extra = "" }: {
   col: Collection; view: View; prop: PropDef; order: string[]; extra?: string;
-  onChanged: () => Promise<void>; openSheet: (t: ColumnTarget) => void;
+  onChanged: () => Promise<void>; openSheet: (t: ColumnTarget) => void; onDropOn?: (from: string, before: string) => void;
 }) {
+  const [over, setOver] = useState(false);
+  const movable = !!onDropOn && prop.type !== "title" && view.id !== "all";
   const { toast, fail } = useApp();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(prop.name);
@@ -59,15 +61,22 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, extra
   }
 
   return (
-    <span className={`td colh${extra}`} role="columnheader" aria-sort={sorted === "desc" ? "descending" : sorted ? "ascending" : undefined}>
+    // HORD-28: drag a header onto another to put it there (the title stays first).
+    <span className={`td colh${extra}${over ? " over" : ""}`} role="columnheader" aria-sort={sorted === "desc" ? "descending" : sorted ? "ascending" : undefined}
+      draggable={movable} onDragStart={(e) => { e.dataTransfer.setData("text/hord-column", prop.key); e.dataTransfer.effectAllowed = "move"; }}
+      onDragOver={(e) => { if (movable && e.dataTransfer.types.includes("text/hord-column")) { e.preventDefault(); setOver(true); } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); const from = e.dataTransfer.getData("text/hord-column"); if (from && from !== prop.key) onDropOn?.(from, prop.key); }}>
+      {/* The header is a plain button that can also be dragged (HORD-28); the menu hangs from a quiet anchor inside it,
+          since Radix's own trigger takes the press and so would stop a drag. A click or Enter opens it. */}
       <DropdownMenu open={open} onOpenChange={(o) => { setOpen(o); if (o) setName(prop.name); }}>
-        <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`${prop.name}, column options`}>
-            <Icon name={typeIcon(prop)} className="ty" /><span className="lbl">{prop.name}</span>
-            {sorted && <Icon name={sorted === "desc" ? "arrow-down" : "arrow-up"} className="ty" />}
-            <Icon name="caret-down" className="caret" />
-          </button>
-        </DropdownMenuTrigger>
+        <button type="button" aria-label={`${prop.name}, column options`} aria-haspopup="menu" aria-expanded={open}
+          onClick={() => { setName(prop.name); setOpen(true); }}>
+          <Icon name={typeIcon(prop)} className="ty" /><span className="lbl">{prop.name}</span>
+          {sorted && <Icon name={sorted === "desc" ? "arrow-down" : "arrow-up"} className="ty" />}
+          <Icon name="caret-down" className="caret" />
+        </button>
+        <DropdownMenuTrigger asChild><span className="menu-anchor" aria-hidden="true" tabIndex={-1} /></DropdownMenuTrigger>
         <DropdownMenuContent className="col-menu" id="col-menu" onCloseAutoFocus={(e) => e.preventDefault()}>
           <div className="menu-field">
             <input id="col-menu-name" aria-label="Column name" value={name} maxLength={60} autoFocus
@@ -100,7 +109,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, extra
           <DropdownMenuItem id="col-menu-right" onSelect={() => openSheet({ kind: "add", beside: prop.key, side: "right" })}><Icon name="arrow-line-right" />Insert right</DropdownMenuItem>
           {saved && prop.type !== "title" && <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem id="col-menu-hide" onSelect={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from +.`)}>
+            <DropdownMenuItem id="col-menu-hide" onSelect={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from Properties.`)}>
               <Icon name="eye-slash" />Hide in this view</DropdownMenuItem>
           </>}
         </DropdownMenuContent>
