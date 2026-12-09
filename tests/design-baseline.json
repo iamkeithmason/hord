@@ -28,27 +28,7 @@
   "ui-monospace 400 16/25.6px",
   "Newsreader 500 26/32.5px"
  ],
- "icon": [
-  "22x22 in 44 ink 81%",
-  "18x18 in 44 ink 81%",
-  "28x28 in 56 ink 75%",
-  "22x22 in 44 ink 75%",
-  "20x20 in 44 ink 81%",
-  "22x22 in 44 ink 100%",
-  "22x22 in 44 ink 87%",
-  "20x20 in 44 ink 75%",
-  "24x24 in 56 ink 81%",
-  "28x28 in 28 ink 81%",
-  "18x18 in 44 ink 75%",
-  "20x20 in 52 ink 81%",
-  "22x22 in 52 ink 81%",
-  "22x22 in 44 ink 88%",
-  "24x24 in 52 ink 81%",
-  "22x22 in 56 ink 81%",
-  "22x22 in 44 ink 78%",
-  "18x18 in 21 ink 81%",
-  "22x22 in 44 ink 63%"
- ],
+ "icon": [],
  "spacing": [
   "10px",
   "8px",

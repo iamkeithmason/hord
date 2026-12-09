@@ -73,7 +73,7 @@ COLLECT = r"""() => {
     const p = paint(c); if (p[3] === 0) return null;
     const rgb = p.slice(0, 3).join(","); const tok = Object.keys(tokColour).find((k) => tokColour[k] === rgb);
     return tok ? (p[3] < 255 ? tok + " at alpha" : tok) : `rgb(${rgb})` + (p[3] < 255 ? " alpha" : ""); };
-  const len = (v) => { const n = parseFloat(v); if (!n) return null; const tok = Object.keys(tokLen).find((k) => Math.abs(tokLen[k] - n) < 0.01);
+  const len = (v) => { const n = parseFloat(v); if (!n) return null; const tok = Object.keys(tokLen).find((k) => !k.startsWith("--icon") && Math.abs(tokLen[k] - n) < 0.01);
     return tok || (Math.round(n * 100) / 100) + "px"; };
   for (const el of document.querySelectorAll("body *")) {
     if (!vis(el)) continue;
@@ -92,7 +92,8 @@ COLLECT = r"""() => {
       let ink = "";
       try { const vb = el.viewBox.baseVal, b = el.getBBox();
         if (vb && vb.width) ink = ` ink ${Math.round(100 * Math.max(b.width / vb.width, b.height / vb.height))}%`; } catch {}
-      add("icon", `${Math.round(r.width)}x${Math.round(r.height)} in ${Math.round(box.height)}${ink}`, el);
+      const itok = Object.keys(tokLen).find((k) => k.startsWith("--icon") && Math.abs(tokLen[k] - r.width) < 0.5 && Math.abs(r.width - r.height) < 0.5);
+      add("icon", itok ? `${itok} in ${Math.round(box.height)}` : `${Math.round(r.width)}x${Math.round(r.height)} in ${Math.round(box.height)}${ink}`, el);
       for (const k of ["fill", "stroke"]) { const c = colour(s[k]); if (c && s[k] !== "currentcolor") add("colour", k + " " + c, el); }
       continue;
     }
@@ -205,7 +206,8 @@ def is_token(family, value):
     if family == "colour": return "rgb(" not in value
     if family == "spacing": return value.startswith("--")
     if family == "radius": return value in (f"{RADIUS_TOKEN}px", "full", "50%")
-    return False  # type, icon and motion have no tokens yet: every value is baseline or drift
+    if family == "icon": return value.startswith("--icon")  # a square icon at --icon-sm, --icon or --icon-lg
+    return False  # type and motion have no tokens yet: every value is baseline or drift
 
 
 def main():
