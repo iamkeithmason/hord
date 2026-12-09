@@ -1,0 +1,201 @@
+// A table (collection): its saved views as a database grid or a board, closed rows one tap away.
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { api, local } from "@/lib/api";
+import { useApp } from "@/lib/app";
+import { age, duePhrase, longDate, stamp } from "@/lib/dates";
+import { closedGroups, columns, groupProp, groups, markOf, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
+import { useNav } from "@/lib/nav";
+import type { Collection, PropDef, Rec, View } from "@/lib/types";
+import { Gem, Icon, Stone } from "@/components/icons";
+import { TopBar } from "@/components/TopBar";
+
+const PAGE = 100;
+
+function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
+  const v = valueOf(rec, p);
+  if (v === undefined || v === null || v === "") return { text: "" };
+  if (p.type === "date") return duePhrase(v);
+  if (p.type === "last_edited_time" || p.type === "created_time") return { text: age(v) };
+  if (p.type === "number") return { text: String(v) };
+  if (p.type === "url") { try { return { text: new URL(v).hostname }; } catch { return { text: v }; } }
+  return { text: String(v) };
+}
+
+export function CollectionScreen({ slug, version, onNew }: { slug: string; version: number; onNew: (c: Collection) => void }) {
+  const { fail } = useApp();
+  const { go } = useNav();
+  const [col, setCol] = useState<Collection | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  const [rows, setRows] = useState<Rec[] | null>(null);
+  const [closedTotal, setClosedTotal] = useState(0);
+  const [closed, setClosed] = useState<Rec[] | null>(null);
+  const [closedNext, setClosedNext] = useState<number | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+  const live = useRef({ showClosed });
+  live.current.showClosed = showClosed;
+
+  const completeFilter = (c: Collection, op: string) => {
+    const sp = statusProp(c);
+    return sp ? [{ key: sp.key, op, value: "complete" }] : null;
+  };
+
+  async function loadClosed(c: Collection, from: Rec[] | null) {
+    const updated = c.schema.find((p) => p.type === "last_edited_time");
+    const r = await api("query", {
+      collection: c.slug, filter: completeFilter(c, "group_is"),
+      ...(updated ? { sort: [{ key: updated.key, dir: "desc" }] } : {}), limit: PAGE, offset: from?.length ?? 0,
+    });
+    setClosed([...(from ?? []), ...r.rows.map((x: Rec) => withTimes(c, x))]);
+    setClosedNext(r.next_offset ?? null);
+  }
+
+  async function loadRows(c: Collection, v: View) {
+    const cfg = v.config ?? {};
+    const out: Rec[] = [];
+    let offset = 0;
+    for (let i = 0; i < 20; i++) {
+      const r = await api("query", { collection: c.slug, ...(cfg.filter ? { filter: cfg.filter } : {}), ...(cfg.sort ? { sort: cfg.sort } : {}), limit: PAGE, offset });
+      out.push(...r.rows.map((x: Rec) => withTimes(c, x)));
+      if (r.next_offset === undefined) break;
+      offset = r.next_offset;
+    }
+    const hidesClosed = (cfg.filter ?? []).some((f) => f.op === "group_is_not" && f.value === "complete");
+    let total = 0;
+    if (hidesClosed) {
+      total = (await api("query", { collection: c.slug, filter: completeFilter(c, "group_is"), limit: 1 })).total;
+      if (live.current.showClosed) await loadClosed(c, null);
+    }
+    setRows(out); setClosedTotal(total);
+  }
+
+  // A new collection: fetch it, pick the saved view, load its rows.
+  useEffect(() => {
+    let gone = false;
+    (async () => {
+      const c: Collection = await api("collection", { collection: slug });
+      if (gone) return;
+      const saved = local.get(`view.${c.slug}`);
+      const v = c.views.find((x) => x.id === saved) ?? c.views[0] ?? { id: "all", name: "All", kind: "table", config: {} };
+      setCol(c); setView(v); setRows(null); setClosed(null); setShowClosed(false);
+      local.set("collection", c.slug);
+      document.title = `${c.name} · Hord`;
+      await loadRows(c, v);
+    })().catch(fail);
+    return () => { gone = true; };
+  }, [slug]);
+
+  // A kept change in the sheet: reload the rows in place.
+  useEffect(() => { if (version && col && view) loadRows(col, view).catch(fail); }, [version]);
+
+  const pickView = (v: View) => {
+    if (!col || v === view) return;
+    local.set(`view.${col.slug}`, v.id);
+    setView(v);
+    loadRows(col, v).catch(fail);
+  };
+
+  const open = (e: MouseEvent, id: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+    e.preventDefault();
+    go(`/r/${id}`);
+  };
+
+  if (!col || !view) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
+
+  const cols = columns(col, view);
+  const gp = groupProp(col, view);
+  const gs: RowGroup[] = rows ? [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])] : [];
+
+  const groupHead = (g: RowGroup) => (
+    <div className="gh">{g.mark !== undefined && <Gem mark={g.mark} />}<h2>{g.name}</h2><span className="n">{g.rows.length}</span></div>
+  );
+
+  const cell = (rec: Rec, p: PropDef) => {
+    if (p.type === "date") {
+      const v = valueOf(rec, p);
+      const c = v ? duePhrase(v) : { text: "", over: false };
+      return <span key={p.key} className={`td${c.over ? " over" : ""}`} title={v ? longDate(v) : undefined}>{c.text.replace(/^due /, "")}</span>;
+    }
+    if (p.type === "status") {
+      const v = valueOf(rec, p);
+      return <span key={p.key} className="td st">{v ? <Gem mark={markOf(col, v)} /> : null}{v ?? ""}</span>;
+    }
+    const c = cellText(rec, p);
+    const v = valueOf(rec, p);
+    return <span key={p.key} className={`td${c.over ? " over" : ""}`} title={p.type === "last_edited_time" && v ? stamp(v) : undefined}>{c.text}</span>;
+  };
+
+  const table = (
+    <div className="grid-wrap">
+      <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length }}>
+        <div className="tr th" role="row"><span className="td t">{propByKey(col, "title")?.name ?? "Title"}</span>{cols.map((p) => <span key={p.key} className="td">{p.name}</span>)}</div>
+        {gs.map((g) => (
+          <section key={g.name} className="grp" aria-label={g.name}>
+            {groupHead(g)}
+            {g.rows.length ? g.rows.map((rec) => (
+              <a key={rec.id} className="tr" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}>
+                <span className="td t"><span className="clamp">{rec.title}</span></span>
+                {cols.map((p) => cell(rec, p))}
+              </a>
+            )) : <p className="empty">Nothing here.</p>}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+
+  // A card: the title, then one quiet line of the selects, dates and age. The column already says the status.
+  const card = (rec: Rec) => {
+    const parts: { text: string; over?: boolean }[] = [];
+    for (const p of col.schema) {
+      if (p === gp || p.type === "title" || !["select", "status", "date", "last_edited_time"].includes(p.type)) continue;
+      if (view.config?.columns && !view.config.columns.includes(p.key) && p.type !== "last_edited_time") continue;
+      const c = cellText(rec, p);
+      if (c.text) parts.push(c);
+    }
+    return (
+      <a key={rec.id} className="card" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}>
+        <span className="t">{rec.title}</span>
+        {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
+      </a>
+    );
+  };
+
+  const board = (
+    <div className="board">
+      {gs.map((g) => <section key={g.name} className="col" aria-label={g.name}>{groupHead(g)}{g.rows.length ? g.rows.map(card) : <p className="empty">Nothing here.</p>}</section>)}
+    </div>
+  );
+
+  return (
+    <>
+      <TopBar after={
+        <nav id="views" className="views" aria-label="Views">
+          {col.views.map((v) => (
+            <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>
+              <Icon name={v.kind === "board" ? "kanban" : "table"} />{v.kind === "board" ? "Board" : "Table"}
+            </button>
+          ))}
+        </nav>
+      }>
+        <h1 className="title-h"><span id="col-icon" className="col-icon"><Stone name={col.icon} /></span><span id="col-name">{col.name}</span></h1>
+      </TopBar>
+      <main id="main" aria-live="polite">
+        {rows === null ? <p className="loading">Fetching…</p> : <>
+          {!rows.length && !closedTotal && <p className="empty">Nothing kept here yet.</p>}
+          {view.kind === "board" ? board : table}
+          {closedTotal > 0 && (
+            <button type="button" className="quiet closed-link" onClick={async () => {
+              const next = !showClosed;
+              if (next && !closed) await loadClosed(col, null).catch(fail);
+              setShowClosed(next);
+            }}>{showClosed ? "Hide closed" : `Closed (${closedTotal})`}</button>
+          )}
+          {showClosed && closedNext !== null && <button type="button" className="quiet more" onClick={() => loadClosed(col, closed).catch(fail)}>Show more closed</button>}
+        </>}
+      </main>
+      <button type="button" id="add" className="add" aria-label="Keep something new" onClick={() => onNew(col)}><Icon name="plus" className="" /></button>
+    </>
+  );
+}
+

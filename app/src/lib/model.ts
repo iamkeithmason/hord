@@ -1,0 +1,75 @@
+// How a collection's rows are grouped, ranked and marked. Pure functions of the collection and its view.
+import type { Collection, PropDef, Rec, View } from "./types";
+import { dayNum, londonToday } from "./dates";
+
+export const propByKey = (c: Collection, k?: string) => c.schema.find((p) => p.key === k);
+export const statusProp = (c: Collection) => c.schema.find((p) => p.type === "status");
+export const groupProp = (c: Collection, v: View) => propByKey(c, v.config?.group_by) ?? statusProp(c);
+
+export const valueOf = (rec: Rec, p: PropDef): any => (p.type === "title" ? rec.title
+  : p.type === "created_time" ? rec.created_at ?? rec.properties?.[p.name]
+    : p.type === "last_edited_time" ? rec.updated_at ?? rec.properties?.[p.name] : rec.properties?.[p.name]);
+
+// Query rows carry created and edited times under their display names; keep raw copies for sorting.
+export function withTimes(c: Collection, r: Rec): Rec {
+  const ct = c.schema.find((p) => p.type === "created_time");
+  const ut = c.schema.find((p) => p.type === "last_edited_time");
+  return { ...r, created_at: ct ? r.properties[ct.name] : r.created_at, updated_at: ut ? r.properties[ut.name] : r.updated_at };
+}
+
+// The stone's fill: solid in progress, pale to do, hollow waiting, a bare wire when closed.
+export function markOf(c: Collection, status: string | undefined): string {
+  const sp = statusProp(c);
+  if (!sp) return "";
+  const opt = sp.options?.find((o) => o.name === status);
+  if (!opt) return "todo";
+  if (opt.mark) return opt.mark;
+  if (opt.group === "complete") return "done";
+  if (/^wait/i.test(opt.name)) return "hollow";
+  return opt.group === "todo" ? "todo" : "";
+}
+
+// Monday clerk's ranking: rows due within 7 days (or overdue) first, soonest first; then oldest Last touched.
+export function rank(c: Collection, v: View, rows: Rec[]): Rec[] {
+  if (v.config?.rank !== "clerk") return rows;
+  const dueP = c.schema.find((p) => p.type === "date" && /^due/i.test(p.name));
+  const soon = dayNum(londonToday()) + 7;
+  const key = (r: Rec): [number, number, string] => {
+    const due = dueP ? r.properties?.[dueP.name] : null;
+    return due && dayNum(due) <= soon ? [0, dayNum(due), r.updated_at ?? ""] : [1, 0, r.updated_at ?? ""];
+  };
+  return [...rows].sort((a, b) => {
+    const x = key(a), y = key(b);
+    return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0);
+  });
+}
+
+export interface RowGroup { name: string; rows: Rec[]; mark?: string }
+
+export function groups(c: Collection, v: View, rows: Rec[]): RowGroup[] {
+  const gp = groupProp(c, v);
+  if (!gp) return [{ name: "All", rows }];
+  const order = [...(v.config?.group_order ?? [])];
+  for (const o of gp.options ?? []) if (!order.includes(o.name)) order.push(o.name);
+  const by = new Map<string, Rec[]>(order.map((n) => [n, []]));
+  const none: Rec[] = [];
+  for (const r of rows) (by.get(r.properties?.[gp.name]) ?? none).push(r);
+  const pinned = new Set(v.config?.group_order ?? []);
+  const isStatus = gp === statusProp(c);
+  const out: RowGroup[] = order.filter((n) => by.get(n)!.length || pinned.has(n))
+    .map((n) => ({ name: n, rows: rank(c, v, by.get(n)!), mark: isStatus ? markOf(c, n) : undefined }));
+  if (none.length) out.push({ name: `No ${gp.name.toLowerCase()}`, rows: rank(c, v, none) });
+  return out;
+}
+
+export function closedGroups(c: Collection, closed: Rec[]): RowGroup[] {
+  const sp = statusProp(c);
+  if (!sp) return [];
+  return (sp.options ?? []).filter((o) => o.group === "complete")
+    .map((o) => ({ name: o.name, rows: closed.filter((r) => r.properties?.[sp.name] === o.name), mark: markOf(c, o.name) }))
+    .filter((g) => g.rows.length);
+}
+
+// The table shows the view's columns, title first. Status stays in, even when grouped by it: its cell carries the stone.
+export const columns = (c: Collection, v: View) => (v.config?.columns ?? c.schema.map((p) => p.key))
+  .map((k) => propByKey(c, k)).filter((p): p is PropDef => !!p && p.type !== "title");

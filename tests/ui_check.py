@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
-"""Hord app UI check (session 3). Serves app/ locally and drives it in Chromium against a fake API,
+"""Hord app UI check (session 3; React port, areas and pages added in the Pages and design session).
+Builds app/ with Vite, serves app/dist locally and drives it in Chromium against a fake API,
 so it touches no real data. Rows below are invented; never put Keith's own rows here (public repo).
 
-  python3 tests/ui_check.py            # all checks, screenshots to tests/screens/ (gitignored)
+  python3 tests/ui_check.py            # build, then all checks; screenshots to tests/screens/ (gitignored)
+  HORD_SKIP_BUILD=1 python3 tests/ui_check.py    # use the existing app/dist
+  HORD_CHROMIUM=/path/to/chrome ...    # a preinstalled Chromium
 
 Checks, at 360, 390, 412 and 1280 px, light and dark:
   no sideways scroll; tap targets at least 44 px; no red text (garnet is a stone, never an ink);
   fields in the view's order; the clerk's ranking; spans in weeks; a grid that swipes on a phone with
   the Action column pinned; lozenges only in the Status cell; the collection icon; board columns side by side;
   closed rows one tap away; autosave from the record sheet; Done; a new record; a deep link.
+Pages and areas: home is search first, with pinned and recent; areas in a sidebar from 900 px and a drawer
+on the phone; an area lists its tables and pages; a page reads in Newsreader, edits as markdown and autosaves;
+a new page is kept once it has a name.
 """
-import json, socket, sys, threading, http.server, functools
+import json, os, socket, subprocess, sys, threading, http.server, functools
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
+DIST = APP / "dist"
 SHOTS = ROOT / "tests" / "screens"
 TODAY = "2026-12-09"
 
@@ -51,6 +58,7 @@ VIEWS = [
 ]
 
 def rid(n): return f"00000000-0000-4000-8000-{n:012d}"
+PAGE1 = "00000000-0000-4000-9000-000000000001"
 
 # (title, status, project, due, last touched, extra)
 ROWS = [
@@ -92,12 +100,51 @@ FAKE = r"""
   const calls = [];
   window.__HORD_CALLS__ = calls;
   let n = 900;
+  const areas = [
+    { slug: "work", name: "Work", icon: "briefcase" }, { slug: "lurun", name: "Lurûn", icon: "mountains" },
+    { slug: "hord", name: "Hord", icon: "diamond" }, { slug: "scratch", name: "Scratch", icon: "flask" }];
+  const pid = (n) => "00000000-0000-4000-9000-" + String(n).padStart(12, "0");
+  const pages = [
+    { id: pid(1), area: "work", parent: null, title: "Lessons from the course", pinned: true, updated_at: "2026-12-08T10:00:00Z", created_at: "2026-12-01T10:00:00Z",
+      body: "## Why this matters\n\nA calm page for **long reading**, kept to read again.\n\n- One point\n- Another point\n\n> A quoted line.\n\n| Week | Topic |\n| --- | --- |\n| 1 | Framing |\n\nSee [the first lesson](/r/" + pid(2) + ")." },
+    { id: pid(2), area: "work", parent: pid(1), title: "Lesson one: framing the problem", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "Start with the person, not the screen." },
+    { id: pid(3), area: "scratch", parent: null, title: "A scratch page", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "" },
+  ];
+  const pageOut = (p) => ({ id: p.id, collection: null, area: p.area, title: p.title, body: p.body, properties: {}, link: "/r/" + p.id,
+    pinned: p.pinned, created_at: p.created_at, updated_at: p.updated_at,
+    area_name: areas.find((a) => a.slug === p.area).name, area_icon: areas.find((a) => a.slug === p.area).icon,
+    parent: p.parent ? { id: p.parent, title: pages.find((x) => x.id === p.parent).title } : null,
+    parents: p.parent ? [{ id: p.parent, title: pages.find((x) => x.id === p.parent).title }] : [],
+    children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, children: pages.filter((g) => g.parent === k.id).length })) });
+  const outline = () => ({
+    areas: areas.map((a) => ({ ...a, collections: [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
+      .map((p) => ({ id: p.id, title: p.title, children: pages.filter((k) => k.parent === p.id).length })) })),
+    loose: [{ ...col, pinned: true }, scratch],
+    pinned: [{ kind: "collection", id: "parked-actions", title: "Parked actions", icon: "push-pin" },
+      ...pages.filter((p) => p.pinned).map((p) => ({ kind: "page", id: p.id, title: p.title, icon: "briefcase", where: "Work" }))] });
+  let pn = 900;
   window.__HORD_TEST__ = { today: "%(today)s", api: async (action, b) => {
     calls.push({ action, ...b });
     await new Promise((r) => setTimeout(r, 20));
     if (action === "collections") return [col, scratch];
     if (action === "collection") return { ...col, views };
-    if (action === "fetch") { const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found."); return out(r); }
+    if (action === "outline") return outline();
+    if (action === "fetch") {
+      const pg = pages.find((x) => x.id === b.id); if (pg) return pageOut(pg);
+      const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found."); return out(r); }
+    if (action === "search") {
+      const ws = b.query.toLowerCase().split(/\s+/).filter(Boolean);
+      const hit = (t) => ws.every((w) => t.toLowerCase().includes(w));
+      return { rows: [...pages.filter((p) => hit(p.title + " " + p.body)).map((p) => ({ id: p.id, title: p.title, collection: null, area: p.area })),
+        ...recs.filter((r) => hit(r.title)).map((r) => ({ ...out(r), body: undefined }))] };
+    }
+    if (action === "create_page") {
+      const parent = b.parent ? pages.find((x) => x.id === b.parent) : null;
+      const p = { id: pid(++pn), area: parent ? parent.area : b.area, parent: parent ? parent.id : null, title: b.title, body: b.body || "",
+        pinned: false, created_at: "%(today)sT12:00:00Z", updated_at: "%(today)sT12:00:00Z" };
+      pages.push(p); return pageOut(p);
+    }
+    if (action === "pin") { const pg = pages.find((x) => x.id === b.id); if (pg) pg.pinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
     if (action === "query") {
       let rows = recs.filter((r) => (b.filter || []).every((f) =>
         f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value : true));
@@ -105,6 +152,13 @@ FAKE = r"""
       if (b.sort && b.sort[0] && b.sort[0].dir === "desc") rows.reverse();
       const off = b.offset || 0, lim = b.limit || 50, page = rows.slice(off, off + lim);
       return { total: rows.length, rows: page.map(out), ...(off + page.length < rows.length ? { next_offset: off + page.length } : {}) };
+    }
+    if (action === "update" && pages.find((x) => x.id === b.id)) {
+      const pg = pages.find((x) => x.id === b.id);
+      if (b.title !== undefined) pg.title = b.title;
+      if (b.body !== undefined) pg.body = b.body;
+      pg.updated_at = "%(today)sT12:00:00Z";
+      return pageOut(pg);
     }
     if (action === "update") {
       const r = recs.find((x) => x.id === b.id);
@@ -134,12 +188,13 @@ def fake_js():
 class SPA(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
     def send_head(self):
-        if self.path.split("?")[0].startswith("/r/"): self.path = "/index.html"
+        last = self.path.split("?")[0].rstrip("/").split("/")[-1]
+        if "." not in last: self.path = "/index.html"  # an app address, not a file
         return super().send_head()
 
 def serve():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(SPA, directory=str(APP)))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(SPA, directory=str(DIST)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{port}"
 
@@ -151,7 +206,8 @@ def check(ok, what):
 AUDIT = r"""() => {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
-  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis)
+  // Links inside a sentence of page text are exempt, as WCAG 2.5.8 allows; every other control is 44 px.
+  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading"))
     .filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => (el.id || el.className || el.tagName) + ":" + Math.round(el.getBoundingClientRect().height));
   const red = [];
   for (const el of document.querySelectorAll("body *")) {
@@ -172,11 +228,17 @@ def audit(page, label):
 def field_names(page):
     return page.eval_on_selector_all("main .gh h2", "els => els.map(e => e.textContent)")
 
+def build():
+    if os.environ.get("HORD_SKIP_BUILD"): return
+    if not (APP / "node_modules").exists(): subprocess.run(["npm", "ci"], cwd=APP, check=True)
+    subprocess.run(["npm", "run", "build"], cwd=APP, check=True, stdout=subprocess.DEVNULL)
+
 def run():
+    build()
     base = serve()
     SHOTS.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(executable_path=os.environ.get("HORD_CHROMIUM") or None)  # a preinstalled Chromium, if set
         for scheme in ("light", "dark"):
             for w in (360, 390, 412, 1280):
                 label = f"{w} {scheme}"
@@ -186,7 +248,7 @@ def run():
                 page = ctx.new_page()
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
-                page.goto(base + "/")
+                page.goto(base + "/c/parked-actions")
                 page.wait_for_selector("main a.tr")
                 check(field_names(page) == ["Doing", "Parked", "Waiting"], f"{label}: fields Doing, Parked, Waiting ({field_names(page)})")
                 parked = page.eval_on_selector_all("section.grp[aria-label=Parked] a.tr .td.t", "els => els.map(e => e.textContent)")
@@ -259,6 +321,75 @@ def run():
                     page.goto(base + "/r/" + rid(1))
                     page.wait_for_selector("#sheet-title")
                     check(page.input_value("#sheet-title") == "Sketch the lantern bracket for the porch", f"{label}: deep link opens the record")
+
+                # Home: search first, pinned below the box.
+                page.goto(base + "/")
+                page.wait_for_selector("#search")
+                check(page.locator(".list-h", has_text="Pinned").count() == 1 and page.locator("section[aria-label=Pinned] .hit", has_text="Parked actions").count() == 1, f"{label}: home shows what's pinned")
+                if scheme == "light":
+                    check(page.locator("section[aria-label=Recent] .hit", has_text="Sketch the lantern bracket").count() == 1, f"{label}: home shows a recent row")
+                audit(page, f"{label} home")
+                page.screenshot(path=str(SHOTS / f"home-{w}-{scheme}.png"), full_page=True)
+                page.fill("#search", "plumber")
+                page.wait_for_selector("#hits .hit")
+                check(page.locator("#hits .hit", has_text="Chase the plumber").count() == 1, f"{label}: search finds a row")
+                page.fill("#search", "long reading")
+                page.wait_for_selector("#hits .hit:has-text('Lessons from the course')")
+                check(page.locator("#hits .hit .w", has_text="Work").count() == 1, f"{label}: search finds a page by its text, and says its area")
+                page.locator("#hits .hit", has_text="Lessons from the course").click()
+
+                # Page: reading view in Newsreader.
+                page.wait_for_selector("#reading h2")
+                check(page.url.endswith("/r/" + PAGE1), f"{label}: a page has its own address")
+                font = page.eval_on_selector("#reading p", "e => getComputedStyle(e).fontFamily")
+                check(font.startswith('"Newsreader"') or font.startswith("Newsreader"), f"{label}: page text set in Newsreader ({font})")
+                size = page.eval_on_selector("#reading p", "e => parseFloat(getComputedStyle(e).fontSize)")
+                check(size >= 18, f"{label}: page text at reading size ({size}px)")
+                check(page.locator("#reading table").count() == 1 and page.locator("#reading blockquote").count() == 1, f"{label}: markdown tables and quotes render")
+                check(page.locator(".crumbs a", has_text="Work").count() == 1, f"{label}: the page says its area")
+                check(page.locator(".inside .hit", has_text="Lesson one").count() == 1, f"{label}: pages inside are listed")
+                audit(page, f"{label} page")
+                page.screenshot(path=str(SHOTS / f"page-{w}-{scheme}.png"), full_page=True)
+                page.locator("#reading a", has_text="the first lesson").click()
+                page.wait_for_selector("#page-title-read:text('Lesson one: framing the problem')")
+                check(page.locator(".crumbs a", has_text="Lessons from the course").count() == 1, f"{label}: a page link opens in the app, with its trail")
+
+                # Areas: a sidebar from 900 px, a drawer on the phone.
+                if w < 900:
+                    check(not page.locator("aside.side").is_visible(), f"{label}: no sidebar on a phone")
+                    page.click("#drawer-btn")
+                    page.wait_for_selector("#drawer .nav")
+                    check(page.locator("#drawer .nav a", has_text="Lurûn").count() == 1 and page.locator("#drawer .nav a", has_text="Scratch").count() == 0, f"{label}: the drawer lists the areas, scratch hidden")
+                    audit(page, f"{label} drawer")
+                    page.screenshot(path=str(SHOTS / f"drawer-{w}-{scheme}.png"), full_page=False)
+                    page.locator("#drawer .nav a", has_text="Work").click()
+                    page.wait_for_selector("#drawer", state="hidden")
+                else:
+                    check(page.locator("aside.side .nav a", has_text="Lurûn").count() == 1, f"{label}: the sidebar lists the areas")
+                    check(not page.locator("#drawer-btn").is_visible(), f"{label}: no drawer button beside the sidebar")
+                    page.locator("aside.side .nav a", has_text="Work").first.click()
+                page.wait_for_selector("#area-pages .hit")
+                check(page.locator("#area-pages .hit", has_text="Lessons from the course").count() == 1, f"{label}: the area lists its pages")
+                audit(page, f"{label} area")
+
+                if scheme == "light":
+                    # A new page in the area, kept once it has a name.
+                    page.click("#add")
+                    page.wait_for_selector("#page-title")
+                    page.fill("#page-title", "Notes on the second lesson")
+                    page.locator("#page-title").blur()
+                    page.wait_for_selector("#saved:text('Kept.')")
+                    made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create_page"]
+                    check(made and made[-1]["area"] == "work" and made[-1]["title"] == "Notes on the second lesson", f"{label}: a new page is kept in its area")
+                    check("/r/" in page.url, f"{label}: a new page gets its address once kept")
+                    page.fill("#page-body", "# Heading\\n\\nSome *thoughts*.")
+                    page.locator("#page-body").blur()
+                    page.wait_for_selector("#saved:text('Kept.')")
+                    upd = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"]
+                    check(upd and upd[-1].get("body") == "# Heading\\n\\nSome *thoughts*.", f"{label}: page text autosaves")
+                    page.click("#edit-btn")
+                    page.wait_for_selector("#reading em:text('thoughts')")
+                    check(True, f"{label}: Read shows the page as written")
                 check(not errors, f"{label}: no script errors {errors[:2]}")
                 ctx.close()
         browser.close()

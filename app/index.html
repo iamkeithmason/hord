@@ -13,51 +13,9 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/HankenGrotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/Newsreader.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-
-
-<!-- Sign in: the 6-digit code only. The emailed link would open Hopper's address, so Hord doesn't use it. -->
-<section id="signin" class="screen" hidden>
-  <div class="signin-box">
-    <img src="/icons/emblem.svg" alt="" width="64" height="64">
-    <h1>Hord</h1>
-    <form id="email-form">
-      <label for="email">Email</label>
-      <input id="email" type="email" autocomplete="email" required>
-      <button type="submit" class="primary">Send a code</button>
-    </form>
-    <form id="code-form" hidden>
-      <label for="code">Code from the email</label>
-      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>
-      <button type="submit" class="primary">Sign in</button>
-      <button type="button" id="code-back" class="quiet">Use another email</button>
-    </form>
-    <p id="signin-msg" class="note" role="status"></p>
-  </div>
-</section>
-
-<section id="home" class="screen" hidden>
-  <header id="top">
-    <div class="bar">
-      <button id="col-btn" class="col-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="col-menu"><span id="col-icon" class="col-icon"></span><span id="col-name"></span><svg class="ic caret" viewBox="0 0 256 256" aria-hidden="true"><use href="/icons/ph/caret-down.svg#l"/></svg></button>
-      <button id="menu-btn" class="icon-btn" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><use href="/icons/ph/dots-three-vertical.svg#l"/></svg></button>
-    </div>
-    <nav id="views" class="views" aria-label="Views"></nav>
-    <div id="col-menu" class="menu" role="menu" hidden></div>
-    <div id="menu" class="menu right" role="menu" hidden>
-      <button role="menuitem" id="signout">Sign out on this device</button>
-    </div>
-  </header>
-  <main id="main" aria-live="polite"></main>
-  <button id="add" class="add" aria-label="Keep something new"><svg viewBox="0 0 256 256" aria-hidden="true"><use href="/icons/ph/plus.svg#l"/></svg></button>
-</section>
-
-<div id="scrim" class="scrim" hidden></div>
-<aside id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden></aside>
-<div id="toast" class="toast" role="status" hidden></div>
-
-<script type="module" src="/app.js"></script>
+<div id="root"></div>
+<script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

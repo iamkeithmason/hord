@@ -1,0 +1,24 @@
+// App icons are plain Phosphor lines, as in Hopper (public/icons/ph, MIT). Identity lives in collection and area
+// icons: the same Phosphor duotone drawing set like a stone, its light shape in garnet inside a gold wire.
+import { cn } from "@/lib/utils";
+
+export function Icon({ name, className }: { name: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 256 256" className={cn("ic", className)} aria-hidden="true">
+      <use href={`/icons/ph/${name}.svg#l`} />
+    </svg>
+  );
+}
+
+export function Stone({ name, className }: { name?: string; className?: string }) {
+  const n = name || "stack";
+  return (
+    <svg viewBox="0 0 256 256" className={cn("stone", className)} aria-hidden="true">
+      <use href={`/icons/ph/${n}.svg#f`} className="sf" />
+      <use href={`/icons/ph/${n}.svg#l`} className="sl" />
+    </svg>
+  );
+}
+
+// The lozenge: a record's state, set in a gold wire.
+export const Gem = ({ mark }: { mark: string }) => <span className={cn("gem", mark)} aria-hidden="true" />;

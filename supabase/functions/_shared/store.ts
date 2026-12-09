@@ -22,9 +22,9 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 export async function listCollections() {
   return await sql`
-    select c.slug, c.name, c.description, c.icon, c.schema, count(r.id)::int as records
-    from hord.collections c left join hord.records r on r.collection_id = c.id
-    group by c.id order by c.name`;
+    select c.slug, c.name, c.description, c.icon, c.schema, a.slug as area, c.pinned, count(r.id)::int as records
+    from hord.collections c left join hord.records r on r.collection_id = c.id left join hord.areas a on a.id = c.area_id
+    group by c.id, a.slug order by c.name`;
 }
 
 export async function getCollection(ref: string): Promise<Collection> {
@@ -40,9 +40,10 @@ export async function getViews(collectionId: string) {
 }
 
 // A record as callers see it: properties under their display names, times as ISO strings, and an app link.
-export function recordOut(r: any, c: Collection, fields?: string[]) {
+// A standalone page has no collection: it carries its area instead, and no properties.
+export function recordOut(r: any, c: Collection | null, fields?: string[]) {
   const props: Record<string, unknown> = {};
-  for (const p of c.schema) {
+  for (const p of c?.schema ?? []) {
     if (fields && !fields.includes(p.key) && p.type !== "title") continue;
     if (p.type === "title") continue;
     if (p.type === "created_time") props[p.name] = new Date(r.created_at).toISOString();
@@ -51,7 +52,8 @@ export function recordOut(r: any, c: Collection, fields?: string[]) {
   }
   return {
     id: r.id,
-    collection: c.slug,
+    collection: c?.slug ?? null,
+    ...(c ? {} : { area: r.area_slug ?? null }),
     title: r.title,
     properties: props,
     ...(r.body !== undefined ? { body: r.body } : {}),
@@ -132,29 +134,31 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
     (acc, t) => sql`${acc} and r.search_text ~ ${"\\m" + reEscape(t) + "\\M"}`,
     c ? sql`r.collection_id = ${c.id}` : sql`true`,
   );
-  const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.created_at, r.updated_at
-    from hord.records r where ${where} order by r.updated_at desc limit 300`;
+  const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.created_at, r.updated_at, a.slug as area_slug
+    from hord.records r left join hord.areas a on a.id = r.area_id
+    where ${where} order by r.updated_at desc limit 300`;
   const score = (r: any) => {
     const title = r.title.toLowerCase(), props = JSON.stringify(r.props).toLowerCase();
     return ts.reduce((s, t) => s + (title.includes(t) ? 3 : 0) + (props.includes(t) ? 2 : 0) + 1, 0);
   };
   const ranked = rows.map((r) => ({ r, s: score(r) })).sort((a, b) => b.s - a.s).slice(0, Math.min(Math.max(limit, 1), 100));
-  return { total: rows.length, rows: ranked.map(({ r }) => recordOut(r, byId.get(r.collection_id)!)) };
+  return { total: rows.length, rows: ranked.map(({ r }) => recordOut(r, r.collection_id ? byId.get(r.collection_id)! : null)) };
 }
 
 export async function fetchRecord(ref: string) {
   const id = String(ref ?? "").match(UUID)?.[0];
   if (!id) throw new HordError(`"${ref}" isn't a record id or link.`);
-  const [r] = await sql`select * from hord.records where id = ${id}`;
+  const [r] = await sql`select r.*, a.slug as area_slug from hord.records r left join hord.areas a on a.id = r.area_id where r.id = ${id}`;
   if (!r) throw new HordError(`Record ${id} not found.`, "not_found");
+  if (!r.collection_id) return { record: r, collection: null };
   const [c] = await sql<Collection[]>`select id, slug, name, description, icon, schema from hord.collections where id = ${r.collection_id}`;
-  return { record: r, collection: c };
+  return { record: r, collection: c as Collection | null };
 }
 
 async function checkWriteCap(who: Actor, n: number) {
   if (who.via !== "mcp") return;
   const [{ count }] = await sql`select count(*)::int as count from hord.events
-    where via = 'mcp' and action in ('create', 'update') and at > now() - interval '1 hour'`;
+    where via = 'mcp' and action in ('create', 'update', 'create_page', 'move') and at > now() - interval '1 hour'`;
   if (count + n > MCP_WRITES_PER_HOUR) {
     throw new HordError(`Write limit reached: ${MCP_WRITES_PER_HOUR} writes an hour through MCP. Try again later.`, "rate_limited");
   }
@@ -196,7 +200,10 @@ export async function createRecords(c: Collection, items: any[], who: Actor) {
 
 export async function updateRecord(ref: string, patch: any, who: Actor) {
   const { record, collection: c } = await fetchRecord(ref);
-  const props = patch?.properties !== undefined ? validateProps(c.schema, patch.properties, { partial: true }) : {};
+  if (!c && patch?.properties && Object.keys(patch.properties).length) {
+    throw new HordError("A standalone page has no properties; change its title or body.");
+  }
+  const props = c && patch?.properties !== undefined ? validateProps(c.schema, patch.properties, { partial: true }) : {};
   const title = patch?.title !== undefined ? cleanTitle(patch.title) : record.title;
   const mode = patch?.body_mode ?? "replace";
   if (mode !== "replace" && mode !== "append") throw new HordError("body_mode is replace or append.");
@@ -205,15 +212,17 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
   await checkWriteCap(who, 1);
   const [r] = await sql`update hord.records
     set title = ${title}, props = jsonb_strip_nulls(props || ${sql.json(props as any)}), body = ${body}, updated_at = now()
-    where id = ${record.id} returning *`;
-  await logEvent(who, "update", r.id, c.id, { fields: [...Object.keys(props), ...(patch?.title !== undefined ? ["title"] : []), ...(patch?.body !== undefined ? ["body"] : [])] });
+    where id = ${record.id} returning *, ${record.area_slug ?? null}::text as area_slug`;
+  await logEvent(who, "update", r.id, c?.id ?? null, { fields: [...Object.keys(props), ...(patch?.title !== undefined ? ["title"] : []), ...(patch?.body !== undefined ? ["body"] : [])] });
   return recordOut(r, c);
 }
 
 export async function deleteRecord(ref: string, who: Actor) {
   const { record, collection: c } = await fetchRecord(ref);
+  const [{ n }] = await sql`select count(*)::int as n from hord.records where parent_id = ${record.id}`;
+  if (n) throw new HordError("This page has pages inside it. Move or remove those first.");
   await sql`delete from hord.records where id = ${record.id}`;
-  await logEvent(who, "delete", null, c.id, { id: record.id, title: record.title });
+  await logEvent(who, "delete", null, c?.id ?? null, { id: record.id, title: record.title });
   return { deleted: record.id };
 }
 
@@ -249,6 +258,137 @@ export async function importRecords(c: Collection, items: any[]) {
   const counts = await sql`select coalesce(props->>'status', '(none)') as status, count(*)::int as n
     from hord.records where collection_id = ${c.id} group by 1 order by 1`;
   return { inserted, updated, unchanged, problems, counts_by_status: Object.fromEntries(counts.map((x) => [x.status, x.n])) };
+}
+
+// ---------- Areas and standalone pages ----------
+// Areas are Keith's domains. A collection may sit in one; a standalone page is a record with no collection that
+// sits in an area, optionally inside another page (docs/adr/002).
+
+export interface Area { id: string; slug: string; name: string; icon: string; position: number }
+
+export async function getArea(ref: string): Promise<Area> {
+  const all = await sql<Area[]>`select id, slug, name, icon, position from hord.areas order by position`;
+  const f = fold(String(ref ?? ""));
+  const hit = all.find((a) => a.slug === f || fold(a.name) === f || a.id === ref);
+  if (!hit) throw new HordError(`Unknown area "${ref}". Areas: ${all.map((a) => a.slug).join(", ")}.`, "not_found");
+  return hit;
+}
+
+// Everything the drawer and sidebar need in one read: areas with their tables and top-level pages,
+// the tables outside any area, and what Keith has pinned.
+export async function outline() {
+  const areas = await sql<Area[]>`select id, slug, name, icon, position from hord.areas order by position, name`;
+  const cols = await listCollections();
+  const pages = await sql`select p.id, p.title, a.slug as area, p.updated_at,
+      (select count(*)::int from hord.records k where k.parent_id = p.id) as children
+    from hord.records p join hord.areas a on a.id = p.area_id
+    where p.collection_id is null and p.parent_id is null order by lower(p.title)`;
+  const pinnedRecs = await sql`select r.id, r.title, r.collection_id, c.slug as collection, c.icon as col_icon, c.name as col_name,
+      a.slug as area, a.icon as area_icon, a.name as area_name
+    from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
+    where r.pinned order by lower(r.title)`;
+  const strip = (c: any) => ({ slug: c.slug, name: c.name, description: c.description, icon: c.icon, records: c.records, area: c.area, pinned: c.pinned });
+  return {
+    areas: areas.map((a) => ({
+      slug: a.slug, name: a.name, icon: a.icon,
+      collections: cols.filter((c: any) => c.area === a.slug).map(strip),
+      pages: pages.filter((p: any) => p.area === a.slug).map((p: any) => ({ id: p.id, title: p.title, children: p.children, updated_at: p.updated_at })),
+    })),
+    loose: cols.filter((c: any) => !c.area).map(strip),
+    pinned: [
+      ...cols.filter((c: any) => c.pinned).map((c: any) => ({ kind: "collection", id: c.slug, title: c.name, icon: c.icon })),
+      ...pinnedRecs.map((r: any) => r.collection_id
+        ? { kind: "record", id: r.id, title: r.title, icon: r.col_icon, where: r.col_name }
+        : { kind: "page", id: r.id, title: r.title, icon: r.area_icon, where: r.area_name }),
+    ],
+  };
+}
+
+// A page as callers see it: its area, the pages above it (nearest last) and the pages inside it.
+export async function pageOut(r: any) {
+  const trail = await sql`with recursive up as (
+      select id, title, parent_id, 0 as depth from hord.records where id = ${r.parent_id ?? null}
+      union all select p.id, p.title, p.parent_id, up.depth + 1 from hord.records p join up on p.id = up.parent_id where up.depth < 20
+    ) select id, title from up order by depth desc`;
+  const children = await sql`select k.id, k.title, k.updated_at, (select count(*)::int from hord.records g where g.parent_id = k.id) as children
+    from hord.records k where k.parent_id = ${r.id} order by lower(k.title)`;
+  const [a] = await sql`select slug, name, icon from hord.areas where id = ${r.area_id}`;
+  return {
+    ...recordOut({ ...r, area_slug: a?.slug }, null),
+    area_name: a?.name ?? null, area_icon: a?.icon ?? null,
+    parents: trail.map((t: any) => ({ id: t.id, title: t.title })),
+    children: children.map((k: any) => ({ id: k.id, title: k.title, children: k.children, updated_at: k.updated_at })),
+    pinned: !!r.pinned,
+    created_at: new Date(r.created_at).toISOString(),
+    updated_at: new Date(r.updated_at).toISOString(),
+  };
+}
+
+async function pageParent(ref: string) {
+  const { record } = await fetchRecord(ref);
+  if (record.collection_id) throw new HordError("Pages sit inside other pages, not inside table rows.");
+  return record;
+}
+
+export async function createPage(args: { area?: string; parent?: string; title?: string; body?: string }, who: Actor) {
+  const title = cleanTitle(args.title);
+  const parent = args.parent ? await pageParent(args.parent) : null;
+  const area = parent ? { id: parent.area_id } : args.area ? await getArea(args.area) : null;
+  if (!area) throw new HordError("Say which area the page goes in (or which page it goes inside).");
+  await checkWriteCap(who, 1);
+  const [r] = await sql`insert into hord.records (collection_id, area_id, parent_id, title, body)
+    values (null, ${area.id}, ${parent?.id ?? null}, ${title}, ${String(args.body ?? "")}) returning *`;
+  await logEvent(who, "create_page", r.id, null, { area: area.id, parent: parent?.id ?? null });
+  return pageOut(r);
+}
+
+// Move a page to another area or inside another page, or a collection into an area (area null: outside every area).
+export async function move(args: { id?: string; area?: string | null; parent?: string | null }, who: Actor) {
+  const ref = String(args.id ?? "");
+  await checkWriteCap(who, 1);
+  if (!/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(ref)) {
+    const c = await getCollection(ref);
+    const area = args.area ? await getArea(args.area) : null;
+    await sql`update hord.collections set area_id = ${area?.id ?? null}, updated_at = now() where id = ${c.id}`;
+    await logEvent(who, "move", null, c.id, { area: area?.slug ?? null });
+    return { collection: c.slug, area: area?.slug ?? null };
+  }
+  const { record } = await fetchRecord(ref);
+  if (record.collection_id) throw new HordError("Table rows stay in their table; only pages and tables move.");
+  let parentId: string | null = record.parent_id, areaId: string = record.area_id;
+  if (args.parent) {
+    const p = await pageParent(args.parent);
+    for (let at: any = p, i = 0; at && i < 50; i++) {
+      if (at.id === record.id) throw new HordError("A page can't go inside itself or inside one of its own pages.");
+      [at] = at.parent_id ? await sql`select id, parent_id from hord.records where id = ${at.parent_id}` : [null];
+    }
+    parentId = p.id; areaId = p.area_id;
+  } else if (args.parent === null || args.area) {
+    parentId = null;
+  }
+  if (args.area && !args.parent) areaId = (await getArea(args.area)).id;
+  // Pages inside this one follow it to its new area.
+  const [r] = await sql`update hord.records set parent_id = ${parentId}, area_id = ${areaId}, updated_at = now()
+    where id = ${record.id} returning *`;
+  await sql`with recursive down as (select id from hord.records where parent_id = ${record.id}
+      union all select k.id from hord.records k join down on k.parent_id = down.id)
+    update hord.records set area_id = ${areaId} where id in (select id from down)`;
+  await logEvent(who, "move", r.id, null, { area: areaId, parent: parentId });
+  return pageOut(r);
+}
+
+export async function setPinned(args: { id?: string; pinned?: boolean }, who: Actor) {
+  const ref = String(args.id ?? ""), on = !!args.pinned;
+  if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(ref)) {
+    const { record } = await fetchRecord(ref);
+    await sql`update hord.records set pinned = ${on} where id = ${record.id}`;
+    await logEvent(who, on ? "pin" : "unpin", record.id, record.collection_id ?? null);
+  } else {
+    const c = await getCollection(ref);
+    await sql`update hord.collections set pinned = ${on} where id = ${c.id}`;
+    await logEvent(who, on ? "pin" : "unpin", null, c.id);
+  }
+  return { id: ref, pinned: on };
 }
 
 export { groupOf };

@@ -1,13 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-// Hord MCP server, version 1 (9 Dec 2026). Six tools over MCP Streamable HTTP, stateless, JSON responses only.
+// Hord MCP server, version 2 (9 Dec 2026: areas and standalone pages). Nine tools over MCP Streamable HTTP, stateless, JSON responses only.
 // Tool names follow the Notion tools Keith's skills already call, so moving them is mostly a change of connector.
 // No delete tool: rows end as Done or Dropped. Writes are capped at 120 an hour. Every call is logged in hord.events.
 // Auth: see _shared/auth.ts. OAuth clients find the authorisation server through the protected-resource metadata.
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, createRecords, fetchRecord, getCollection, getViews, listCollections, logEvent, queryRecords, recordOut,
-  searchRecords, updateRecord,
+  Actor, createPage, createRecords, fetchRecord, getCollection, getViews, listCollections, logEvent, move, outline, pageOut,
+  queryRecords, recordOut, searchRecords, updateRecord,
 } from "../_shared/store.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -16,8 +16,11 @@ const RESOURCE_METADATA = `${RESOURCE}/.well-known/oauth-protected-resource`;
 const PROTOCOL = "2025-06-18";
 const WHO: Actor = { actor: "claude", via: "mcp" };
 
-const INSTRUCTIONS = `Hord is Keith's own store for written and structured content: collections of records with typed properties, \
-replacing Notion. Start with list_collections. Properties take their display names or keys, ignoring case and accents; \
+const INSTRUCTIONS = `Hord is Keith's own store for written and structured content, replacing Notion. It has areas (Keith's \
+domains), and in each area tables (collections of records with typed properties) and standalone pages of markdown, which \
+can sit inside other pages. Start with list_areas to see where things live, or list_collections for tables and their \
+properties. Write long-form material (lessons, write-ups, documentation) as pages with create_page; use tables for rows \
+that share properties. Properties take their display names or keys, ignoring case and accents; \
 select and status values must be one of the collection's options (an error lists them). Dates are YYYY-MM-DD, or today, \
 +7d, -21d in filters. Status groups are todo, in_progress and complete: "open" means group_is_not complete. \
 Nothing is deleted through this server: close a record by setting its status (for Parked actions, Done or Dropped). \
@@ -38,8 +41,15 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: "list_areas",
+    title: "List areas",
+    description: "Every area with its tables (slug, name, record count) and its top-level pages (id, title, how many pages inside), plus the tables that sit outside any area.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: "fetch",
-    description: "One record by id or app link (title, properties, body, times, link), or a collection by slug (its schema and saved views).",
+    description: "One record or page by id or app link (title, properties, body, times, link; a page also gives its area, the pages above it and the pages inside it), or a collection by slug (its schema and saved views).",
     inputSchema: {
       type: "object",
       properties: { id: { type: "string", description: "A record id or link, or a collection slug such as parked-actions." } },
@@ -66,7 +76,7 @@ const TOOLS = [
   },
   {
     name: "search",
-    description: "Find records by words in their title, properties and body. Whole words; every word must appear; \"quote a phrase\" to keep it whole. Ranked title first, then properties.",
+    description: "Find records and pages by words in their title, properties and body. Whole words; every word must appear; \"quote a phrase\" to keep it whole. Ranked title first, then properties.",
     inputSchema: {
       type: "object",
       properties: {
@@ -94,8 +104,35 @@ const TOOLS = [
     },
   },
   {
+    name: "create_page",
+    description: "Add a standalone markdown page to an area, or inside another page (it then takes that page's area). Returns the page with its id and app link.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        body: { type: "string", description: "Markdown." },
+        area: { type: "string", description: "Area slug or name, e.g. work. Not needed when parent is given." },
+        parent: { type: "string", description: "Optional id or link of the page this one goes inside." },
+      },
+      required: ["title"],
+    },
+  },
+  {
+    name: "move",
+    description: "Move a page to another area or inside another page, or put a table (by collection slug) into an area. area null takes a table out of every area; parent null brings a page to the top of its area. Pages inside a moved page go with it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Page id or link, or a collection slug." },
+        area: { type: ["string", "null"], description: "Area slug or name." },
+        parent: { type: ["string", "null"], description: "Id or link of the page to go inside." },
+      },
+      required: ["id"],
+    },
+  },
+  {
     name: "update",
-    description: "Change one record: title, any properties (partial; null clears one) and the body (replace, or append a new paragraph). Returns the record as it now stands.",
+    description: "Change one record or page: title, any properties (partial; null clears one; pages have none) and the body (replace, or append a new paragraph). Returns the record as it now stands.",
     inputSchema: {
       type: "object",
       properties: {
@@ -113,8 +150,15 @@ const TOOLS = [
 const text = (v: unknown) => ({ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) });
 
 const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
+  list_areas: async () => {
+    const o = await outline();
+    return {
+      areas: o.areas.map((a) => ({ slug: a.slug, name: a.name, tables: a.collections.map((c: any) => ({ slug: c.slug, name: c.name, records: c.records })), pages: a.pages })),
+      tables_outside_areas: o.loose.map((c: any) => ({ slug: c.slug, name: c.name, records: c.records })),
+    };
+  },
   list_collections: async () => (await listCollections()).map((c: any) => ({
-    slug: c.slug, name: c.name, description: c.description, records: c.records,
+    slug: c.slug, name: c.name, description: c.description, area: c.area ?? null, records: c.records,
     properties: c.schema.map((p: any) => ({
       name: p.name, key: p.key, type: p.type,
       ...(p.options ? { options: p.options.map((o: any) => (o.group ? `${o.name} (${o.group})` : o.name)) } : {}),
@@ -124,6 +168,7 @@ const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
     const id = String(a?.id ?? "");
     if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id)) {
       const { record, collection } = await fetchRecord(id);
+      if (!collection) return pageOut(record);
       return {
         ...recordOut(record, collection),
         created_at: new Date(record.created_at).toISOString(),
@@ -136,7 +181,12 @@ const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
   query: async (a) => queryRecords(await getCollection(a?.collection), a ?? {}),
   search: async (a) => searchRecords(a?.query, a?.collection, a?.limit ?? 20),
   create: async (a) => createRecords(await getCollection(a?.collection), a?.records, WHO),
-  update: async (a) => updateRecord(a?.id, a, WHO),
+  update: async (a) => {
+    const out: any = await updateRecord(a?.id, a, WHO);
+    return out.collection ? out : pageOut((await fetchRecord(a?.id)).record);
+  },
+  create_page: async (a) => createPage(a ?? {}, WHO),
+  move: async (a) => move(a ?? {}, WHO),
 };
 
 async function handle(msg: any) {
@@ -150,7 +200,7 @@ async function handle(msg: any) {
       return ok({
         protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "hord", title: "Hord", version: "1.0.0" },
+        serverInfo: { name: "hord", title: "Hord", version: "2.0.0" },
         instructions: INSTRUCTIONS,
       });
     case "ping":
@@ -162,7 +212,7 @@ async function handle(msg: any) {
       if (!fn) return err(-32602, `Unknown tool: ${params?.name}`);
       try {
         const result = await fn(params?.arguments ?? {});
-        if (["list_collections", "fetch", "query", "search"].includes(params.name)) await logEvent(WHO, params.name, null, null);
+        if (["list_areas", "list_collections", "fetch", "query", "search"].includes(params.name)) await logEvent(WHO, params.name, null, null);
         return ok({ content: [text(result)] });
       } catch (e) {
         const msg = e instanceof HordError ? e.message : `Hord error: ${String(e).slice(0, 300)}`;

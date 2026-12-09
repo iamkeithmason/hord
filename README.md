@@ -12,15 +12,18 @@ Hopper (github.com/iamkeithmason/hopper) keeps references with simple organisati
 
 | Folder | What it is |
 |---|---|
-| `supabase/migrations/` | Schema `hord`: collections (with their property schema as JSON), records, views, events, settings. |
+| `supabase/migrations/` | Schema `hord`: areas, collections (with their property schema as JSON), records (table rows and standalone pages), views, events, settings. |
 | `supabase/functions/_shared/` | `model.ts`: validation, date words, filters and sorts (pure, tested). `store.ts`: every read and write. `auth.ts`: who may call. |
-| `supabase/functions/hord-mcp/` | MCP server for Claude: `list_collections`, `fetch`, `query`, `search`, `create`, `update`. No delete. |
+| `supabase/functions/hord-mcp/` | MCP server for Claude: `list_areas`, `list_collections`, `fetch`, `query`, `search`, `create`, `create_page`, `update`, `move`. No delete. |
 | `supabase/functions/hord-api/` | Everything the app calls, plus the invoke-token-only Notion `import`. |
-| `app/` | The app at hord-keith.vercel.app: plain HTML, CSS and JS, no build step. Table and board views, a record sheet that autosaves. Vercel project root. |
-| `tests/` | `mcp_check.py` (live round trip on the scratch collection), `auth_check.sh` (live refusals), `ui_check.py` (the app against a fake API at 360, 390, 412 and 1280 px, light and dark). |
+| `app/` | The app at hord-keith.vercel.app: React, Vite, Tailwind and shadcn/ui in Hord's own theme (`src/index.css`). A search-first home with pinned and recent; areas in a sidebar (laptop) or drawer (phone); table and board views; a record sheet that autosaves; pages read in Newsreader and edited as markdown. Vercel project root; Vercel builds it (`npm run build`, output `dist/`). |
+| `tests/` | `mcp_check.py` (live round trip on the scratch collection and scratch area), `auth_check.sh` (live refusals), `ui_check.py` (builds the app, then drives it against a fake API at 360, 390, 412 and 1280 px, light and dark). |
 | `docs/adr/` | Decisions that are hard to reverse. |
 
 ## How it fits together
+
+- **Structure:** areas (Keith's domains), then tables and standalone pages inside each area, then saved views of each table. A page is a record without a table (`docs/adr/002`). Parked actions sits outside the areas, pinned.
+- **App addresses:** `/` home, `/a/<area>`, `/c/<table>`, `/r/<id>` (a row opens in the sheet over its table; a page opens in the reading view), `/new-page?area=…&parent=…`.
 
 - **Database:** Supabase project ref `hhfjfbuiuhhdhwhfwlpv`, schema `hord`. No table is exposed to the browser.
 - **Auth:** the app signs in with the 6-digit code from Supabase's email (the email's link would open Hopper, so Hord doesn't use it), and only the owner email in `hord.settings` gets in. Claude connects by OAuth through Hopper's consent page, or Claude Code by a bearer token from Vault. The import and tests use an invoke token from Vault.
