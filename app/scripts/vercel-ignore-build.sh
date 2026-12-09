@@ -5,13 +5,15 @@
 # Builds:
 #   - production (a push or merge to main)
 #   - a branch whose name starts with preview/
-#   - a commit whose message contains [preview]
+#   - a commit whose first line (subject) contains [preview]; only the subject
+#     counts, so a body that merely mentions the flag doesn't trigger a build
 # Everything else (Claude's working branches, PR pushes) is skipped, so each
 # skipped push leaves a Canceled entry and no stored build.
 
 env="${VERCEL_ENV:-}"
 branch="${VERCEL_GIT_COMMIT_REF:-}"
 message="${VERCEL_GIT_COMMIT_MESSAGE:-}"
+subject="${message%%$'\n'*}"
 
 if [ "$env" = "production" ]; then
   echo "Building: production ($branch)."
@@ -25,12 +27,12 @@ case "$branch" in
     ;;
 esac
 
-case "$message" in
+case "$subject" in
   *"[preview]"*)
     echo "Building: the commit asks for a preview."
     exit 1
     ;;
 esac
 
-echo "Skipping the preview build for $branch. Name a branch preview/... or put [preview] in the commit message to build one."
+echo "Skipping the preview build for $branch. Name a branch preview/... or put [preview] in the commit's first line to build one."
 exit 0
