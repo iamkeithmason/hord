@@ -186,3 +186,17 @@ export function sameProps(a: Record<string, unknown>, b: Record<string, unknown>
   for (const k of keys) if (JSON.stringify(a?.[k]) !== JSON.stringify(b?.[k])) return false;
   return true;
 }
+
+// A short excerpt of the body around the first word searched for, when the title alone doesn't show why it matched.
+export function snippet(body: string, ts: string[], title = ""): string | null {
+  if (!body || ts.every((t) => title.toLowerCase().includes(t))) return null;
+  const plain = body.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]+/g, "").replace(/[#>|]+/g, " ").replace(/\s+/g, " ").trim();
+  const low = plain.toLowerCase();
+  let at = -1;
+  for (const t of ts) { const m = low.match(new RegExp("\\b" + t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))); if (m?.index !== undefined && (at < 0 || m.index < at)) at = m.index; }
+  if (at < 0) return null;
+  const start = at <= 50 ? 0 : plain.lastIndexOf(" ", at - 50) + 1;
+  const endAt = plain.indexOf(" ", Math.min(plain.length, at + 90));
+  const end = endAt < 0 ? plain.length : endAt;
+  return (start > 0 ? "…" : "") + plain.slice(start, end) + (end < plain.length ? "…" : "");
+}

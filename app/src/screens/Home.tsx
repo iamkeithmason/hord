@@ -1,5 +1,5 @@
 // Home: search first. One box across every area, titles first; pinned and recent below it.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, recents } from "@/lib/api";
 import { areaOf, collectionOf, HIDDEN, useApp } from "@/lib/app";
 import { A } from "@/lib/nav";
@@ -53,7 +53,7 @@ export function Home() {
           <section aria-label="Found">
             {hits.length ? <ul className="list" id="hits">{hits.map((h) => {
               const p = placeOf(h);
-              return <li key={h.id}><A className="hit" href={`/r/${h.id}`}><Stone name={p.icon} /><span className="tx"><span className="t">{h.title}</span><span className="w">{p.where}</span></span></A></li>;
+              return <li key={h.id}><A className="hit" href={`/r/${h.id}`}><Stone name={p.icon} /><span className="tx"><span className="t">{h.title}</span>{h.snippet && <span className="w snip">{marked(h.snippet, q)}</span>}<span className="w">{p.where}</span></span></A></li>;
             })}</ul> : <p className="empty">Nothing kept matches that yet.</p>}
           </section>
         ) : (
@@ -70,4 +70,11 @@ export function Home() {
       </main>
     </>
   );
+}
+
+// The words searched for, set in the ink colour inside a snippet. No highlight colour: gold is spent, not spread.
+function marked(text: string, words: string): ReactNode[] {
+  const ts = words.toLowerCase().replace(/"/g, "").split(/\s+/).filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!ts.length) return [text];
+  return text.split(new RegExp(`(${ts.join("|")})`, "i")).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }

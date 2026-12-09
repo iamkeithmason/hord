@@ -136,7 +136,8 @@ FAKE = r"""
     if (action === "search") {
       const ws = b.query.toLowerCase().split(/\s+/).filter(Boolean);
       const hit = (t) => ws.every((w) => t.toLowerCase().includes(w));
-      return { rows: [...pages.filter((p) => hit(p.title + " " + p.body)).map((p) => ({ id: p.id, title: p.title, collection: null, area: p.area })),
+      const snip = (p) => { if (hit(p.title)) return undefined; const i = p.body.toLowerCase().indexOf(ws[0]); return i < 0 ? undefined : p.body.slice(Math.max(0, i - 20), i + 40); };
+      return { rows: [...pages.filter((p) => hit(p.title + " " + p.body)).map((p) => ({ id: p.id, title: p.title, collection: null, area: p.area, snippet: snip(p) })),
         ...recs.filter((r) => hit(r.title)).map((r) => ({ ...out(r), body: undefined }))] };
     }
     if (action === "create_page") {
@@ -347,6 +348,7 @@ def run():
                 page.fill("#search", "long reading")
                 page.wait_for_selector("#hits .hit:has-text('Lessons from the course')")
                 check(page.locator("#hits .hit .w", has_text="Work").count() == 1, f"{label}: search finds a page by its text, and says its area")
+                check(page.locator("#hits .hit .snip mark").count() >= 1, f"{label}: a hit found by its text shows the words around them, marked")
                 page.locator("#hits .hit", has_text="Lessons from the course").click()
 
                 # Page: reading view in Newsreader.

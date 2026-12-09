@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -101,4 +101,14 @@ Deno.test("sameProps: key order doesn't matter, values do", () => {
   assertEquals(sameProps({ status: "Open", note: "x" }, { note: "x", status: "Open" }), true);
   assertEquals(sameProps({ status: "Open" }, { status: "Done" }), false);
   assertEquals(sameProps({ status: "Open" }, { status: "Open", note: "x" }), false);
+});
+
+Deno.test("snippet: the words around the first match, markdown stripped, none when the title explains it", () => {
+  const body = "## Framing\n\nStart with the **person**, not the screen. " + "Filler words go on and on here. ".repeat(6) + "Then [test it](https://x.y) with a person.";
+  assertEquals(snippet(body, ["person"], "Lesson one"), "Framing Start with the person, not the screen. Filler words go on and on here. Filler words go on and on here. Filler…");
+  assertEquals(snippet(body, ["lesson"], "Lesson one"), null);
+  const far = snippet(body, ["test"], "Lesson one")!;
+  assertEquals(far.startsWith("…") && far.includes("Then test it with a person."), true);
+  assertEquals(snippet("", ["x"]), null);
+  assertEquals(snippet("nothing here", ["absent"]), null);
 });

@@ -2,7 +2,7 @@
 // so validation, the event log and the write cap apply the same way to Claude and to the app.
 import postgres from "npm:postgres@3.4.4";
 import {
-  Clause, fold, groupOf, HordError, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
+  Clause, fold, groupOf, HordError, snippet, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
 } from "./model.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
@@ -134,7 +134,7 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
     (acc, t) => sql`${acc} and r.search_text ~ ${"\\m" + reEscape(t) + "\\M"}`,
     c ? sql`r.collection_id = ${c.id}` : sql`true`,
   );
-  const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.created_at, r.updated_at, a.slug as area_slug
+  const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.body as text, r.created_at, r.updated_at, a.slug as area_slug
     from hord.records r left join hord.areas a on a.id = r.area_id
     where ${where} order by r.updated_at desc limit 300`;
   const score = (r: any) => {
@@ -142,8 +142,13 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
     return ts.reduce((s, t) => s + (title.includes(t) ? 3 : 0) + (props.includes(t) ? 2 : 0) + 1, 0);
   };
   const ranked = rows.map((r) => ({ r, s: score(r) })).sort((a, b) => b.s - a.s).slice(0, Math.min(Math.max(limit, 1), 100));
-  return { total: rows.length, rows: ranked.map(({ r }) => recordOut(r, r.collection_id ? byId.get(r.collection_id)! : null)) };
+  return { total: rows.length, rows: ranked.map(({ r }) => {
+    const out: any = recordOut(r, r.collection_id ? byId.get(r.collection_id)! : null);
+    const snip = snippet(String(r.text ?? ""), ts, r.title);
+    return snip ? { ...out, snippet: snip } : out;
+  }) };
 }
+
 
 export async function fetchRecord(ref: string) {
   const id = String(ref ?? "").match(UUID)?.[0];
