@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
+import { canGroup } from "@/lib/model";
 import type { Collection, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { Button } from "./ui/button";
@@ -16,7 +17,8 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   const [kind, setKind] = useState<"table" | "board">("table");
   const [groupBy, setGroupBy] = useState("");
   const [busy, setBusy] = useState(false);
-  const groupable = col.schema.filter((p) => p.type === "status" || p.type === "select");
+  const groupable = col.schema.filter((p) => canGroup(p, kind));
+  const group = groupable.some((p) => p.key === groupBy) ? groupBy : "";
 
   useEffect(() => {
     if (!open) return;
@@ -30,10 +32,10 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    if (kind === "board" && !groupBy && !groupable.length) { toast("A board needs a status or select column. Add one first."); return; }
+    if (kind === "board" && !groupable.length) { toast("A board needs a status or select column. Add one first."); return; }
     setBusy(true);
     try {
-      const body = { collection: col.slug, name: name.trim(), kind, group_by: groupBy || (kind === "board" ? groupable[0]?.key : null) };
+      const body = { collection: col.slug, name: name.trim(), kind, group_by: group || (kind === "board" ? groupable[0]?.key : null) };
       const out = await api<View>("view", view ? { op: "update", view: view.id, ...body } : { op: "create", ...body });
       await onSaved(out.id);
       onOpenChange(false);
@@ -61,7 +63,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
           </fieldset>
 
           <label className="field"><span className="k">Group by</span>
-            <select id="view-group" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
+            <select id="view-group" value={group} onChange={(e) => setGroupBy(e.target.value)}>
               {kind === "table" && <option value="">No grouping</option>}
               {groupable.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
             </select></label>

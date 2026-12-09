@@ -774,8 +774,27 @@ def run():
             page.click("#view-edit")
             page.wait_for_selector("#view-sheet #view-name")
             check(page.input_value("#view-name") == "Open" and page.locator("#view-filter").count() == 0, f"{label}: the sheet names and shapes the view; filters live in chips")
-            page.keyboard.press("Escape")
+            # HORD-43: a table groups by any column; a date gathers rows into days around today.
+            opts = page.eval_on_selector_all("#view-group option", "els => els.map(e => e.value)")
+            check("due" in opts and "pomodoros" in opts and "title" not in opts, f"{label}: a table can group by any column but the title ({opts})")
+            page.select_option("#view-group", "due")
+            page.click("#view-save")
             page.wait_for_selector("#view-sheet", state="detached")
+            page.wait_for_function("[...document.querySelectorAll('main .grp .gh h2')].some((e) => ['Earlier', 'Last 7 days', 'Today', 'Next 7 days', 'Later'].includes(e.textContent))")
+            heads = page.eval_on_selector_all("main .grp .gh h2", "els => els.map(e => e.textContent)")
+            order = ["Earlier", "Last 7 days", "Yesterday", "Today", "Tomorrow", "Next 7 days", "Later"]
+            dated = [h for h in heads if h in order]
+            check(dated and dated == sorted(dated, key=order.index) and all(h in order or h == "No due" for h in heads) and heads.index("No due") == len(heads) - 1 if "No due" in heads else dated, f"{label}: grouped by Due, in time order, undated last ({heads})")
+            page.click("#view-edit")
+            page.wait_for_selector("#view-sheet #view-name")
+            page.click('#view-sheet .type-opt:has-text("Board")')
+            opts = page.eval_on_selector_all("#view-group option", "els => els.map(e => e.value)")
+            check(set(opts) <= {"project", "status"}, f"{label}: a board groups only by a column with options ({opts})")
+            page.click('#view-sheet .type-opt:has-text("Table")')
+            page.select_option("#view-group", "status")
+            page.click("#view-save")
+            page.wait_for_selector("#view-sheet", state="detached")
+            page.wait_for_function("[...document.querySelectorAll('main .grp .gh h2')].some((e) => e.textContent === 'Doing')")
             # A new view: a board grouped by Project.
             page.click("#view-add")
             page.wait_for_selector("#view-sheet #view-name")

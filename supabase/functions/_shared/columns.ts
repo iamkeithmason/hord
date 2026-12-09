@@ -221,7 +221,9 @@ export async function createCollection(args: { name?: string; area?: string | nu
 // Keith adds a view and sets its name, table or board, filter, sort and grouping on screen. Filters and sorts are
 // checked exactly as Claude's queries are, then kept with canonical keys. A board needs a status or select to group by.
 
-const GROUPABLE = ["status", "select"];
+// A table groups by any column but the title and short id (HORD-43); a board only by one with options, since moving a card writes it.
+const UNGROUPABLE = ["title", "unique_id"];
+const BOARDABLE = ["status", "select"];
 
 function viewShape(schema: PropDef[], args: any, current: any) {
   const cfg: any = { ...(current ?? {}) };
@@ -243,12 +245,17 @@ function viewShape(schema: PropDef[], args: any, current: any) {
     if (args.group_by === null || args.group_by === "") { delete cfg.group_by; delete cfg.group_order; }
     else {
       const g = findProp(schema, args.group_by);
-      if (!GROUPABLE.includes(g.type)) throw new HordError(`Group by a status or select column; ${g.name} is neither.`);
+      if (UNGROUPABLE.includes(g.type)) throw new HordError(`Every row has its own ${g.name}, so it can't group them. Pick another column.`);
       if (cfg.group_by !== g.key) delete cfg.group_order;
       cfg.group_by = g.key;
     }
   }
   return cfg;
+}
+
+function boardCheck(schema: PropDef[], kind: string, cfg: any) {
+  const g = cfg.group_by && schema.find((p) => p.key === cfg.group_by);
+  if (kind === "board" && g && !BOARDABLE.includes(g.type)) throw new HordError(`A board sorts cards by a status or select column; ${g.name} is neither.`);
 }
 
 export async function editView(args: {
@@ -273,6 +280,7 @@ export async function editView(args: {
     const name = nameOf(args.name);
     const kind = kindOf(args.kind, "table");
     const cfg = viewShape(c.schema, args, {});
+    boardCheck(c.schema, kind, cfg);
     if (kind === "board" && !cfg.group_by) {
       const g = c.schema.find((p) => p.type === "status") ?? c.schema.find((p) => p.type === "select");
       if (!g) throw new HordError("A board needs a status or select column to sort its cards into. Add one first.");
@@ -292,6 +300,7 @@ export async function editView(args: {
     const kind = kindOf(args.kind, v.kind);
     const cfg = viewShape(c.schema, args, v.config);
     if (kind === "board" && !cfg.group_by) throw new HordError("A board needs something to group by.");
+    boardCheck(c.schema, kind, cfg);
     const [out] = await sql`update hord.views set name = ${name}, kind = ${kind}, config = ${sql.json(cfg)}
       where id = ${v.id} returning id, name, kind, config, position`;
     await logEvent(who, "view_update", null, c.id, { view: v.id });
