@@ -18,6 +18,7 @@ import { RecordSheet } from "@/screens/RecordSheet";
 import { SignIn } from "@/screens/SignIn";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Icon } from "@/components/icons";
+import { Palette, Shortcuts } from "@/components/Palette";
 
 type Base =
   | { kind: "home" }
@@ -89,6 +90,26 @@ export default function App() {
   };
   const retry = () => { const r = note?.retry; show(null); r?.(); };
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
+
+  // Keys (HORD-34): Cmd/Ctrl+K opens the command menu anywhere; /, N and ? work when nothing is being typed.
+  const [palette, setPalette] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const addRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((o) => !o); return; }
+      const t = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]")) return;
+      if (e.key === "/") {
+        const box = document.getElementById("head-q") as HTMLInputElement | null;
+        e.preventDefault();
+        if (box) box.focus(); else go("/?find=1");
+      } else if (e.key === "?") { e.preventDefault(); setKeysOpen(true); }
+      else if (e.key === "n" || e.key === "N") { e.preventDefault(); addRef.current(); }
+    };
+    document.addEventListener("keydown", down);
+    return () => document.removeEventListener("keydown", down);
+  }, []);
 
   const go: Go = useCallback((to, opts) => {
     if (opts?.replace) history.replaceState({}, "", to); else history.pushState({}, "", to);
@@ -186,6 +207,7 @@ export default function App() {
   const trailArea = head.trail.find((c) => c.href.startsWith("/a/"))?.href.slice(3);
   if (trailArea && !current.home) current.area = trailArea;
   const onAdd = () => addRun.current?.();
+  addRef.current = () => { if (head.add) onAdd(); };
 
   let screen = null;
   if (base?.kind === "home") screen = <Home key={path} />;
@@ -198,13 +220,15 @@ export default function App() {
       <AppContext.Provider value={{ outline, refreshOutline, toast, fail, refresh }}>
       <HeadContext.Provider value={{ setHead }}>
       <TooltipProvider delayDuration={400}>
-        <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} />
+        <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} onShortcuts={() => setKeysOpen(true)} onPalette={() => setPalette(true)} />
         <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}`} id="home">
           {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
           {!current.home && treeOpen && <Tree here={current} onFold={toggleTree} />}
           <div className="page-col">{screen}</div>
         </div>
         <TabBar head={head} onAreas={() => setDrawer(true)} onAdd={onAdd} />
+        <Palette open={palette} onOpenChange={setPalette} addLabel={head.add?.label} onAdd={onAdd} onShortcuts={() => setKeysOpen(true)} />
+        <Shortcuts open={keysOpen} onOpenChange={setKeysOpen} />
         <Sheet open={drawer} onOpenChange={setDrawer}>
           <SheetContent side="left" id="drawer" aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()}>
             <SheetTitle className="sr-only">Areas</SheetTitle>
