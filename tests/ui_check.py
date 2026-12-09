@@ -393,8 +393,19 @@ def run():
                 if scheme == "light":
                     # Record sheet: autosave a field, then Done.
                     page.locator(".tr.row a.tl", has_text="Chase the plumber").click()
-                    page.wait_for_selector("#p-resume_note")
+                    page.wait_for_selector("#props-toggle")
                     check(page.url.endswith("/r/" + rid(9)), f"{label}: record has its own address")
+                    toggle = page.locator("#props-toggle").inner_text().strip()
+                    check(toggle.endswith("empty properties") and not page.locator("#p-resume_note").is_visible(),
+                          f"{label}: empty properties fold behind one line (HORD-37: {toggle!r})")
+                    check(page.locator("#p-waiting_on").is_visible(), f"{label}: filled properties stay in view")
+                    if w >= 900:
+                        h = page.locator("#p-waiting_on").bounding_box()["height"]
+                        fs = page.eval_on_selector("#p-waiting_on", "e => getComputedStyle(e).fontSize")
+                        check(h <= 36 and fs == "15px", f"{label}: record fields at desktop density ({h}px, {fs})")
+                    page.click("#props-toggle")
+                    page.wait_for_selector("#p-resume_note")
+                    check(page.locator("#props-toggle").inner_text().strip() == "Hide empty properties", f"{label}: the fold opens and says how to close it")
                     page.wait_for_function("document.getElementById('sheet').getAnimations().length === 0")
                     box = page.locator("#sheet").bounding_box()
                     if w >= 900:
