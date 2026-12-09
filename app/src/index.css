@@ -46,6 +46,8 @@
   --field-wait: light-dark(color-mix(in srgb, #6b0f24 5%, #f6f6f4), color-mix(in srgb, #9e2a40 6%, #1a1c1d));
   --focus: light-dark(#231f20, #ecebe8);
   --hair: light-dark(#e2e4e2, #25282a);
+  /* The edge between the sidebar and the page: a step darker than a hairline. */
+  --edge: light-dark(#d3d6d3, #34383a);
   /* Shade: the one dark for shadows and the scrim, always used at a low alpha. */
   --shade: #000;
   --shadow-lift: 0 4px 14px color-mix(in srgb, var(--shade) 18%, transparent);
@@ -67,6 +69,9 @@
   --r-lg: 16px;
   --gap: 16px;
   --tap: 44px;
+  /* Rows: nav rows and table rows. Tap-sized on touch; denser with a mouse on a computer, as in Notion and shadcn. */
+  --row-nav: var(--tap);
+  --row: var(--tap);
   /* Spacing: --sp-n is n x 2 px. Use these steps only; reading text spaces itself in em. */
   --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 10px; --sp-6: 12px;
   --sp-8: 16px; --sp-10: 20px; --sp-12: 24px; --sp-16: 32px; --sp-20: 40px;
@@ -135,9 +140,9 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
    Rows are parted by a hairline only; one gold rule sits under the head. */
 .grid-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap); overscroll-behavior-x: contain; }
 .grid { --tcol: 196px; --cols: var(--tcol) repeat(var(--nc, 3), 124px); width: max-content; min-width: 100%; }
-.tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--tap); border-bottom: 1px solid var(--hair); text-decoration: none; }
+.tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--row); border-bottom: 1px solid var(--hair); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { a.tr:hover, a.tr:hover .td.t { background: var(--field); } }
-.td { padding: 8px 10px; font: var(--t-body); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.td { padding: var(--sp-3) var(--sp-5); font: var(--t-body); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .td.t { position: sticky; left: 0; z-index: 1; background: var(--ground); color: var(--ink); font: var(--t-body); white-space: normal; padding-left: 2px; box-shadow: 1px 0 0 var(--hair); }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .td.st { display: flex; align-items: center; gap: var(--sp-4); color: var(--ink); }
@@ -243,10 +248,11 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 
 /* ---------- Shell: a sidebar of areas from 900 px, a drawer on the phone ---------- */
 :root { --side: 264px; }
+@media (min-width: 900px) and (pointer: fine) { :root { --row-nav: 32px; --row: 36px; } }
 .shell { min-height: 100dvh; }
 @media (min-width: 900px) {
   .shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
-  .shell > .side { position: sticky; top: 0; height: 100dvh; overflow-y: auto; background: var(--field); }
+  .shell > .side { position: sticky; top: 0; height: 100dvh; overflow-y: auto; background: var(--field); border-right: 1px solid var(--edge); }
   .drawer-btn { display: none !important; }
 }
 @media (max-width: 899px) { .shell > .side { display: none; } }
@@ -256,7 +262,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .nav .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 10px; font: var(--t-subtitle); text-decoration: none; }
 .nav .brand img { width: 26px; height: 26px; }
 .nav h3 { font: var(--t-label); color: var(--mute); margin: 16px 8px 4px; }
-.nav a, .nav button.nav-link { display: flex; align-items: center; gap: 10px; min-height: var(--tap); padding: 6px 8px; border-radius: var(--r-sm); text-decoration: none; font: var(--t-body); border: 0; background: none; text-align: left; width: 100%; }
+.nav a, .nav button.nav-link { display: flex; align-items: center; gap: var(--sp-5); min-height: var(--row-nav); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-sm); text-decoration: none; font: var(--t-body); border: 0; background: none; text-align: left; width: 100%; }
 @media (hover: hover) and (pointer: fine) { .nav a:hover, .nav button.nav-link:hover { background: var(--field-strong); } }
 .nav a[aria-current="page"] { background: var(--field-strong); font-weight: 500; }
 .nav .stone { width: var(--icon-sm); height: var(--icon-sm); }

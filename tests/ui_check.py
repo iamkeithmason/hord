@@ -221,9 +221,11 @@ def check(ok, what):
 AUDIT = r"""() => {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
-  // Links inside a sentence of page text are exempt, as WCAG 2.5.8 allows; every other control is 44 px.
+  // Links inside a sentence of page text are exempt, as WCAG 2.5.8 allows; every other control is 44 px on touch.
+  // With a mouse on a computer, rows are denser (as in Notion): there the floor is WCAG 2.5.8's 24 px.
+  const floor = matchMedia("(min-width: 900px) and (pointer: fine)").matches ? 24 : 43.5;
   const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading"))
-    .filter((el) => el.getBoundingClientRect().height < 43.5).map((el) => (el.id || el.className || el.tagName) + ":" + Math.round(el.getBoundingClientRect().height));
+    .filter((el) => el.getBoundingClientRect().height < floor).map((el) => (el.id || el.className || el.tagName) + ":" + Math.round(el.getBoundingClientRect().height));
   const red = [];
   for (const el of document.querySelectorAll("body *")) {
     if (!vis(el) || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
@@ -237,7 +239,7 @@ AUDIT = r"""() => {
 def audit(page, label):
     a = page.evaluate(AUDIT)
     check(a["overflow"] <= 0, f"{label}: no sideways scroll ({a['overflow']} px over)")
-    check(not a["small"], f"{label}: tap targets 44 px or more {a['small'][:5]}")
+    check(not a["small"], f"{label}: tap targets 44 px on touch, 24 px with a mouse {a['small'][:5]}")
     check(not a["red"], f"{label}: no red text {a['red'][:3]}")
 
 def field_names(page):
