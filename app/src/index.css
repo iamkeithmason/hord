@@ -29,6 +29,8 @@
   --font-serif: "Newsreader", Georgia, serif;
   --radius-lg: 12px;
   --radius-md: 12px;
+  --default-transition-duration: var(--dur-state);
+  --default-transition-timing-function: var(--ease-state);
 }
 @layer components {
 :root {
@@ -50,6 +52,12 @@
   --shadow-menu: 0 8px 30px color-mix(in srgb, var(--shade) 16%, transparent);
   --shadow-sheet: 0 0 40px color-mix(in srgb, var(--shade) 14%, transparent);
   --scrim: color-mix(in srgb, var(--shade) 28%, transparent);
+  /* Motion, named by purpose. Calm: only state changes, arrivals and sheets move, never under reduced motion. */
+  --dur-state: 150ms; --ease-state: ease;
+  --dur-press: 120ms; --press-scale: .97;
+  --dur-enter: 240ms; --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-exit: 180ms;
+  --dur-sheet: 300ms; --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --disp: "Newsreader", Georgia, serif;
   --body: "Hanken Grotesk", system-ui, sans-serif;
   /* Corners: --r-xs for focus rings and inline code, --r-sm for nav rows and images, --r for fields, cards and buttons, --r-lg for the add button. */
@@ -213,7 +221,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .loading { color: var(--mute); padding: 24px 0; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .toast { animation: settle .25s ease-out; }
+  .toast { animation: settle var(--dur-enter) var(--ease-enter); }
   @keyframes settle { from { opacity: 0; transform: translate(-50%, 6px); } }
 }
 
