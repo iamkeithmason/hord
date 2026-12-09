@@ -10,7 +10,7 @@ export const APP_URL = Deno.env.get("HORD_APP_URL") ?? "https://hord-keith.verce
 export const MCP_WRITES_PER_HOUR = 120;
 
 export type Actor = { actor: "claude" | "keith" | "import"; via: "mcp" | "app" | "import" };
-export interface Collection { id: string; slug: string; name: string; description: string; schema: PropDef[] }
+export interface Collection { id: string; slug: string; name: string; description: string; icon?: string; schema: PropDef[] }
 
 // Today's date in London, as a UTC midnight, for date words such as +7d.
 export function londonToday(): Date {
@@ -22,13 +22,13 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 export async function listCollections() {
   return await sql`
-    select c.slug, c.name, c.description, c.schema, count(r.id)::int as records
+    select c.slug, c.name, c.description, c.icon, c.schema, count(r.id)::int as records
     from hord.collections c left join hord.records r on r.collection_id = c.id
     group by c.id order by c.name`;
 }
 
 export async function getCollection(ref: string): Promise<Collection> {
-  const all = await sql<Collection[]>`select id, slug, name, description, schema from hord.collections`;
+  const all = await sql<Collection[]>`select id, slug, name, description, icon, schema from hord.collections`;
   const f = fold(String(ref ?? ""));
   const hit = all.find((c) => c.slug === f || fold(c.name) === f || c.id === ref);
   if (!hit) throw new HordError(`Unknown collection "${ref}". Collections: ${all.map((c) => c.slug).join(", ")}.`, "not_found");
@@ -126,7 +126,7 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
   const ts = terms(q);
   if (!ts.length) throw new HordError("Give some words to search for.");
   const c = collectionRef ? await getCollection(collectionRef) : null;
-  const all = await sql<Collection[]>`select id, slug, name, description, schema from hord.collections`;
+  const all = await sql<Collection[]>`select id, slug, name, description, icon, schema from hord.collections`;
   const byId = new Map(all.map((x) => [x.id, x]));
   const where = ts.reduce(
     (acc, t) => sql`${acc} and r.search_text ~ ${"\\m" + reEscape(t) + "\\M"}`,
@@ -147,7 +147,7 @@ export async function fetchRecord(ref: string) {
   if (!id) throw new HordError(`"${ref}" isn't a record id or link.`);
   const [r] = await sql`select * from hord.records where id = ${id}`;
   if (!r) throw new HordError(`Record ${id} not found.`, "not_found");
-  const [c] = await sql<Collection[]>`select id, slug, name, description, schema from hord.collections where id = ${r.collection_id}`;
+  const [c] = await sql<Collection[]>`select id, slug, name, description, icon, schema from hord.collections where id = ${r.collection_id}`;
   return { record: r, collection: c };
 }
 

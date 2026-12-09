@@ -17,15 +17,6 @@
 </head>
 <body>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></symbol>
-  <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></symbol>
-  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></symbol>
-  <symbol id="i-open" viewBox="0 0 24 24"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7h-2zM14 3v2h3.6l-9.8 9.8 1.4 1.4L19 6.4V10h2V3z"/></symbol>
-  <!-- The add button is the small emblem: a plus-cut garnet in its gold cell (CONCEPT.md). -->
-  <symbol id="i-add" viewBox="0 0 100 100"><path d="M28 4H72V28H96V72H72V96H28V72H4V28H28Z" fill="var(--gold)"/><path transform="translate(50 50) scale(.72) translate(-50 -50)" d="M28 4H72V28H96V72H72V96H28V72H4V28H28Z" fill="var(--garnet)"/><path d="M50 32V68M32 50H68" stroke="#f6f6f4" stroke-width="7" stroke-linecap="square"/></symbol>
-</svg>
 
 <!-- Sign in: the 6-digit code only. The emailed link would open Hopper's address, so Hord doesn't use it. -->
 <section id="signin" class="screen" hidden>
@@ -50,8 +41,8 @@
 <section id="home" class="screen" hidden>
   <header id="top">
     <div class="bar">
-      <button id="col-btn" class="col-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="col-menu"><span id="col-name"></span><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button>
-      <button id="menu-btn" class="icon-btn" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><svg class="ic"><use href="#i-more"/></svg></button>
+      <button id="col-btn" class="col-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="col-menu"><span id="col-icon" class="col-icon"></span><span id="col-name"></span><svg class="ic caret" viewBox="0 0 256 256" aria-hidden="true"><use href="/icons/ph/caret-down.svg#l"/></svg></button>
+      <button id="menu-btn" class="icon-btn" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu"><svg class="ic" viewBox="0 0 256 256" aria-hidden="true"><use href="/icons/ph/dots-three-vertical.svg#l"/></svg></button>
     </div>
     <nav id="views" class="views" aria-label="Views"></nav>
     <div id="col-menu" class="menu" role="menu" hidden></div>
@@ -60,7 +51,7 @@
     </div>
   </header>
   <main id="main" aria-live="polite"></main>
-  <button id="add" class="add" aria-label="Keep something new"><svg aria-hidden="true"><use href="#i-add"/></svg></button>
+  <button id="add" class="add" aria-label="Keep something new"><svg viewBox="0 0 256 256" aria-hidden="true"><use href="/icons/ph/plus.svg#l"/></svg></button>
 </section>
 
 <div id="scrim" class="scrim" hidden></div>

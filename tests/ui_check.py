@@ -6,7 +6,8 @@ so it touches no real data. Rows below are invented; never put Keith's own rows 
 
 Checks, at 360, 390, 412 and 1280 px, light and dark:
   no sideways scroll; tap targets at least 44 px; no red text (garnet is a stone, never an ink);
-  fields in the view's order; the clerk's ranking; real columns only from 900 px; the board;
+  fields in the view's order; the clerk's ranking; spans in weeks; a grid that swipes on a phone with
+  the Action column pinned; lozenges only in the Status cell; the collection icon; board columns side by side;
   closed rows one tap away; autosave from the record sheet; Done; a new record; a deep link.
 """
 import json, socket, sys, threading, http.server, functools
@@ -62,6 +63,7 @@ ROWS = [
     ("Build the table view", "Doing", "Hord", "2026-12-16", "2026-12-09", {}),
     ("Hear back about the print proof", "Waiting", "Stromata", None, "2026-11-20", {"waiting_on": "The printer"}),
     ("Chase the plumber for a date", "Waiting", "Home & family", None, "2026-12-05", {"waiting_on": "Plumber"}),
+    ("File the autumn receipts", "Waiting", "Other", "2026-11-16", "2026-10-20", {"waiting_on": "The accountant"}),
     ("Tidy the old bookmarks folder", "Done", "Hopper", None, "2026-12-04", {}),
     ("Order more index cards", "Dropped", "Other", None, "2026-11-28", {}),
 ]
@@ -69,8 +71,8 @@ ROWS = [
 FAKE = r"""
 (() => {
   const schema = %(schema)s, views = %(views)s, seed = %(rows)s;
-  const col = { slug: "parked-actions", name: "Parked actions", description: "", schema, records: seed.length };
-  const scratch = { slug: "scratch", name: "Scratch", description: "", schema, records: 0 };
+  const col = { slug: "parked-actions", name: "Parked actions", description: "", icon: "push-pin", schema, records: seed.length };
+  const scratch = { slug: "scratch", name: "Scratch", description: "", icon: "flask", schema, records: 0 };
   const byName = Object.fromEntries(schema.map((p) => [p.name, p]));
   const recs = seed.map(([id, title, status, project, due, touched, extra]) => ({
     id, title, body: "", created_at: touched + "T09:00:00Z", updated_at: touched + "T10:00:00Z",
@@ -168,7 +170,7 @@ def audit(page, label):
     check(not a["red"], f"{label}: no red text {a['red'][:3]}")
 
 def field_names(page):
-    return page.eval_on_selector_all("main .fld-h h2", "els => els.map(e => e.textContent)")
+    return page.eval_on_selector_all("main .gh h2", "els => els.map(e => e.textContent)")
 
 def run():
     base = serve()
@@ -185,35 +187,46 @@ def run():
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(base + "/")
-                page.wait_for_selector("main .row")
+                page.wait_for_selector("main a.tr")
                 check(field_names(page) == ["Doing", "Parked", "Waiting"], f"{label}: fields Doing, Parked, Waiting ({field_names(page)})")
-                parked = page.eval_on_selector_all("section[aria-label=Parked] .row .t", "els => els.map(e => e.textContent)")
+                parked = page.eval_on_selector_all("section.grp[aria-label=Parked] a.tr .td.t", "els => els.map(e => e.textContent)")
                 check(parked[:2] == ["Send the revised quote to the bakery", "Read chapter four of the grammar and note the new endings"],
                       f"{label}: clerk's ranking puts overdue, then due soon, first")
                 check(parked[2] == "Collect three reference maps for the coast", f"{label}: then oldest Last touched (due far off counts by age)")
                 check(page.locator("text=3 days over >> visible=true").count() > 0, f"{label}: overdue shows '3 days over'")
-                check(page.locator(".thead").is_visible() == (w >= 900), f"{label}: real columns only from 900 px")
+                check(page.locator("text=3 weeks over >> visible=true").count() > 0, f"{label}: a long overdue counts in weeks")
+                check(page.locator("text=8 weeks >> visible=true").count() > 0, f"{label}: Last touched counts in weeks")
+                sw = page.evaluate("(() => { const g = document.querySelector('.grid-wrap'); return [g.scrollWidth, g.clientWidth]; })()")
+                check((sw[0] > sw[1]) == (w < 900), f"{label}: table {'swipes sideways' if w < 900 else 'fits without swiping'} {sw}")
+                if w < 900:
+                    page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 400")
+                    x = page.evaluate("document.querySelector('a.tr .td.t').getBoundingClientRect().left")
+                    check(abs(x) < 20, f"{label}: the Action column stays pinned when swiped ({round(x)})")
+                    page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 0")
+                st = page.evaluate("(() => { const r = document.querySelector('#col-icon .sf').getBoundingClientRect(); return r.width * r.height; })()")
+                check(st > 50, f"{label}: the collection icon draws")
+                check(page.locator("a.tr .gem").count() == page.locator("a.tr .td.st").count() and page.locator("a.tr > .gem").count() == 0, f"{label}: lozenges only in the Status cell")
                 audit(page, f"{label} table")
                 page.screenshot(path=str(SHOTS / f"table-{w}-{scheme}.png"), full_page=True)
 
                 page.get_by_role("button", name="Closed (2)").click()
-                page.wait_for_selector("section[aria-label=Done]")
+                page.wait_for_selector("section.grp[aria-label=Done]")
                 check(field_names(page)[-2:] == ["Done", "Dropped"], f"{label}: closed rows one tap away")
                 page.get_by_role("button", name="Hide closed").click()
 
                 page.get_by_role("button", name="Board").click()
                 page.wait_for_selector(".board .card")
-                tops = page.eval_on_selector_all(".board > .fld", "els => els.map(e => Math.round(e.getBoundingClientRect().top))")
-                side = len(set(tops)) == 1
-                check(side == (w >= 900), f"{label}: board {'side by side' if w >= 900 else 'stacked'}")
+                tops = page.eval_on_selector_all(".board > .col", "els => els.map(e => Math.round(e.getBoundingClientRect().top))")
+                check(len(set(tops)) == 1, f"{label}: board columns side by side")
+                check(page.locator(".board .col .card .gem").count() == 0, f"{label}: board cards carry no lozenge")
                 audit(page, f"{label} board")
                 page.screenshot(path=str(SHOTS / f"board-{w}-{scheme}.png"), full_page=True)
                 page.get_by_role("button", name="Table").click()
-                page.wait_for_selector(".tbl .row")
+                page.wait_for_selector(".grid a.tr")
 
                 if scheme == "light":
                     # Record sheet: autosave a field, then Done.
-                    page.locator(".row", has_text="Chase the plumber").click()
+                    page.locator("a.tr", has_text="Chase the plumber").click()
                     page.wait_for_selector("#p-resume_note")
                     check(page.url.endswith("/r/" + rid(9)), f"{label}: record has its own address")
                     audit(page, f"{label} sheet")
@@ -227,7 +240,7 @@ def run():
                     page.wait_for_selector("#sheet", state="hidden")
                     check(page.locator("#toast").inner_text() == "Kept. Marked Done.", f"{label}: Done says 'Kept. Marked Done.'")
                     page.wait_for_selector("button:has-text('Closed (3)')")
-                    check(page.locator(".row", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
+                    check(page.locator("a.tr", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
 
                     # New record from the add button.
                     page.click("#add")
@@ -239,7 +252,7 @@ def run():
                     check(made and made[-1]["records"][0]["properties"].get("Status") == "Parked", f"{label}: a new record is kept as Parked")
                     page.locator("#sheet .sheet-bar .icon-btn").click()
                     page.wait_for_selector("#sheet", state="hidden")
-                    page.wait_for_selector(".row:has-text('Try the new board')")
+                    page.wait_for_selector("a.tr:has-text('Try the new board')")
                     check(True, f"{label}: the new record shows in the list")
 
                     # Deep link.

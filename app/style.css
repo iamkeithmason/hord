@@ -18,6 +18,7 @@
   --field-strong: light-dark(color-mix(in srgb, #5f6e6b 14%, #f6f6f4), color-mix(in srgb, #9fb0ac 14%, #131516));
   --field-wait: light-dark(color-mix(in srgb, #6b0f24 5%, #f6f6f4), color-mix(in srgb, #9e2a40 6%, #1a1c1d));
   --focus: light-dark(#231f20, #ecebe8);
+  --hair: light-dark(#e2e4e2, #25282a);
   --disp: "Newsreader", Georgia, serif;
   --body: "Hanken Grotesk", system-ui, sans-serif;
   --r: 12px;
@@ -33,7 +34,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
-.ic { width: 24px; height: 24px; fill: currentColor; flex: none; }
+.ic { width: 22px; height: 22px; fill: currentColor; flex: none; }
 .note { color: var(--mute); font-size: 14px; }
 
 /* Sign in */
@@ -51,72 +52,74 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 #top { position: sticky; top: 0; z-index: 5; background: var(--ground); padding: env(safe-area-inset-top) var(--gap) 0; }
 .bar { display: flex; align-items: center; gap: 8px; min-height: 56px; max-width: 1180px; margin: 0 auto; }
 .col-btn { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 6px 0; min-height: var(--tap); font: 500 26px/1.15 var(--disp); text-align: left; }
-.col-btn .ic { width: 22px; height: 22px; color: var(--mute); }
+.col-btn .caret { width: 18px; height: 18px; color: var(--mute); margin-left: 4px; }
 .icon-btn { margin-left: auto; width: var(--tap); height: var(--tap); border: 0; border-radius: 10px; background: none; display: grid; place-items: center; color: var(--mute); }
 .views { display: flex; gap: 20px; max-width: 1180px; margin: 0 auto; padding-bottom: 6px; }
-.views button { border: 0; background: none; padding: 10px 0 6px; min-height: var(--tap); color: var(--mute); font-size: 15px; border-bottom: 2px solid transparent; }
+.views button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 10px 0 6px; min-height: var(--tap); color: var(--mute); font-size: 15px; border-bottom: 2px solid transparent; }
+.views .ic { width: 18px; height: 18px; }
 .views button[aria-current="true"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--gold); }
 .menu { position: absolute; top: 56px; left: var(--gap); min-width: 220px; background: var(--ground); border-radius: var(--r); box-shadow: 0 8px 30px rgb(0 0 0 / .16); padding: 6px; display: grid; z-index: 20; }
 .menu.right { left: auto; right: var(--gap); }
 .menu button { border: 0; background: none; text-align: left; padding: 10px 12px; min-height: var(--tap); border-radius: 8px; display: flex; justify-content: space-between; gap: 16px; }
 .menu button:hover { background: var(--field); }
-.menu button span { color: var(--mute); }
+.menu button .n { color: var(--mute); }
+.menu .mi { display: inline-flex; align-items: center; gap: 10px; }
+.menu .stone { width: 22px; height: 22px; }
 
 main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + env(safe-area-inset-bottom)); }
 
-/* Fields: the pale bands each group sits in. No borders, no gridlines. */
-.fld { background: var(--field); border-radius: var(--r); padding: 4px 12px 6px; margin-bottom: 12px; }
-.fld.wait { background: var(--field-wait); }
-.fld-h { display: flex; align-items: baseline; gap: 8px; padding: 10px 0 4px; }
-.fld-h h2 { font: 500 18px/1.2 var(--disp); margin: 0; }
-.fld-h .n { font-size: 13px; color: var(--mute); }
-.empty { color: var(--mute); padding: 6px 0 10px; font-size: 15px; }
+/* Table: a database grid, as in Notion. Title pinned at the left on a phone, the rest swipes across.
+   Rows are parted by a hairline only; one gold rule sits under the head. */
+.grid-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap); overscroll-behavior-x: contain; }
+.grid { --tcol: 196px; --cols: var(--tcol) repeat(var(--nc, 3), 124px); width: max-content; min-width: 100%; }
+.tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--tap); border-bottom: 1px solid var(--hair); text-decoration: none; }
+a.tr:hover, a.tr:hover .td.t { background: var(--field); }
+.td { padding: 8px 10px; font-size: 14px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.td.t { position: sticky; left: 0; z-index: 1; background: var(--ground); color: var(--ink); font-size: 15px; line-height: 1.35; white-space: normal; padding-left: 2px; box-shadow: 1px 0 0 var(--hair); }
+.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.td.st { display: flex; align-items: center; gap: 9px; color: var(--ink); }
+.td.over, .over { color: var(--ink); font-weight: 600; }
+.th { min-height: 36px; border-bottom: 1.5px solid var(--gold); }
+.th .td { font-size: 13px; color: var(--mute); }
+.th .td.t { color: var(--mute); font-size: 13px; }
+.gh { position: sticky; left: 2px; display: flex; align-items: center; gap: 9px; width: fit-content; padding: 20px 0 6px; }
+.gh h2 { font: 500 18px/1.2 var(--disp); margin: 0; }
+.gh .n { font-size: 13px; color: var(--mute); }
+.grp:first-of-type .gh { padding-top: 12px; }
+.empty { color: var(--mute); padding: 8px 2px 12px; font-size: 15px; margin: 0; }
+@media (min-width: 900px) {
+  .grid { --tcol: minmax(280px, 1fr); width: 100%; }
+  .td.t { box-shadow: none; }
+}
 
 /* The stone: a lozenge set in a gold wire. Solid when in progress, pale for to do, hollow when waiting. */
-.gem { flex: none; width: 10px; height: 10px; transform: rotate(45deg); background: var(--garnet); box-shadow: 0 0 0 1.5px var(--gold); margin: 0 3px; }
+.gem { flex: none; width: 9px; height: 9px; transform: rotate(45deg); background: var(--garnet); box-shadow: 0 0 0 1.5px var(--gold); margin: 0 2px; }
 .gem.todo { background: var(--garnet-pale); }
 .gem.hollow { background: transparent; }
 .gem.done { background: transparent; box-shadow: 0 0 0 1.5px var(--mute); }
 
-/* Rows (table view) */
-.row { display: grid; grid-template-columns: 16px 1fr auto; column-gap: 10px; align-items: baseline; text-decoration: none; padding: 10px 0; min-height: var(--tap); border-radius: 8px; }
-.row .gem { align-self: start; margin-top: 7px; }
-.row .t { font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
-.row .m { grid-column: 2; font-size: 13px; color: var(--mute); margin-top: 2px; }
-.row .age { grid-column: 3; grid-row: 1; font-size: 13px; color: var(--mute); white-space: nowrap; }
-.row .c { display: none; }
-.over { color: var(--ink); font-weight: 600; }
-.thead { display: none; }
-.row:hover .t { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* Collection icons: a Phosphor duotone drawing set like a stone, its light shape garnet, its line the gold wire. */
+.stone { width: 28px; height: 28px; flex: none; }
+.stone .sf { fill: var(--garnet); }
+.stone .sl { fill: var(--gold); }
+.col-icon { display: inline-flex; margin-right: 8px; }
 
-/* From 900 px: real columns, one gold rule under the head */
-@media (min-width: 900px) {
-  .tbl { --cols: 16px minmax(0, 1fr) repeat(var(--nc, 3), 140px); }
-  .thead { display: grid; grid-template-columns: var(--cols); column-gap: 14px; padding: 4px 12px 8px; font-size: 13px; color: var(--mute); border-bottom: 1.5px solid var(--gold); margin-bottom: 12px; }
-  .thead span:first-child { grid-column: 2; }
-  .tbl .row { grid-template-columns: var(--cols); column-gap: 14px; padding: 9px 0; }
-  .tbl .row .m, .tbl .row .age { display: none; }
-  .tbl .row .c { display: block; font-size: 14px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tbl .row .c.over { color: var(--ink); }
-}
-
-/* Board: stacked fields on a phone, side by side from 900 px */
-.board { display: grid; gap: 12px; }
-.board .fld { margin: 0; padding-bottom: 10px; }
-.card { display: grid; grid-template-columns: 16px 1fr; column-gap: 8px; text-decoration: none; background: var(--ground); border-radius: 10px; padding: 10px 12px; margin-top: 8px; min-height: var(--tap); }
-.card .gem { margin-top: 7px; }
-.card .t { line-height: 1.35; overflow-wrap: anywhere; }
-.card .m { grid-column: 2; font-size: 13px; color: var(--mute); margin-top: 4px; }
-@media (min-width: 900px) {
-  .board { grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); align-items: start; }
-}
+/* Board: columns side by side at every width; swipe across on a phone. One layer: pale cards on the ground. */
+.board { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap) 8px; overscroll-behavior-x: contain; }
+.col { flex: 0 0 min(80vw, 310px); scroll-snap-align: start; }
+.col .gh { position: static; padding-top: 12px; }
+.card { display: block; background: var(--field); border-radius: 10px; padding: 10px 12px; margin-top: 8px; min-height: var(--tap); text-decoration: none; }
+.card:hover { background: var(--field-strong); }
+.card .t { display: block; line-height: 1.35; overflow-wrap: anywhere; }
+.card .m { display: block; font-size: 13px; color: var(--mute); margin-top: 4px; }
+@media (min-width: 900px) { .col { flex: 1 1 0; min-width: 240px; } }
 
 .closed-link { display: block; margin: 20px auto 0; }
 .more { display: block; margin: 8px auto 0; }
 
-/* Add: the plus-cut garnet, bottom left */
-.add { position: fixed; left: calc(var(--gap) + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border: 0; padding: 0; background: none; z-index: 6; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .18)); }
-.add svg { width: 60px; height: 60px; display: block; }
+/* Add: a plain plus on an ink square, bottom left. App controls stay plain; the stones are for collections. */
+.add { position: fixed; left: calc(var(--gap) + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border: 0; border-radius: 16px; padding: 0; background: var(--ink); color: var(--ground); display: grid; place-items: center; z-index: 6; box-shadow: 0 4px 14px rgb(0 0 0 / .18); }
+.add svg { width: 28px; height: 28px; fill: currentColor; }
 @media (min-width: 900px) { .add { left: max(var(--gap), calc((100vw - 1180px) / 2)); } }
 
 /* Record sheet: full screen on a phone, a side panel from 900 px */
@@ -128,7 +131,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 @media (max-width: 899px) { .scrim { display: none; } }
 .sheet-bar { position: sticky; top: 0; background: var(--ground); display: flex; align-items: center; gap: 8px; padding: 6px 8px; min-height: 56px; z-index: 1; }
 .sheet-bar .icon-btn { margin: 0; color: var(--ink); }
-.sheet-bar .crumb { font-size: 14px; color: var(--mute); }
+.sheet-bar .crumb { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--mute); }
+.sheet-bar .crumb .stone { width: 18px; height: 18px; }
 .sheet-bar .saved { margin-left: auto; font-size: 14px; color: var(--mute); padding-right: 8px; }
 .sheet-body { padding: 0 var(--gap); display: grid; gap: 14px; }
 .title-in { font: 500 26px/1.25 var(--disp); background: none; padding: 4px 0; border-radius: 0; resize: none; overflow: hidden; }

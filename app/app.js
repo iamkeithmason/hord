@@ -26,12 +26,23 @@ function h(tag, attrs = {}, ...kids) {
   el.append(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
-const icon = (id) => {
-  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  s.setAttribute("class", "ic"); s.setAttribute("aria-hidden", "true");
-  const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  u.setAttribute("href", `#i-${id}`); s.append(u); return s;
-};
+// App icons are plain Phosphor lines, as in Hopper (app/icons/ph, MIT). Identity lives in collection icons:
+// the same Phosphor duotone drawing set like a stone, its light shape in garnet inside a gold wire.
+const NS = "http://www.w3.org/2000/svg";
+function icon(name) {
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 256 256"); s.setAttribute("class", "ic"); s.setAttribute("aria-hidden", "true");
+  const u = document.createElementNS(NS, "use"); u.setAttribute("href", `/icons/ph/${name}.svg#l`); s.append(u);
+  return s;
+}
+function stone(name, cls = "") {
+  const s = document.createElementNS(NS, "svg");
+  s.setAttribute("viewBox", "0 0 256 256"); s.setAttribute("class", `stone ${cls}`.trim()); s.setAttribute("aria-hidden", "true");
+  for (const [layer, c] of [["f", "sf"], ["l", "sl"]]) {
+    const u = document.createElementNS(NS, "use"); u.setAttribute("href", `/icons/ph/${name || "stack"}.svg#${layer}`); u.setAttribute("class", c); s.append(u);
+  }
+  return s;
+}
 
 const store = {
   get: (k) => { try { return localStorage.getItem(`hord.${k}`); } catch { return null; } },
@@ -74,9 +85,15 @@ const dayNum = (ymd) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.sl
 const isoDay = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso));
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+// Spans of a week or more are counted in weeks (Keith, 9 Dec 2026), then months past twelve weeks.
+function span(days) {
+  if (days < 7) return plural(days, "day");
+  if (days < 84) return plural(Math.round(days / 7), "week");
+  return plural(Math.round(days / 30.4), "month");
+}
 function duePhrase(due) {
   const d = dayNum(due) - dayNum(londonToday());
-  if (d < 0) return { text: `${plural(-d, "day")} over`, over: true };
+  if (d < 0) return { text: `${span(-d)} over`, over: true };
   if (d === 0) return { text: "due today", over: false };
   if (d === 1) return { text: "due tomorrow", over: false };
   const date = new Date(`${due}T12:00:00Z`);
@@ -86,10 +103,7 @@ function duePhrase(due) {
 }
 function age(iso) {
   const n = dayNum(londonToday()) - dayNum(isoDay(iso));
-  if (n <= 0) return "today";
-  if (n < 14) return plural(n, "day");
-  if (n < 60) return plural(Math.round(n / 7), "week");
-  return plural(Math.round(n / 30), "month");
+  return n <= 0 ? "today" : span(n);
 }
 const longDate = (ymd) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const stamp = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
@@ -159,7 +173,7 @@ async function queryAll(filter, sort) {
   const rows = [];
   let offset = 0;
   for (let i = 0; i < 20; i++) {
-    const r = await api("query", { collection: S.col.slug, filter, sort, limit: PAGE, offset });
+    const r = await api("query", { collection: S.col.slug, ...(filter ? { filter } : {}), ...(sort ? { sort } : {}), limit: PAGE, offset });
     rows.push(...r.rows.map(withTimes));
     if (r.next_offset === undefined) break;
     offset = r.next_offset;
@@ -208,7 +222,7 @@ async function loadClosed(fresh) {
   const offset = fresh || !S.closed ? 0 : S.closed.length;
   const r = await api("query", {
     collection: S.col.slug, filter: completeFilter("group_is"),
-    sort: updated ? [{ key: updated.key, dir: "desc" }] : null, limit: PAGE, offset,
+    ...(updated ? { sort: [{ key: updated.key, dir: "desc" }] } : {}), limit: PAGE, offset,
   });
   S.closed = [...(fresh || !S.closed ? [] : S.closed), ...r.rows.map(withTimes)];
   S.closedNext = r.next_offset ?? null;
@@ -218,21 +232,22 @@ async function loadClosed(fresh) {
 
 function renderHeader() {
   $("col-name").textContent = S.col.name;
+  $("col-icon").replaceChildren(stone(S.col.icon));
   document.title = `${S.col.name} · Hord`;
   $("views").replaceChildren(...S.views.map((v) => h("button", {
     "aria-current": v === S.view ? "true" : "false",
     onclick: async () => { if (v === S.view) return; S.view = v; store.set(`view.${S.col.slug}`, v.id); renderHeader(); render(); await loadRows(); },
-  }, v.kind === "board" ? "Board" : "Table")));
+  }, icon(v.kind === "board" ? "kanban" : "table"), v.kind === "board" ? "Board" : "Table")));
   $("col-menu").replaceChildren(...S.collections.filter((c) => !HIDDEN_COLLECTIONS.has(c.slug)).map((c) => h("button", {
     role: "menuitem", onclick: () => { closeMenus(); if (c.slug !== S.col.slug) { S.rows = []; loadCollection(c.slug).catch(fail); } },
-  }, c.name, h("span", { text: String(c.records) }))));
+  }, h("span", { class: "mi" }, stone(c.icon), c.name), h("span", { class: "n", text: String(c.records) }))));
 }
 
-// ---------- Rendering: rows ----------
+// ---------- Rendering: table and board ----------
 
-// The grouping property is left out: each field already says it.
+// The table shows the view's columns, title first. Status stays in, even when grouped by it: its cell carries the stone.
 const columns = () => (S.view.config?.columns ?? schema().map((p) => p.key)).map(propByKey)
-  .filter((p) => p && p.type !== "title" && p !== groupProp());
+  .filter((p) => p && p.type !== "title");
 
 function cellText(rec, p) {
   const v = valueOf(rec, p);
@@ -244,72 +259,86 @@ function cellText(rec, p) {
   return { text: String(v) };
 }
 
-// One quiet line under the title on a phone: the selects and dates that aren't the grouping.
-function metaLine(rec) {
-  const gp = groupProp();
-  const parts = [];
-  for (const p of columns()) {
-    if (p === gp || !["select", "status", "date"].includes(p.type)) continue;
-    const c = cellText(rec, p);
-    if (c.text) parts.push(c.over ? h("span", { class: "over", text: c.text }) : c.text);
+const gem = (mark) => h("span", { class: `gem ${mark}`, "aria-hidden": "true" });
+
+function cellEl(rec, p) {
+  if (p.type === "date") {
+    const v = valueOf(rec, p);
+    const c = v ? duePhrase(v) : { text: "" };
+    return h("span", { class: `td${c.over ? " over" : ""}`, title: v ? longDate(v) : null, text: c.text.replace(/^due /, "") }); // the column head already says Due
   }
-  return parts.flatMap((x, i) => (i ? [" · ", x] : [x]));
+  if (p.type === "status") {
+    const v = valueOf(rec, p);
+    return h("span", { class: "td st" }, v ? gem(markOf(rec)) : null, v ?? "");
+  }
+  const c = cellText(rec, p);
+  return h("span", { class: `td${c.over ? " over" : ""}`, title: p.type === "last_edited_time" ? (valueOf(rec, p) ? stamp(valueOf(rec, p)) : null) : null, text: c.text });
 }
 
 function rowEl(rec) {
-  const ageP = columns().find((p) => p.type === "last_edited_time");
-  return h("a", { class: "row", href: `/r/${rec.id}`, onclick: (e) => openFromList(e, rec.id) },
-    h("span", { class: `gem ${markOf(rec)}`, "aria-hidden": "true" }),
-    h("span", { class: "t", text: rec.title }),
-    h("span", { class: "m" }, metaLine(rec)),
-    ageP ? h("span", { class: "age", title: ageP.name, text: cellText(rec, ageP).text }) : null,
-    columns().map((p) => { const c = cellText(rec, p); return h("span", { class: `c${c.over ? " over" : ""}`, text: c.text }); }),
-  );
+  return h("a", { class: "tr", href: `/r/${rec.id}`, onclick: (e) => openFromList(e, rec.id) },
+    h("span", { class: "td t" }, h("span", { class: "clamp", text: rec.title })),
+    columns().map((p) => cellEl(rec, p)));
 }
+
+// A card: the title, then one quiet line of the selects, dates and age. The column already says the status.
 function cardEl(rec) {
+  const gp = groupProp();
+  const parts = [];
+  for (const p of schema()) {
+    if (p === gp || p.type === "title" || !["select", "status", "date", "last_edited_time"].includes(p.type)) continue;
+    if (S.view.config?.columns && !S.view.config.columns.includes(p.key) && p.type !== "last_edited_time") continue;
+    const c = cellText(rec, p);
+    if (c.text) parts.push(c.over ? h("span", { class: "over", text: c.text }) : c.text);
+  }
   return h("a", { class: "card", href: `/r/${rec.id}`, onclick: (e) => openFromList(e, rec.id) },
-    h("span", { class: `gem ${markOf(rec)}`, "aria-hidden": "true" }),
     h("span", { class: "t", text: rec.title }),
-    h("span", { class: "m" }, metaLine(rec)));
+    parts.length ? h("span", { class: "m" }, parts.flatMap((x, i) => (i ? [" · ", x] : [x]))) : null);
 }
+
 function openFromList(e, id) {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
   e.preventDefault();
   openRecord(id, { push: true });
 }
 
-const field = (g, kids) => h("section", { class: `fld${g.wait ? " wait" : ""}`, "aria-label": g.name },
-  h("div", { class: "fld-h" }, h("h2", { text: g.name }), h("span", { class: "n", text: String(g.rows.length) })),
-  kids);
+const groupHead = (g, tag = "div") => h(tag, { class: "gh" },
+  g.mark !== undefined ? gem(g.mark) : null, h("h2", { text: g.name }), h("span", { class: "n", text: String(g.rows.length) }));
+
+function markOfGroup(name) {
+  const sp = statusProp(), gp = groupProp();
+  if (!sp || gp !== sp) return undefined;
+  return markOf({ properties: { [sp.name]: name } });
+}
+
+function table(gs) {
+  const cols = columns();
+  return h("div", { class: "grid-wrap" },
+    h("div", { class: "grid", role: "table", "aria-label": S.col.name, style: `--nc:${cols.length}` },
+      h("div", { class: "tr th", role: "row" }, h("span", { class: "td t", text: propByKey("title")?.name ?? "Title" }), cols.map((p) => h("span", { class: "td", text: p.name }))),
+      gs.map((g) => h("section", { class: "grp", "aria-label": g.name },
+        groupHead({ ...g, mark: markOfGroup(g.name) }),
+        g.rows.length ? g.rows.map(rowEl) : h("p", { class: "empty", text: "Nothing here." })))));
+}
+
+function board(gs) {
+  return h("div", { class: "board" },
+    gs.map((g) => h("section", { class: "col", "aria-label": g.name },
+      groupHead({ ...g, mark: markOfGroup(g.name) }),
+      g.rows.length ? g.rows.map(cardEl) : h("p", { class: "empty", text: "Nothing here." }))));
+}
 
 function render() {
   if (!S.col) return;
-  const main = $("main");
-  const board = S.view.kind === "board";
-  const gs = groups(S.rows);
-  const closedGroups = S.showClosed && S.closed ? groupClosed() : [];
-  let body;
-  if (board) {
-    body = h("div", { class: "board", style: `--n:${Math.max(gs.length, 1)}` },
-      gs.map((g) => field(g, g.rows.length ? g.rows.map(cardEl) : h("p", { class: "empty", text: "Nothing here." }))));
-  } else {
-    const cols = columns();
-    body = h("div", { class: "tbl", style: `--nc:${cols.length}` },
-      h("div", { class: "thead", "aria-hidden": "true" }, h("span", { text: propByKey("title")?.name ?? "Title" }), cols.map((p) => h("span", { text: p.name }))),
-      gs.map((g) => field(g, g.rows.length ? g.rows.map(rowEl) : h("p", { class: "empty", text: "Nothing here." }))));
-  }
-  const closedEls = closedGroups.length
-    ? h("div", { class: board ? "board" : "tbl", style: board ? `--n:${closedGroups.length}` : `--nc:${columns().length}` },
-      closedGroups.map((g) => field(g, g.rows.map(board ? cardEl : rowEl))))
-    : null;
-  main.replaceChildren(...[
+  const isBoard = S.view.kind === "board";
+  const gs = [...groups(S.rows), ...(S.showClosed && S.closed ? groupClosed() : [])];
+  $("main").replaceChildren(...[
     !S.rows.length && !S.closedTotal ? h("p", { class: "empty", text: "Nothing kept here yet." }) : null,
-    body,
+    isBoard ? board(gs) : table(gs),
     S.closedTotal ? h("button", {
       class: "quiet closed-link",
       onclick: async () => { S.showClosed = !S.showClosed; if (S.showClosed && !S.closed) await loadClosed(true).catch(fail); render(); },
     }, S.showClosed ? "Hide closed" : `Closed (${S.closedTotal})`) : null,
-    closedEls,
     S.showClosed && S.closedNext ? h("button", { class: "quiet more", onclick: async () => { await loadClosed(false).catch(fail); render(); } }, "Show more closed") : null,
   ].filter(Boolean));
 }
@@ -353,8 +382,8 @@ function newRecord() {
 function showSheet(content) {
   const sh = $("sheet");
   sh.replaceChildren(h("div", { class: "sheet-bar" },
-    h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => closeSheet() }, icon(matchMedia("(min-width: 900px)").matches ? "close" : "back")),
-    h("span", { class: "crumb", text: S.col?.name ?? "" }),
+    h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => closeSheet() }, icon(matchMedia("(min-width: 900px)").matches ? "x" : "arrow-left")),
+    h("span", { class: "crumb" }, S.col ? stone(S.col.icon) : null, S.col?.name ?? ""),
     h("span", { class: "saved", id: "saved", role: "status" })), content);
   sh.hidden = false; $("scrim").hidden = false;
   document.body.style.overflow = "hidden";
@@ -421,7 +450,7 @@ function propEl(p, rec) {
     return h("div", { class: "prop" }, lab, inp);
   }
   if (p.type === "url") {
-    const go = h("a", { class: "icon-btn", href: v || null, target: "_blank", rel: "noopener", "aria-label": `Open ${p.name}`, hidden: !v }, icon("open"));
+    const go = h("a", { class: "icon-btn", href: v || null, target: "_blank", rel: "noopener", "aria-label": `Open ${p.name}`, hidden: !v }, icon("arrow-square-out"));
     const inp = h("input", { id, type: "url", inputmode: "url", value: v ?? "", placeholder: "Empty",
       oninput: (e) => { const val = e.target.value.trim(); go.hidden = !val; if (val) go.href = val; change(`p.${p.key}`, val || null, 1200); }, onblur: () => flush() });
     return h("div", { class: "prop" }, lab, h("div", { class: "with" }, inp, go));
