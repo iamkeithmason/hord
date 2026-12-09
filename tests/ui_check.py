@@ -118,7 +118,7 @@ FAKE = r"""
     children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: pages.filter((g) => g.parent === k.id).length })) });
   let colPinned = true;
   const outline = () => ({
-    areas: areas.map((a) => ({ ...a, collections: [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
+    areas: areas.map((a) => ({ ...a, collections: a.made ?? [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
       .map((p) => ({ id: p.id, title: p.title, children: pages.filter((k) => k.parent === p.id).length })) })),
     loose: [{ ...col, pinned: colPinned, views }, scratch],
     pinned: [...(colPinned ? [{ kind: "collection", id: "parked-actions", title: "Parked actions", icon: "push-pin" }] : []),
@@ -145,6 +145,11 @@ FAKE = r"""
       const p = { id: pid(++pn), area: parent ? parent.area : b.area, parent: parent ? parent.id : null, title: b.title, body: b.body || "",
         pinned: false, created_at: "%(today)sT12:00:00Z", updated_at: "%(today)sT12:00:00Z" };
       pages.push(p); return pageOut(p);
+    }
+    if (action === "create_collection") {
+      const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      areas.find((a) => a.slug === b.area).made = [{ slug, name: b.name, icon: b.shape === "tasks" ? "check-square" : "table", records: 0, area: b.area, views: [] }];
+      return { slug, name: b.name, area: b.area };
     }
     if (action === "column") {
       const p = schema.find((x) => x.key === b.key);
@@ -539,6 +544,32 @@ def run():
                     page.keyboard.press("Escape")
                 check(not errors, f"{label}: no script errors {errors[:2]}")
                 ctx.close()
+        # HORD-20: a new table from an area.
+        for w in (1280, 390):
+            label = f"{w} new table"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/a/work")
+            page.click("#new-table-btn")
+            page.wait_for_selector("#new-table #table-name")
+            check(page.locator("#table-make").is_disabled(), f"{label}: a table needs a name first")
+            page.fill("#table-name", "Reading list")
+            page.click('#new-table .shape-opt:has-text("Tasks")')
+            audit(page, f"{label} sheet")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"new-table-{w}-light.png"))
+            page.click("#table-make")
+            page.wait_for_url("**/c/reading-list")
+            made = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'create_collection').pop()")
+            check(made.get("name") == "Reading list" and made.get("area") == "work" and made.get("shape") == "tasks", f"{label}: the table is made in its area with its shape")
+            page.go_back()  # in the app, so the fake keeps the new table
+            page.wait_for_selector('#main [aria-label="Tables"] a:has-text("Reading list")')
+            check(True, f"{label}: the area lists the new table")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-17: cells edit in place; the title still opens the row.
         for w in (1280, 390):
             label = f"{w} cells"

@@ -250,3 +250,10 @@ export function newKey(name: string, schema: { key: string }[]): string {
   return key;
 }
 
+// A web-safe slug from a table's name, unique among tables.
+export function newSlug(name: string, taken: string[]): string {
+  const base = fold(name).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "table";
+  let slug = base, n = 2;
+  while (taken.includes(slug)) slug = `${base}-${n++}`;
+  return slug;
+}
