@@ -13,6 +13,8 @@ import { MoveSheet } from "@/components/MoveSheet";
 import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
 import { EDITABLE, EditCell } from "@/components/EditCell";
 import { ViewSheet } from "@/components/ViewSheet";
+import { ColumnMenu } from "@/components/ColumnMenu";
+import { useWide } from "@/lib/wide";
 
 const PAGE = 100;
 
@@ -33,6 +35,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [picking, setPicking] = useState(false);
   const [colTarget, setColTarget] = useState<ColumnTarget | null>(null);
   const [colOpen, setColOpen] = useState(false);
+  const wide = useWide();
   const [viewOpen, setViewOpen] = useState<"edit" | "new" | null>(null);
   const editColumn = (t: ColumnTarget) => { setColTarget(t); setColOpen(true); };
   const summary = collectionOf(outline, slug);
@@ -144,7 +147,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     setCol(c); setView(v);
     await loadRows(c, v);
   }
-  const colHead = (p: PropDef, extra = "") => (
+  const order = cols.map((p) => p.key);
+  const colHead = (p: PropDef, extra = "") => wide ? (
+    <ColumnMenu key={p.key} col={col} view={view} prop={p} order={order} extra={extra} onChanged={columnsChanged} openSheet={editColumn} />
+  ) : (
     <span key={p.key} className={`td colh${extra}`} role="columnheader">
       <button type="button" aria-label={`${p.name}, column options`} onClick={() => editColumn({ kind: "edit", prop: p })}><span className="lbl">{p.name}</span></button>
     </span>
@@ -262,7 +268,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>
         <button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button>
       </TopBar>
-      {view.kind !== "board" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} onChanged={columnsChanged} />}
+      {view.kind !== "board" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} order={cols.map((p) => p.key)} onChanged={columnsChanged} />}
       <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
