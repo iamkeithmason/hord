@@ -171,8 +171,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const gs: RowGroup[] = rows ? [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])] : [];
 
   const groupHead = (g: RowGroup) => (
-    <div className="gh">{g.mark !== undefined && <Gem mark={g.mark} />}<h2>{g.name}</h2><span className="n">{g.rows.length}</span></div>
+    <div className="gh">{g.mark !== undefined && <Gem mark={g.mark} />}<h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></div>
   );
+  // A group of options wears the same pill as its cells, so the heading and the column read as one (Keith, 9 Dec).
+  const headPill = (g: RowGroup): PropDef | null => g.mark !== undefined ? statusProp(col) ?? null
+    : gp?.type === "select" && gp.options?.some((o) => o.name === g.name) ? gp : null;
 
   // What a cell shows; editable cells wrap it in a button that opens their editor.
   const shown = (rec: Rec, p: PropDef): { node: ReactNode; cls: string; title?: string } => {

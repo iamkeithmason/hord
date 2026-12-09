@@ -341,6 +341,19 @@ def run():
                 check(st > 50, f"{label}: the collection icon draws")
                 if w >= 900:
                     check(page.locator("#tree .tree-view").count() == len(VIEWS), f"{label}: the tree lists the table's views beneath it")
+                    # Keith's notes, 9 Dec: one active row; views sit a step in from their table; folding them makes the table active.
+                    cur = page.eval_on_selector_all("#tree [aria-current]", "els => els.map(e => e.textContent.trim())")
+                    check(cur == ["Open"], f"{label}: the tree marks one row, the open view ({cur})")
+                    ix = page.evaluate("(() => { const x = (s) => document.querySelector(s).querySelector('svg').getBoundingClientRect().left; return [x('#tree .tree-row a[href=\"/c/parked-actions\"]'), x('#tree .tree-view')]; })()")
+                    check(ix[1] - ix[0] >= 10, f"{label}: views sit a step in from their table ({ix})")
+                    page.click('#tree .disc[aria-expanded="true"]')
+                    cur = page.eval_on_selector_all("#tree [aria-current]", "els => els.map(e => e.textContent.trim())")
+                    check(cur == ["Parked actions"] and page.locator("#tree .tree-view").count() == 0, f"{label}: with its views folded the table is the active row ({cur})")
+                    page.click('#tree .disc[aria-expanded="false"]')
+                    # The title's icon buttons and the view tools share one size and one right edge.
+                    rows = page.evaluate("""(() => { const r = (sel) => [...document.querySelectorAll(sel)].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.right)]; });
+                      return [r('#pin-btn, #move-btn'), r('.views .view-tool')]; })()""")
+                    check(rows[0] and rows[1] and rows[0][-1] == rows[1][-1] and {w for w, _ in rows[0] + rows[1]} == {rows[0][0][0]}, f"{label}: the two rows of icons line up ({rows})")
                 if w == 1280 and scheme == "light":
                     # HORD-20: the stone opens the picker; a word narrows it; a tap sets it.
                     page.click("#col-icon")
@@ -375,6 +388,9 @@ def run():
                 check(page.locator(".tr.row .gem").count() == 0 and page.locator(".tr.row .td.st .pill").count() == page.locator(".tr.row .td.st").count(), f"{label}: each status shows as a pill (HORD-45)")
                 cut = page.eval_on_selector_all(".tr.row .pill-t", "els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)")
                 check(not cut, f"{label}: every pill shows its whole value ({cut[:3]})")
+                same = page.evaluate("""[...document.querySelectorAll('main .grp')].every((g) => { const h = g.querySelector('.gh h2 .pill'), c = g.querySelector('.tr.row .td.st .pill');
+                  return h && (!c || getComputedStyle(h).backgroundColor === getComputedStyle(c).backgroundColor); })""")
+                check(same, f"{label}: each group heading wears its cells' pill")
                 tones = page.eval_on_selector_all(".tr.row .td.st .pill", "els => [...new Set(els.map(e => getComputedStyle(e).backgroundColor))]")
                 check(len(tones) >= 2, f"{label}: statuses wear different tints ({len(tones)})")
                 if w >= 900:
