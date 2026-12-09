@@ -17,7 +17,7 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   if (v === undefined || v === null || v === "") return { text: "" };
   if (p.type === "date") return duePhrase(v);
   if (p.type === "last_edited_time" || p.type === "created_time") return { text: age(v) };
-  if (p.type === "number") return { text: String(v) };
+  if (p.type === "number" || p.type === "product") return { text: String(v) };
   if (p.type === "url") { try { return { text: new URL(v).hostname }; } catch { return { text: v }; } }
   return { text: String(v) };
 }

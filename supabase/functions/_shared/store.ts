@@ -2,7 +2,7 @@
 // so validation, the event log and the write cap apply the same way to Claude and to the app.
 import postgres from "npm:postgres@3.4.4";
 import {
-  Clause, fold, groupOf, HordError, snippet, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
+  Clause, fold, groupOf, HordError, NUMERIC, snippet, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
 } from "./model.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
@@ -48,6 +48,8 @@ export function recordOut(r: any, c: Collection | null, fields?: string[]) {
     if (p.type === "title") continue;
     if (p.type === "created_time") props[p.name] = new Date(r.created_at).toISOString();
     else if (p.type === "last_edited_time") props[p.name] = new Date(r.updated_at).toISOString();
+    else if (p.type === "unique_id") { if (r.num) props[p.name] = `${p.prefix ?? "ID"}-${r.num}`; }
+    else if (p.type === "product") { const v = productOf(r.props, p.of ?? []); if (v !== null) props[p.name] = v; }
     else if (r.props?.[p.key] !== undefined && r.props?.[p.key] !== null) props[p.name] = r.props[p.key];
   }
   return {
@@ -61,8 +63,17 @@ export function recordOut(r: any, c: Collection | null, fields?: string[]) {
   };
 }
 
+// The product of number properties; empty when any of them is.
+export function productOf(props: Record<string, unknown> | null, keys: string[]): number | null {
+  if (!keys.length) return null;
+  let v = 1;
+  for (const k of keys) { const n = props?.[k]; if (typeof n !== "number") return null; v *= n; }
+  return Math.round(v * 1000) / 1000;
+}
+
 function expr(t: Target, type: string) {
   if (t.kind === "column") return sql`r.${sql(t.column)}`;
+  if (t.kind === "product") return t.keys.map((k) => sql`(r.props->>${k})::numeric`).reduce((a, b) => sql`${a} * ${b}`);
   if (type === "number") return sql`(r.props->>${t.key})::numeric`;
   if (type === "date") return sql`(r.props->>${t.key})::date`;
   return sql`(r.props->>${t.key})`;
@@ -72,8 +83,9 @@ function clauseSql(c: Clause) {
   const isTime = c.type === "created_time" || c.type === "last_edited_time";
   const e = isTime ? sql`(${expr(c.target, c.type)} at time zone 'Europe/London')::date` : expr(c.target, c.type);
   const v = c.values[0];
-  const val = c.type === "number" ? sql`${v}::numeric` : (c.type === "date" || isTime) ? sql`${v}::date` : sql`${v}::text`;
-  const arr = c.type === "number" ? sql`${sql.array(c.values as number[])}::numeric[]` : sql`${sql.array(c.values.map(String))}::text[]`;
+  const num = NUMERIC.includes(c.type);
+  const val = num ? sql`${v}::numeric` : (c.type === "date" || isTime) ? sql`${v}::date` : sql`${v}::text`;
+  const arr = num ? sql`${sql.array(c.values as number[])}::numeric[]` : sql`${sql.array(c.values.map(String))}::text[]`;
   switch (c.op) {
     case "is": return sql`${e} = ${val}`;
     case "is_not": return sql`${e} is distinct from ${val}`;
@@ -104,7 +116,7 @@ export async function queryRecords(c: Collection, args: { filter?: any; sort?: a
   const offset = Math.max(Number(args.offset ?? 0) | 0, 0);
   const where = clauses.map(clauseSql).reduce((acc, w) => sql`${acc} and ${w}`, sql`r.collection_id = ${c.id}`);
   const rows = await sql`
-    select r.id, r.title, r.props, r.created_at, r.updated_at, count(*) over () as total
+    select r.id, r.title, r.props, r.num, r.created_at, r.updated_at, count(*) over () as total
     from hord.records r where ${where} order by ${orderSql(sorts)} limit ${limit} offset ${offset}`;
   const total = rows.length ? Number(rows[0].total) : 0;
   const fields = args.fields?.map((f) => c.schema.find((p) => fold(p.key) === fold(f) || fold(p.name) === fold(f))?.key ?? f);
@@ -134,7 +146,7 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
     (acc, t) => sql`${acc} and r.search_text ~ ${"\\m" + reEscape(t) + "\\M"}`,
     c ? sql`r.collection_id = ${c.id}` : sql`true`,
   );
-  const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.body as text, r.created_at, r.updated_at, a.slug as area_slug
+  const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.num, r.body as text, r.created_at, r.updated_at, a.slug as area_slug
     from hord.records r left join hord.areas a on a.id = r.area_id
     where ${where} order by r.updated_at desc limit 300`;
   const score = (r: any) => {
@@ -151,6 +163,14 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
 
 
 export async function fetchRecord(ref: string) {
+  const short = String(ref ?? "").trim().match(/^([a-z]+)-(\d+)$/i);
+  if (short) {
+    const [hit] = await sql`select r.id from hord.records r join hord.collections c on c.id = r.collection_id
+      where r.num = ${Number(short[2])} and exists (select 1 from jsonb_array_elements(c.schema) p
+        where p->>'type' = 'unique_id' and upper(p->>'prefix') = upper(${short[1]}))`;
+    if (!hit) throw new HordError(`Record ${ref} not found.`, "not_found");
+    ref = hit.id;
+  }
   const id = String(ref ?? "").match(UUID)?.[0];
   if (!id) throw new HordError(`"${ref}" isn't a record id or link.`);
   const [r] = await sql`select r.*, a.slug as area_slug from hord.records r left join hord.areas a on a.id = r.area_id where r.id = ${id}`;

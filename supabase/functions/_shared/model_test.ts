@@ -112,3 +112,16 @@ Deno.test("snippet: the words around the first match, markdown stripped, none wh
   assertEquals(snippet("", ["x"]), null);
   assertEquals(snippet("nothing here", ["absent"]), null);
 });
+
+Deno.test("product and unique_id: set automatically, filtered as numbers, short ids accepted", () => {
+  const schema: PropDef[] = [
+    { key: "title", name: "Feature", type: "title" }, { key: "impact", name: "Impact", type: "number" },
+    { key: "ice", name: "ICE Score", type: "product", of: ["impact"] }, { key: "id", name: "ID", type: "unique_id", prefix: "HORD" }];
+  assertThrows(() => validateProps(schema, { "ICE Score": 9 }, { partial: true }), HordError, "set automatically");
+  assertThrows(() => validateProps(schema, { ID: "HORD-1" }, { partial: true }), HordError, "set automatically");
+  const [ice] = normaliseFilter(schema, [{ key: "ICE Score", op: "after", value: 100 }], new Date());
+  assertEquals(ice.target, { kind: "product", keys: ["impact"] });
+  const [id] = normaliseFilter(schema, [{ key: "id", op: "is", value: "HORD-12" }], new Date());
+  assertEquals([id.target, id.values], [{ kind: "column", column: "num" }, [12]]);
+  assertEquals(normaliseSort(schema, [{ key: "ICE Score", dir: "desc" }])[0].target, { kind: "product", keys: ["impact"] });
+});
