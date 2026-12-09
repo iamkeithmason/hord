@@ -146,6 +146,34 @@ FAKE = r"""
         pinned: false, created_at: "%(today)sT12:00:00Z", updated_at: "%(today)sT12:00:00Z" };
       pages.push(p); return pageOut(p);
     }
+    if (action === "column") {
+      const p = schema.find((x) => x.key === b.key);
+      if (b.op === "add") {
+        const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: b.type, ...(b.options ? { options: b.options.map((o) => ({ name: o })) } : {}) };
+        const at = b.beside ? schema.findIndex((x) => x.key === b.beside) : -1;
+        schema.splice(at < 0 ? schema.length : b.side === "left" ? at : at + 1, 0, def);
+        for (const v of views) if (v.config.columns) { const i = v.config.columns.indexOf(b.beside); v.config.columns.splice(i < 0 ? v.config.columns.length : b.side === "left" ? i : i + 1, 0, def.key); }
+        return { column: def };
+      }
+      if (b.op === "rename") { p.name = b.name; return { column: p }; }
+      if (b.op === "hide" || b.op === "show") {
+        const v = views.find((x) => x.id === b.view);
+        const cols = (v.config.columns ?? schema.map((x) => x.key)).filter((k) => k !== b.key);
+        if (b.op === "show") cols.push(b.key);
+        v.config.columns = schema.map((x) => x.key).filter((k) => cols.includes(k));
+        return { columns: v.config.columns };
+      }
+      if (b.op === "retype") {
+        const vals = recs.map((r) => r.props[b.key]).filter((x) => x !== undefined && x !== null && x !== "");
+        const fits = (x) => b.type === "number" ? Number.isFinite(Number(x)) : b.type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(x) : true;
+        const keep = vals.filter(fits).length, lose = vals.length - keep;
+        if (!b.confirm) return { keep, lose, dry_run: true };
+        for (const r of recs) if (r.props[b.key] !== undefined && !fits(r.props[b.key])) delete r.props[b.key];
+        p.type = b.type; delete p.options;
+        return { column: p, keep, lose };
+      }
+      throw new Error("Unknown column op.");
+    }
     if (action === "set_icon") {
       if (b.id) { const pg = pages.find((x) => x.id === b.id); pg.icon = b.icon; return { id: b.id, icon: b.icon }; }
       if (b.area) { areas.find((a) => a.slug === b.area).icon = b.icon; return { area: b.area, icon: b.icon }; }
@@ -511,6 +539,68 @@ def run():
                     page.keyboard.press("Escape")
                 check(not errors, f"{label}: no script errors {errors[:2]}")
                 ctx.close()
+        # HORD-4: shape the table's columns from its header, on a computer and on a phone.
+        for w in (1280, 390):
+            label = f"{w} columns"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main a.tr")
+            heads = lambda: page.eval_on_selector_all(".th .colh button .lbl", "els => els.map(e => e.textContent)")
+            check(heads() == ["Action", "Project", "Status", "Due", "Last touched"], f"{label}: the header names are buttons ({heads()})")
+            page.click('.th button[aria-label="Due, column options"]')
+            page.wait_for_selector("#column #col-name-input")
+            audit(page, f"{label} column sheet")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"column-{w}-light.png"))
+            page.fill("#col-name-input", "Due by")
+            page.press("#col-name-input", "Enter")
+            page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Due by')")
+            check("Due by" in heads(), f"{label}: a column renames")
+            # Insert right of Project: a new select column lands beside it.
+            page.click('.th button[aria-label="Project, column options"]')
+            page.click("#col-right")
+            page.fill("#col-new-name", "Size")
+            page.click('#column .type-opt:has-text("Select")')
+            page.fill("#col-options", "Small\nLarge")
+            audit(page, f"{label} new column")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"column-new-{w}-light.png"))
+            page.click("#col-add")
+            page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Size')")
+            check(heads()[:3] == ["Action", "Project", "Size"], f"{label}: insert right puts the column beside Project ({heads()[:3]})")
+            added = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'column' && c.op === 'add').pop()")
+            check(added.get("options") == ["Small", "Large"] and added.get("type") == "select", f"{label}: a select column sends its options")
+            # Hide in this view, then show it again from +.
+            page.click('.th button[aria-label="Size, column options"]')
+            page.click("#col-hide")
+            page.wait_for_function("![...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Size')")
+            check("Size" not in heads(), f"{label}: a column hides in this view")
+            page.click("#col-plus")
+            page.wait_for_selector('#column [aria-label="Hidden in this view"] button:has-text("Size")')
+            check(True, f"{label}: + lists the hidden columns")
+            page.click('#column [aria-label="Hidden in this view"] button:has-text("Size")')
+            page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Size')")
+            check(heads()[:3] == ["Action", "Project", "Size"], f"{label}: a hidden column shows again in its place")
+            # Retype Project (names) to a number: nothing fits, so Hord says so and waits for a yes.
+            page.click('.th button[aria-label="Project, column options"]')
+            page.click('#column .type-opt:has-text("Number")')
+            page.wait_for_selector("#col-check")
+            txt = page.inner_text("#col-check")
+            check("won't fit" in txt and "cleared" in txt, f"{label}: a type change warns before clearing ({txt!r})")
+            check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'retype' && c.confirm).length") == 0, f"{label}: nothing changes before the yes")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"column-retype-{w}-light.png"))
+            page.click("#col-retype")
+            page.wait_for_selector("#column", state="detached")
+            check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'retype' && c.confirm).length") == 1, f"{label}: the yes changes the type")
+            # Worked-out columns can't change type.
+            page.click('.th button[aria-label="Last touched, column options"]')
+            page.wait_for_selector("#col-auto")
+            check(page.locator("#column .type-opt").count() == 0, f"{label}: a worked-out column keeps its type")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         browser.close()
     print(f"\n{'All checks pass.' if not FAILS else str(len(FAILS)) + ' failed.'}  Screens: {SHOTS}")
     return 1 if FAILS else 0

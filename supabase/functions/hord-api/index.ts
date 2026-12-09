@@ -8,6 +8,7 @@ import {
   Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, updateRecord,
 } from "../_shared/store.ts";
+import { editColumn } from "../_shared/columns.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
 const APP: Actor = { actor: "keith", via: "app" };
@@ -40,6 +41,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   move: async (b) => move(b, APP),
   pin: async (b) => setPinned(b, APP),
   set_icon: async (b) => setIcon(b, APP),
+  column: async (b) => editColumn(b, APP),
   create: async (b) => createRecords(await getCollection(b.collection), b.records, APP),
   update: async (b) => {
     const out: any = await updateRecord(b.id, b, APP);

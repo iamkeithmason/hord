@@ -1,0 +1,127 @@
+// Columns (HORD-4): Keith shapes a table's columns from its header in the app. Kept apart from store.ts so the store
+// stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
+import { convertValue, fold, HordError, newKey, PropDef } from "./model.ts";
+import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./store.ts";
+
+// Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
+// Hiding belongs to one view, as in Notion; the column and its values stay. A new column joins every view that lists its columns.
+
+export const NEW_COLUMN_TYPES = ["text", "number", "select", "date", "url"];
+
+export async function editColumn(args: {
+  collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
+  beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean;
+}, who: Actor) {
+  const c = await getCollection(String(args.collection ?? ""));
+  const schema: PropDef[] = [...c.schema];
+  const cleanName = (n: unknown) => {
+    const s = String(n ?? "").trim();
+    if (!s) throw new HordError("A column needs a name.");
+    if (s.length > 60) throw new HordError("Column names are 60 characters at most.");
+    return s;
+  };
+  const find = (k: unknown) => {
+    const p = schema.find((x) => x.key === k);
+    if (!p) throw new HordError(`Unknown column "${k}".`, "not_found");
+    return p;
+  };
+  const views = await getViews(c.id);
+
+  if (args.op === "add") {
+    const name = cleanName(args.name);
+    if (schema.some((p) => fold(p.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
+    const type = String(args.type ?? "text");
+    if (!NEW_COLUMN_TYPES.includes(type)) throw new HordError(`A new column is one of: ${NEW_COLUMN_TYPES.join(", ")}.`);
+    const def: PropDef = { key: newKey(name, schema), name, type: type as PropDef["type"] };
+    if (type === "select") {
+      const names = [...new Set((args.options ?? []).map((o) => String(o).trim()).filter(Boolean))];
+      if (!names.length) throw new HordError("A select column needs at least one option.");
+      if (names.length > 50) throw new HordError("A select column takes 50 options at most.");
+      def.options = names.map((n) => ({ name: n.slice(0, 60) }));
+    }
+    const at = args.beside ? schema.findIndex((p) => p.key === args.beside) : -1;
+    if (args.beside && at < 0) throw new HordError(`Unknown column "${args.beside}".`, "not_found");
+    schema.splice(at < 0 ? schema.length : args.side === "left" ? at : at + 1, 0, def);
+    await saveSchema(c, schema);
+    for (const v of views) {
+      const cols: string[] | undefined = v.config?.columns;
+      if (!cols) continue;
+      const i = args.beside ? cols.indexOf(args.beside) : -1;
+      const next = [...cols];
+      next.splice(i < 0 ? next.length : args.side === "left" ? i : i + 1, 0, def.key);
+      await saveViewColumns(v.id, next);
+    }
+    await logEvent(who, "column_add", null, c.id, { key: def.key, type });
+    return { collection: c.slug, column: def };
+  }
+
+  if (args.op === "rename") {
+    const p = find(args.key);
+    const name = cleanName(args.name);
+    if (schema.some((x) => x !== p && fold(x.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
+    const i = schema.indexOf(p);
+    schema[i] = { ...p, name };
+    await saveSchema(c, schema);
+    await logEvent(who, "column_rename", null, c.id, { key: p.key, from: p.name, to: name });
+    return { collection: c.slug, column: schema[i] };
+  }
+
+  if (args.op === "hide" || args.op === "show") {
+    const p = find(args.key);
+    if (p.type === "title") throw new HordError("The title column always shows.");
+    const v = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to change.", "not_found");
+    const cols: string[] = v.config?.columns ?? schema.map((x) => x.key);
+    let next = cols.filter((k) => k !== p.key);
+    if (args.op === "show") {
+      // Back where it sits among the table's columns.
+      const order = schema.map((x) => x.key);
+      next = [...next, p.key].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
+    await saveViewColumns(v.id, next);
+    await logEvent(who, `column_${args.op}`, null, c.id, { key: p.key, view: v.id });
+    return { collection: c.slug, view: v.id, columns: next };
+  }
+
+  if (args.op === "retype") {
+    const p = find(args.key);
+    const type = String(args.type ?? "");
+    if (!NEW_COLUMN_TYPES.includes(p.type)) throw new HordError(`${p.name} can't change type.`);
+    if (!NEW_COLUMN_TYPES.includes(type)) throw new HordError(`A column can become one of: ${NEW_COLUMN_TYPES.join(", ")}.`);
+    if (type === p.type) throw new HordError(`${p.name} is already that type.`);
+    const used = views.find((v: any) => v.config?.group_by === p.key || (v.config?.filter ?? []).some((f: any) => f?.key === p.key));
+    if (used) throw new HordError(`The ${used.name} view groups or filters by ${p.name}, so it keeps its type.`);
+    const recs = await sql`select id, props->${p.key} as v from hord.records where collection_id = ${c.id} and props ? ${p.key}`;
+    const plan = recs.map((r: any) => ({ id: r.id, v: convertValue(r.v, type) }));
+    const lost = plan.filter((x) => x.v === undefined).length;
+    const def: PropDef = { key: p.key, name: p.name, type: type as PropDef["type"] };
+    if (type === "select") {
+      const names = [...new Set([...(args.options ?? []), ...plan.map((x) => x.v)].filter((x) => x !== undefined).map((x) => String(x).trim()).filter(Boolean))];
+      if (names.length > 50) throw new HordError(`${p.name} holds ${names.length} different values; a select takes 50 options at most.`);
+      if (!names.length) throw new HordError("A select column needs at least one option.");
+      def.options = names.map((n) => ({ name: n.slice(0, 60) }));
+    }
+    // A dry run first: the app shows how many values won't fit before anything is cleared.
+    if (!args.confirm) return { collection: c.slug, key: p.key, type, keep: plan.length - lost, lose: lost, dry_run: true };
+    await sql.begin(async (tx: any) => {
+      for (const x of plan) {
+        if (x.v === undefined) await tx`update hord.records set props = props - ${p.key} where id = ${x.id}`;
+        else await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, ${sql.json(x.v as any)}) where id = ${x.id}`;
+      }
+      const next = schema.map((x) => (x.key === p.key ? def : x));
+      await tx`update hord.collections set schema = ${sql.json(next as any)}, updated_at = now() where id = ${c.id}`;
+    });
+    await logEvent(who, "column_retype", null, c.id, { key: p.key, from: p.type, to: type, kept: plan.length - lost, cleared: lost });
+    return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
+  }
+
+  throw new HordError("op is add, rename, retype, hide or show.");
+}
+
+async function saveSchema(c: Collection, schema: PropDef[]) {
+  await sql`update hord.collections set schema = ${sql.json(schema as any)}, updated_at = now() where id = ${c.id}`;
+}
+
+async function saveViewColumns(viewId: string, columns: string[]) {
+  await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{columns}', ${sql.json(columns as any)}) where id = ${viewId}`;
+}
