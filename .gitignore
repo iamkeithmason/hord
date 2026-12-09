@@ -6,3 +6,4 @@ ops/consumers-before.md
 .env.*
 node_modules/
 tests/screens/
+tests/design-inventory.json
