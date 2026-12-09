@@ -15,7 +15,7 @@ const buttonVariants = cva(
         link: "bg-transparent text-muted-foreground underline underline-offset-3",
       },
       size: {
-        default: "min-h-11 px-[18px]",
+        default: "min-h-11 px-4",
         icon: "size-11 p-0",
       },
     },

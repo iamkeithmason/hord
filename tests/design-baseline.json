@@ -1,27 +1,7 @@
 {
  "type": [],
  "icon": [],
- "spacing": [
-  "10px",
-  "8px",
-  "6px",
-  "2px",
-  "4px",
-  "9px",
-  "18px",
-  "20px",
-  "110px",
-  "11px",
-  "14px",
-  "24px",
-  "19px",
-  "4.75px",
-  "40px",
-  "34px",
-  "24.7px",
-  "15px",
-  "26px"
- ],
+ "spacing": [],
  "colour": [
   "fill rgb(0,0,0)",
   "shadow rgb(0,0,0) alpha 0px 4px 14px 0px",
@@ -38,7 +18,11 @@
  ],
  "exceptions": {
   "spacing": {
-   "12px": "Already rendered; the check had counted it as the --r corner token. Goes when the spacing scale names it."
+   "110px": "Bottom clearance so the last row clears the floating add button (56 + 20 + room); layout, not rhythm.",
+   "19px": "Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm.",
+   "4.75px": "Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm.",
+   "24.7px": "Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm.",
+   "15px": "A table inside reading text keeps its 1em bottom margin at Body size. Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm."
   }
  },
  "_note": "Design values today that are not tokens. This list may only shrink. See tests/design_check.py."
