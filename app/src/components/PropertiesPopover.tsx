@@ -8,6 +8,7 @@ import type { Collection, PropDef, View } from "@/lib/types";
 import { typeIcon } from "./ColumnMenu";
 import { Icon } from "./icons";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { Tip } from "./ui/tooltip";
 
 export function PropertiesPopover({ col, view, shown, hidden, onChanged }: {
   col: Collection; view: View; shown: PropDef[]; hidden: PropDef[]; onChanged: () => Promise<void>;
@@ -34,9 +35,9 @@ export function PropertiesPopover({ col, view, shown, hidden, onChanged }: {
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
+      <Tip label="Properties"><PopoverTrigger asChild>
         <button type="button" className="view-tool" id="props-btn" aria-label="Properties: show, hide and order columns"><Icon name="list-checks" /></button>
-      </PopoverTrigger>
+      </PopoverTrigger></Tip>
       <PopoverContent id="props" className="props-pop" align="end" aria-label="Properties">
         <h3 className="k">Shown in {view.name}</h3>
         <ul className="props-list" onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, null)}>

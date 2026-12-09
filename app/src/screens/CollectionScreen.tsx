@@ -18,6 +18,7 @@ import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
 import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
+import { Tip } from "@/components/ui/tooltip";
 
 const PAGE = 100;
 
@@ -182,7 +183,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     }
     if (p.type === "status" || p.type === "select") return { node: v ? <Pill tone={pillTone(col, p, v)}>{v}</Pill> : "", cls: p.type === "status" ? "st" : "sel", title: v || undefined };
     const c = cellText(rec, p);
-    return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : undefined };
+    return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : c.text || undefined };
   };
 
   // Keep one cell's change: the row shows it at once, and goes back if Hord refuses it.
@@ -279,8 +280,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           ))}
           <span className="view-tools">
           {view.kind !== "board" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
-          <button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button>
-          {view.id !== "all" && <button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, table or board, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button>}
+          <Tip label="Add a view"><button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button></Tip>
+          {view.id !== "all" && <Tip label="View settings"><button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, table or board, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button></Tip>}
           </span>
         </nav>
         {view.id !== "all" && <ViewChips col={col} view={view} onChanged={columnsChanged} />}</>
@@ -289,9 +290,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))}
           trigger={<button type="button" id="col-icon" className="icon-btn stone-btn" aria-label="Change icon"><Stone name={col.icon} /></button>} /><span id="col-name">{col.name}</span></h1>
         <span className="spacer" />
-        <button type="button" className="icon-btn" id="pin-btn" aria-label={summary?.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!summary?.pinned} onClick={togglePin}>
-          {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>
-        <button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button>
+        <Tip label={summary?.pinned ? "Unpin" : "Pin to home"}><button type="button" className="icon-btn" id="pin-btn" aria-label={summary?.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!summary?.pinned} onClick={togglePin}>
+          {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button></Tip>
+        <Tip label="Move to an area"><button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button></Tip>
       </TopBar>
       {view.kind !== "board" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} order={cols.map((p) => p.key)} onChanged={columnsChanged} />}
       <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />

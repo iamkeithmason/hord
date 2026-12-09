@@ -373,6 +373,8 @@ def run():
                     href = page.get_attribute("#col-icon use.st", "href")
                     check(href and "/leaf.svg" in href, f"{label}: the new icon shows at once ({href})")
                 check(page.locator(".tr.row .gem").count() == 0 and page.locator(".tr.row .td.st .pill").count() == page.locator(".tr.row .td.st").count(), f"{label}: each status shows as a pill (HORD-45)")
+                cut = page.eval_on_selector_all(".tr.row .pill-t", "els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)")
+                check(not cut, f"{label}: every pill shows its whole value ({cut[:3]})")
                 tones = page.eval_on_selector_all(".tr.row .td.st .pill", "els => [...new Set(els.map(e => getComputedStyle(e).backgroundColor))]")
                 check(len(tones) >= 2, f"{label}: statuses wear different tints ({len(tones)})")
                 if w >= 900:
@@ -496,6 +498,12 @@ def run():
                 if w >= 900:
                     check(page.locator("#area-switch", has_text="Work").is_visible() and page.locator("#trail-now").is_visible(), f"{label}: the header shows Hord / area / the page (HORD-26)")
                     check(page.locator("#rail").is_visible() and page.locator("#tree").is_visible(), f"{label}: the rail and the tree sit beneath the header on a page (HORD-26)")
+                    # Every icon in the rail names a symbol its file holds (HORD-42: empty squares where #t was missing).
+                    missing = page.evaluate("""(async () => { const out = [];
+                      for (const u of document.querySelectorAll('#rail use')) { const [file, id] = u.getAttribute('href').split('#');
+                        const t = await (await fetch(file)).text(); if (!t.includes(`id="${id}"`)) out.push(u.getAttribute('href')); }
+                      return out; })()""")
+                    check(not missing and page.locator("#rail use").count() >= 3, f"{label}: every rail icon draws ({missing})")
                     hb = page.locator("#top").bounding_box(); rb = page.locator("#rail").bounding_box()
                     check(hb["x"] == 0 and hb["width"] >= w - 1 and rb["y"] >= hb["y"] + hb["height"] - 1, f"{label}: the header runs the full width, the rail beneath it")
                 else:
@@ -797,6 +805,16 @@ def run():
         page.goto(base + "/c/parked-actions")
         page.wait_for_selector("main .tr.row")
         heads = lambda: page.eval_on_selector_all(".th .colh button .lbl", "els => els.map(e => e.textContent)")
+        # HORD-44: one glyph size across the bar and the view tools; icon buttons name themselves on hover.
+        sizes = page.eval_on_selector_all("#pin-btn svg, #move-btn svg, #props-btn svg, #view-add svg, #view-edit svg", "els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().width)))]")
+        check(len(sizes) == 1, f"{label}: header and view tools share one icon size ({sizes})")
+        page.hover("#move-btn")
+        page.wait_for_selector(".tip", timeout=3000)
+        check("Move to an area" in page.locator(".tip").first.inner_text(), f"{label}: an icon button shows a tooltip on hover")
+        page.mouse.move(5, 500)
+        # HORD-41: title, tabs and table share one left edge, and a table runs wider than 1180px on a wide screen.
+        edges = page.evaluate("(() => ['.title-h', '#views', '#view-chips', '.th'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)))()")
+        check(len(set(edges)) == 1, f"{label}: title, views, chips and table share a left edge ({edges})")
         page.click('.th button[aria-label="Due, column options"]')
         page.wait_for_selector("#col-menu #col-menu-name")
         box = page.evaluate("""(() => { const h = document.querySelector('.th button[aria-label="Due, column options"]').getBoundingClientRect(), m = document.querySelector('#col-menu').getBoundingClientRect();
