@@ -1,0 +1,65 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+// Hord API, version 1 (9 Dec 2026): everything the app calls, plus the Notion import.
+// POST {action, ...}. The app signs in as the owner (Supabase Auth); the import uses the invoke token (x-hord-token).
+// Shares validation, the event log and the store with hord-mcp (_shared/), so both behave the same way.
+import { caller } from "../_shared/auth.ts";
+import { HordError } from "../_shared/model.ts";
+import {
+  Actor, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
+  queryRecords, recordOut, searchRecords, updateRecord,
+} from "../_shared/store.ts";
+
+const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
+const APP: Actor = { actor: "keith", via: "app" };
+
+function cors(req: Request) {
+  const origin = req.headers.get("origin") ?? "";
+  return {
+    "access-control-allow-origin": ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
+    "access-control-allow-headers": "authorization, content-type, x-hord-token, apikey",
+    "access-control-allow-methods": "POST, OPTIONS",
+    vary: "origin",
+  };
+}
+
+const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
+  collections: async () => listCollections(),
+  collection: async (b) => {
+    const c = await getCollection(b.collection);
+    return { ...c, views: await getViews(c.id) };
+  },
+  query: async (b) => queryRecords(await getCollection(b.collection), b),
+  search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
+  fetch: async (b) => {
+    const { record, collection } = await fetchRecord(b.id);
+    return { ...recordOut(record, collection), created_at: record.created_at, updated_at: record.updated_at };
+  },
+  create: async (b) => createRecords(await getCollection(b.collection), b.records, APP),
+  update: async (b) => updateRecord(b.id, b, APP),
+  delete: async (b) => deleteRecord(b.id, APP),
+  import: async (b, who) => {
+    if (who !== "invoke") throw new HordError("The import needs the invoke token.", "forbidden");
+    return importRecords(await getCollection(b.collection), b.records);
+  },
+};
+
+Deno.serve(async (req: Request) => {
+  const headers = { "content-type": "application/json", ...cors(req) };
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  try {
+    if (req.method !== "POST") return new Response(JSON.stringify({ error: "POST only" }), { status: 405, headers });
+    const who = await caller(req, { staticToken: false });
+    if (who === "forbidden") return new Response(JSON.stringify({ error: "This account isn't Hord's owner." }), { status: 403, headers });
+    if (!who) return new Response(JSON.stringify({ error: "Sign in first." }), { status: 401, headers });
+    const body = await req.json().catch(() => null);
+    const fn = ACTIONS[body?.action];
+    if (!fn) return new Response(JSON.stringify({ error: `Unknown action. Actions: ${Object.keys(ACTIONS).join(", ")}.` }), { status: 400, headers });
+    return new Response(JSON.stringify(await fn(body, who)), { headers });
+  } catch (e) {
+    if (e instanceof HordError) {
+      const status = e.code === "not_found" ? 404 : e.code === "forbidden" ? 403 : e.code === "rate_limited" ? 429 : 400;
+      return new Response(JSON.stringify({ error: e.message }), { status, headers });
+    }
+    return new Response(JSON.stringify({ error: `Hord error: ${String(e).slice(0, 300)}` }), { status: 500, headers });
+  }
+});

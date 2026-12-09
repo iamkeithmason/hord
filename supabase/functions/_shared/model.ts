@@ -1,0 +1,181 @@
+// Hord's pure logic: property schemas, validation, date words, filters and sorts.
+// No database here, so it can be tested on its own (model_test.ts). store.ts turns the results into SQL.
+
+export type PropType =
+  | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "created_time" | "last_edited_time";
+export type Group = "todo" | "in_progress" | "complete";
+export interface Option { name: string; group?: Group }
+export interface PropDef { key: string; name: string; type: PropType; options?: Option[] }
+
+export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" };
+export type Op =
+  | "is" | "is_not" | "in" | "not_in" | "is_empty" | "is_not_empty"
+  | "before" | "after" | "on_or_before" | "on_or_after" | "contains";
+export interface Clause { target: Target; type: PropType; op: Op; values: (string | number)[] }
+export interface SortKey { target: Target; type: PropType; dir: "asc" | "desc" }
+
+// A refusal with a plain reason, shown to the caller as it stands.
+export class HordError extends Error {
+  constructor(message: string, readonly code = "invalid") { super(message); }
+}
+
+export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const GROUPS: Group[] = ["todo", "in_progress", "complete"];
+const AUTO: PropType[] = ["title", "created_time", "last_edited_time"];
+
+// A property by key or by name, ignoring case and accents.
+export function findProp(schema: PropDef[], ref: string): PropDef {
+  const f = fold(String(ref));
+  const hit = schema.find((p) => fold(p.key) === f) ?? schema.find((p) => fold(p.name) === f);
+  if (!hit) throw new HordError(`Unknown property "${ref}". Valid: ${schema.map((p) => p.name).join(", ")}.`);
+  return hit;
+}
+
+function option(def: PropDef, value: unknown): string {
+  const opts = def.options ?? [];
+  const hit = opts.find((o) => fold(o.name) === fold(String(value)));
+  if (!hit) throw new HordError(`"${value}" isn't an option for ${def.name}. Options: ${opts.map((o) => o.name).join(", ")}.`);
+  return hit.name;
+}
+
+export function groupOf(def: PropDef, name: string): Group | undefined {
+  return def.options?.find((o) => o.name === name)?.group;
+}
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+// ISO dates as they stand, or today, +Nd and -Nd counted from today (London date of the caller's clock).
+export function parseDateWord(input: unknown, today: Date): string {
+  const s = String(input ?? "").trim().toLowerCase();
+  if (s === "today") return iso(today);
+  const rel = s.match(/^([+-])(\d{1,4})d$/);
+  if (rel) {
+    const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+    d.setUTCDate(d.getUTCDate() + (rel[1] === "-" ? -1 : 1) * Number(rel[2]));
+    return iso(d);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const d = new Date(`${s}T00:00:00Z`);
+    if (!isNaN(d.getTime()) && iso(d) === s) return s;
+  }
+  throw new HordError(`"${input}" isn't a date. Use YYYY-MM-DD, today, +7d or -21d.`);
+}
+
+function cleanValue(def: PropDef, value: unknown): unknown {
+  if (value === null) return null;
+  switch (def.type) {
+    case "text": {
+      if (typeof value !== "string") throw new HordError(`${def.name} takes text.`);
+      if (value.length > 20000) throw new HordError(`${def.name} is too long (20,000 characters at most).`);
+      return value;
+    }
+    case "number": {
+      const n = typeof value === "number" ? value : NaN;
+      if (!Number.isFinite(n)) throw new HordError(`${def.name} takes a number.`);
+      return n;
+    }
+    case "select":
+    case "status":
+      return option(def, value);
+    case "date": {
+      const s = String(value);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new HordError(`${def.name} takes a date as YYYY-MM-DD.`);
+      return parseDateWord(s, new Date());
+    }
+    case "url": {
+      try {
+        const u = new URL(String(value));
+        if (!/^https?:$/.test(u.protocol)) throw new Error();
+        return u.toString();
+      } catch {
+        throw new HordError(`${def.name} takes a web address starting https://.`);
+      }
+    }
+    default:
+      throw new HordError(`${def.name} can't be set as a property.`);
+  }
+}
+
+// Checks property values against the schema and returns them under their canonical keys.
+// partial: an update, where null clears a value. Title and the automatic times are set elsewhere.
+export function validateProps(schema: PropDef[], input: Record<string, unknown>, _opts: { partial: boolean }) {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) throw new HordError("properties must be an object.");
+  const out: Record<string, unknown> = {};
+  for (const [ref, value] of Object.entries(input)) {
+    const def = findProp(schema, ref);
+    if (AUTO.includes(def.type)) {
+      throw new HordError(def.type === "title" ? `Set ${def.name} with title, not as a property.` : `${def.name} is set automatically.`);
+    }
+    out[def.key] = cleanValue(def, value);
+  }
+  return out;
+}
+
+function targetOf(def: PropDef): Target {
+  if (def.type === "title") return { kind: "column", column: "title" };
+  if (def.type === "created_time") return { kind: "column", column: "created_at" };
+  if (def.type === "last_edited_time") return { kind: "column", column: "updated_at" };
+  return { kind: "prop", key: def.key };
+}
+
+const OPS: Record<string, PropType[]> = {
+  is: ["title", "text", "number", "select", "status", "date", "url"],
+  is_not: ["title", "text", "number", "select", "status", "date", "url"],
+  in: ["select", "status", "number", "text"],
+  not_in: ["select", "status", "number", "text"],
+  is_empty: ["text", "number", "select", "status", "date", "url"],
+  is_not_empty: ["text", "number", "select", "status", "date", "url"],
+  before: ["date", "created_time", "last_edited_time", "number"],
+  after: ["date", "created_time", "last_edited_time", "number"],
+  on_or_before: ["date", "created_time", "last_edited_time", "number"],
+  on_or_after: ["date", "created_time", "last_edited_time", "number"],
+  contains: ["title", "text", "url"],
+  group_is: ["status"],
+  group_is_not: ["status"],
+};
+
+export interface FilterInput { key: string; op: string; value?: unknown }
+
+export function normaliseFilter(schema: PropDef[], filters: FilterInput[] | undefined, today: Date): Clause[] {
+  if (filters === undefined) return [];
+  if (!Array.isArray(filters)) throw new HordError("filter must be a list.");
+  return filters.map((f) => {
+    const def = findProp(schema, f?.key);
+    const allowed = OPS[f?.op];
+    if (!allowed) throw new HordError(`Unknown filter operator "${f?.op}". Valid: ${Object.keys(OPS).join(", ")}.`);
+    if (!allowed.includes(def.type)) throw new HordError(`${def.name} can't be filtered with ${f.op}.`);
+    const target = targetOf(def);
+    if (f.op === "group_is" || f.op === "group_is_not") {
+      const g = String(f.value) as Group;
+      if (!GROUPS.includes(g)) throw new HordError(`"${f.value}" isn't a status group. Groups: ${GROUPS.join(", ")}.`);
+      const names = (def.options ?? []).filter((o) => o.group === g).map((o) => o.name);
+      return { target, type: def.type, op: f.op === "group_is" ? "in" : "not_in", values: names };
+    }
+    if (f.op === "is_empty" || f.op === "is_not_empty") return { target, type: def.type, op: f.op, values: [] };
+    const raw = f.op === "in" || f.op === "not_in" ? (Array.isArray(f.value) ? f.value : [f.value]) : [f.value];
+    const values = raw.map((v) => {
+      if (def.type === "select" || def.type === "status") return option(def, v);
+      if (def.type === "number") {
+        if (typeof v !== "number" || !Number.isFinite(v)) throw new HordError(`${def.name} compares with a number.`);
+        return v;
+      }
+      if (["date", "created_time", "last_edited_time"].includes(def.type)) return parseDateWord(v, today);
+      if (typeof v !== "string") throw new HordError(`${def.name} compares with text.`);
+      return v;
+    });
+    return { target, type: def.type, op: f.op as Op, values };
+  });
+}
+
+export interface SortInput { key: string; dir?: string }
+
+export function normaliseSort(schema: PropDef[], sort: SortInput[] | undefined): SortKey[] {
+  if (sort === undefined) return [];
+  if (!Array.isArray(sort)) throw new HordError("sort must be a list.");
+  return sort.map((s) => {
+    const def = findProp(schema, s?.key);
+    const dir = (s.dir ?? "asc").toLowerCase();
+    if (dir !== "asc" && dir !== "desc") throw new HordError(`Sort direction is asc or desc, not "${s.dir}".`);
+    return { target: targetOf(def), type: def.type, dir };
+  });
+}

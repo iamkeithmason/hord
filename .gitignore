@@ -1,0 +1,8 @@
+# Private: Keith's own rows and task prompts never go in this public repo.
+ops/parked-actions.json
+ops/*.private.*
+ops/consumers-before.md
+.env
+.env.*
+node_modules/
+tests/screens/

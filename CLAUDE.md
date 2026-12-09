@@ -1,0 +1,26 @@
+# Working on Hord
+
+Read `README.md` for the layout and `CONCEPT.md` for what Hord is and how it should look and sound. The v1 build spec is the Claude Doc "Hord v1 build spec" (https://claude.ai/artifact/FGNjCBKrrXHb56jxksujXK): requirements R1 to R9, the four build sessions and the cutover.
+
+## Rules
+
+- This repo is public. Never commit secrets, Keith's own rows or scheduled-task prompts. `ops/parked-actions.json` and `ops/consumers-before.md` are gitignored; keep them that way.
+- Tokens live in Supabase Vault (`hord_mcp_token`, `hord_invoke_token`); settings keep only sha256 hashes. Never paste or ask for a token in chat.
+- Everything lives in the `hord` schema of the shared Supabase project (ref `hhfjfbuiuhhdhwhfwlpv`, named "stromata", also home to Hopper and Stromata). Never change anything outside `hord`. Show each migration before it runs, and warn Keith before anything that triggers a Supabase confirmation pop-up.
+- Every migration also goes in `supabase/migrations/`, named for its version.
+- Commit and push before deploying a function or the app; never deploy from uncommitted work. Before redeploying a function, check the live version matches the repo.
+- Both edge functions deploy with JWT verification off (they check tokens themselves in `_shared/auth.ts`).
+- Tests that write go to the `scratch` collection only, never to real collections.
+- No delete through MCP. No new paid services. Hord makes no model calls in v1.
+- Design changes that are ambiguous: talk them back and confirm before building. The concept's rules hold: gold is spent, not spread; garnet is a stone, never an ink; a cool light ground.
+
+## Checks
+
+- `deno test supabase/functions/_shared/` (validation, date words, filters, sorts)
+- `deno check supabase/functions/hord-mcp/index.ts supabase/functions/hord-api/index.ts`
+- `HORD_MCP_TOKEN=... python3 tests/mcp_check.py` (live, scratch only)
+- `bash tests/auth_check.sh` (live refusals)
+
+## Style
+
+British English. No em dashes (use a comma, colon or en dash).

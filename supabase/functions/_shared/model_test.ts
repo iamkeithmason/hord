@@ -1,0 +1,98 @@
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import {
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, validateProps,
+} from "./model.ts";
+
+const schema: PropDef[] = [
+  { key: "title", name: "Action", type: "title" },
+  { key: "project", name: "Project", type: "select", options: [{ name: "Lurûn" }, { name: "Stromata" }, { name: "Home & family" }] },
+  {
+    key: "status", name: "Status", type: "status", options: [
+      { name: "Parked", group: "todo" }, { name: "Doing", group: "in_progress" },
+      { name: "Waiting", group: "in_progress" }, { name: "Done", group: "complete" }, { name: "Dropped", group: "complete" },
+    ],
+  },
+  { key: "resume_note", name: "Resume note", type: "text" },
+  { key: "chat_link", name: "Chat link", type: "url" },
+  { key: "due", name: "Due", type: "date" },
+  { key: "pomodoros", name: "Pomodoros", type: "number" },
+  { key: "created_at", name: "Parked on", type: "created_time" },
+  { key: "updated_at", name: "Last touched", type: "last_edited_time" },
+];
+const today = new Date("2026-12-09T10:00:00Z");
+
+Deno.test("date words: ISO dates, today and day offsets", () => {
+  assertEquals(parseDateWord("2026-12-18", today), "2026-12-18");
+  assertEquals(parseDateWord("today", today), "2026-12-09");
+  assertEquals(parseDateWord("+7d", today), "2026-12-16");
+  assertEquals(parseDateWord("-21d", today), "2026-11-18");
+  assertThrows(() => parseDateWord("next tuesday", today), HordError);
+  assertThrows(() => parseDateWord("2026-02-30", today), HordError);
+});
+
+Deno.test("props: names and keys match ignoring case and accents; options come back canonical", () => {
+  const out = validateProps(schema, { "Project": "lurun", "STATUS": "doing", "Resume Note": "Where I stopped" }, { partial: false });
+  assertEquals(out, { project: "Lurûn", status: "Doing", resume_note: "Where I stopped" });
+});
+
+Deno.test("props: an unknown property is refused with the valid names", () => {
+  const e = assertThrows(() => validateProps(schema, { colour: "red" }, { partial: true }), HordError);
+  assertEquals(e.message.includes("Unknown property \"colour\""), true);
+  assertEquals(e.message.includes("Project"), true);
+});
+
+Deno.test("props: a select value that isn't an option is refused with the options", () => {
+  const e = assertThrows(() => validateProps(schema, { project: "Paideiaa" }, { partial: true }), HordError);
+  assertEquals(e.message.includes("Stromata"), true);
+});
+
+Deno.test("props: types are checked", () => {
+  assertThrows(() => validateProps(schema, { pomodoros: "two" }, { partial: true }), HordError);
+  assertThrows(() => validateProps(schema, { chat_link: "not a link" }, { partial: true }), HordError);
+  assertThrows(() => validateProps(schema, { due: "soon" }, { partial: true }), HordError);
+  assertEquals(validateProps(schema, { pomodoros: 2, due: "2026-12-18" }, { partial: true }), { pomodoros: 2, due: "2026-12-18" });
+});
+
+Deno.test("props: title and the automatic times can't be set as properties", () => {
+  assertThrows(() => validateProps(schema, { title: "x" }, { partial: true }), HordError);
+  assertThrows(() => validateProps(schema, { "Last touched": "2026-12-01" }, { partial: true }), HordError);
+});
+
+Deno.test("props: null clears a value on update", () => {
+  assertEquals(validateProps(schema, { due: null }, { partial: true }), { due: null });
+});
+
+Deno.test("filter: status groups resolve to their option names", () => {
+  const f = normaliseFilter(schema, [{ key: "status", op: "group_is_not", value: "complete" }], today);
+  assertEquals(f, [{ target: { kind: "prop", key: "status" }, type: "status", op: "not_in", values: ["Done", "Dropped"] }]);
+});
+
+Deno.test("filter: dates take date words, and the automatic times map to columns", () => {
+  const f = normaliseFilter(schema, [
+    { key: "Due", op: "on_or_before", value: "+4d" },
+    { key: "Last touched", op: "before", value: "-21d" },
+  ], today);
+  assertEquals(f, [
+    { target: { kind: "prop", key: "due" }, type: "date", op: "on_or_before", values: ["2026-12-13"] },
+    { target: { kind: "column", column: "updated_at" }, type: "last_edited_time", op: "before", values: ["2026-11-18"] },
+  ]);
+});
+
+Deno.test("filter: operators must suit the type", () => {
+  assertThrows(() => normaliseFilter(schema, [{ key: "pomodoros", op: "group_is", value: "todo" }], today), HordError);
+  assertThrows(() => normaliseFilter(schema, [{ key: "due", op: "contains", value: "12" }], today), HordError);
+  assertThrows(() => normaliseFilter(schema, [{ key: "status", op: "group_is", value: "finished" }], today), HordError);
+});
+
+Deno.test("filter: select values in a list are checked and made canonical", () => {
+  const f = normaliseFilter(schema, [{ key: "project", op: "in", value: ["stromata", "home & family"] }], today);
+  assertEquals(f[0].values, ["Stromata", "Home & family"]);
+});
+
+Deno.test("sort: keys resolve, direction defaults to ascending", () => {
+  assertEquals(normaliseSort(schema, [{ key: "Due" }, { key: "Last touched", dir: "desc" }]), [
+    { target: { kind: "prop", key: "due" }, type: "date", dir: "asc" },
+    { target: { kind: "column", column: "updated_at" }, type: "last_edited_time", dir: "desc" },
+  ]);
+  assertThrows(() => normaliseSort(schema, [{ key: "due", dir: "sideways" }]), HordError);
+});
