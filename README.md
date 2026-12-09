@@ -25,6 +25,7 @@ Hopper (github.com/iamkeithmason/hopper) keeps references with simple organisati
 - **Structure:** areas (Keith's domains), then tables and standalone pages inside each area, then saved views of each table. A page is a record without a table (`docs/adr/002`). Parked actions sits outside the areas, pinned.
 - **App addresses:** `/` home, `/a/<area>`, `/c/<table>`, `/r/<id>` (a row opens in the sheet over its table; a page opens in the reading view), `/new-page?area=…&parent=…`.
 
+- **Deploys:** a push to `main` builds production at hord-keith.vercel.app. Other pushes skip Vercel's build (`app/scripts/vercel-ignore-build.sh`) unless the branch starts with `preview/` or the commit message contains `[preview]`; a skipped deployment can still be built from the dashboard's Redeploy with *Use project's Ignore Build Step* unticked.
 - **Database:** Supabase project ref `hhfjfbuiuhhdhwhfwlpv`, schema `hord`. No table is exposed to the browser.
 - **Auth:** the app signs in with the 6-digit code from Supabase's email (the email's link would open Hopper, so Hord doesn't use it), and only the owner email in `hord.settings` gets in. Claude connects by OAuth through Hopper's consent page, or Claude Code by a bearer token from Vault. The import and tests use an invoke token from Vault.
 - **MCP:** `https://hhfjfbuiuhhdhwhfwlpv.supabase.co/functions/v1/hord-mcp`, Streamable HTTP, stateless, JSON responses. Writes are capped at 120 an hour; every call is logged in `hord.events`.
