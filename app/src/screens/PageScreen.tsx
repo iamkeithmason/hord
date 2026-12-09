@@ -95,8 +95,9 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           {page.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>}
         {page.id && <button type="button" className="icon-btn" id="move-btn" aria-label="Move" onClick={() => setMoving(true)}>
           <Icon name="arrows-out-cardinal" /></button>}
-        <button type="button" className="icon-btn" id="edit-btn" aria-label={editing ? "Read" : "Edit"} aria-pressed={editing} onClick={toggleEdit}>
-          <Icon name={editing ? "book-open-text" : "pencil-simple"} /></button>
+        {/* HORD-15: the toggle says what it does, in words: Edit while reading, Done while writing. */}
+        <button type="button" className={`word-btn${editing ? " on" : ""}`} id="edit-btn" onClick={toggleEdit}>
+          <Icon name={editing ? "check" : "pencil-simple"} />{editing ? "Done" : "Edit"}</button>
       </TopBar>
       <main id="main" className="page">
         {page.id && (page.icon

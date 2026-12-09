@@ -522,8 +522,10 @@ def run():
                     page.wait_for_selector("#saved:text('Kept.')")
                     upd = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"]
                     check(upd and upd[-1].get("body") == "# Heading\\n\\nSome *thoughts*.", f"{label}: page text autosaves")
+                    check(page.inner_text("#edit-btn").strip() == "Done", f"{label}: while writing, the toggle says Done")
                     page.click("#edit-btn")
                     page.wait_for_selector("#reading em:text('thoughts')")
+                    check(page.inner_text("#edit-btn").strip() == "Edit", f"{label}: while reading, the toggle says Edit")
                     check(True, f"{label}: Read shows the page as written")
                     # Move the new page to another area; the trail follows.
                     page.click("#move-btn")
