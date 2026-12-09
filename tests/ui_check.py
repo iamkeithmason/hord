@@ -110,12 +110,12 @@ FAKE = r"""
     { id: pid(2), area: "work", parent: pid(1), title: "Lesson one: framing the problem", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "Start with the person, not the screen." },
     { id: pid(3), area: "scratch", parent: null, title: "A scratch page", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "" },
   ];
-  const pageOut = (p) => ({ id: p.id, collection: null, area: p.area, title: p.title, body: p.body, properties: {}, link: "/r/" + p.id,
+  const pageOut = (p) => ({ id: p.id, collection: null, area: p.area, title: p.title, body: p.body, properties: {}, link: "/r/" + p.id, icon: p.icon ?? null,
     pinned: p.pinned, created_at: p.created_at, updated_at: p.updated_at,
     area_name: areas.find((a) => a.slug === p.area).name, area_icon: areas.find((a) => a.slug === p.area).icon,
     parent: p.parent ? { id: p.parent, title: pages.find((x) => x.id === p.parent).title } : null,
     parents: p.parent ? [{ id: p.parent, title: pages.find((x) => x.id === p.parent).title }] : [],
-    children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, children: pages.filter((g) => g.parent === k.id).length })) });
+    children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: pages.filter((g) => g.parent === k.id).length })) });
   let colPinned = true;
   const outline = () => ({
     areas: areas.map((a) => ({ ...a, collections: [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
@@ -147,6 +147,7 @@ FAKE = r"""
       pages.push(p); return pageOut(p);
     }
     if (action === "set_icon") {
+      if (b.id) { const pg = pages.find((x) => x.id === b.id); pg.icon = b.icon; return { id: b.id, icon: b.icon }; }
       if (b.area) { areas.find((a) => a.slug === b.area).icon = b.icon; return { area: b.area, icon: b.icon }; }
       col.icon = b.icon; return { collection: col.slug, icon: b.icon };
     }
@@ -401,6 +402,19 @@ def run():
                 check(page.locator(".inside .hit", has_text="Lesson one").count() == 1, f"{label}: pages inside are listed")
                 audit(page, f"{label} page")
                 page.screenshot(path=str(SHOTS / f"page-{w}-{scheme}.png"), full_page=True)
+                if w == 1280 and scheme == "light":
+                    # HORD-20 for pages: Add icon above the title; the stone then changes or removes it.
+                    check(page.locator("#page-icon", has_text="Add icon").count() == 1, f"{label}: a page without an icon offers Add icon")
+                    page.click("#page-icon")
+                    page.fill("#icon-q", "compass")
+                    page.click('#icons .icon-pick[aria-label="compass"]')
+                    page.wait_for_selector('#page-icon use.sf[href*="/compass.svg"]', timeout=5000)
+                    check(True, f"{label}: the page shows its new stone")
+                    page.screenshot(path=str(SHOTS / f"page-icon-{w}-{scheme}.png"), full_page=False)
+                    page.click("#page-icon")
+                    page.click("#icon-remove")
+                    page.wait_for_selector("#page-icon:text('Add icon')", timeout=5000)
+                    check(True, f"{label}: a page's icon can be removed")
                 page.locator("#reading a", has_text="the first lesson").click()
                 page.wait_for_selector("#page-title-read:text('Lesson one: framing the problem')")
                 check(page.locator("#trail .step a", has_text="Lessons from the course").count() == 1, f"{label}: a page link opens in the app, with its trail")

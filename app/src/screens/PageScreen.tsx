@@ -8,11 +8,12 @@ import { stamp } from "@/lib/dates";
 import { A, internalPath, useNav } from "@/lib/nav";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Rec } from "@/lib/types";
-import { Icon, PinnedIcon, Stone } from "@/components/icons";
+import { Icon, PageMark, PinnedIcon, Stone } from "@/components/icons";
+import { IconSheet } from "@/components/IconSheet";
 import { TopBar } from "@/components/TopBar";
 import { MoveSheet } from "@/components/MoveSheet";
 
-type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string }[] };
+type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
 
 export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec; isNew?: boolean; onSignedOut: () => void }) {
   const { outline, refreshOutline, toast, fail } = useApp();
@@ -20,6 +21,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const [page, setPage] = useState<PageRec>(first);
   const [editing, setEditing] = useState(!!isNew);
   const [moving, setMoving] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: (first as any).offline ? "Offline copy" : "" });
   const state = useRef({ id: first.id as string | null, page: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -84,7 +86,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
     <>
       <TopBar trail={[
         ...(area ? [{ href: `/a/${area.slug}`, label: area.name, icon: area.icon }] : []),
-        ...trail.map((t) => ({ href: `/r/${t.id}`, label: t.title })),
+        ...trail.map((t) => ({ href: `/r/${t.id}`, label: t.title, ...((t as any).icon ? { icon: (t as any).icon } : {}) })),
       ]} title={<span className="now" id="trail-now">{page.title || "New page"}</span>}>
         <span className="spacer" />
         <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
@@ -96,6 +98,9 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           <Icon name={editing ? "book-open-text" : "pencil-simple"} /></button>
       </TopBar>
       <main id="main" className="page">
+        {page.id && (page.icon
+          ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon" onClick={() => setPicking(true)}><Stone name={page.icon} /></button>
+          : <button type="button" id="page-icon" className="add-icon" onClick={() => setPicking(true)}><Icon name="diamond" />Add icon</button>)}
         {editing ? (
           <div className="page-edit">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={page.title}
@@ -121,12 +126,14 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         )}
         {page.id && !!page.children?.length && (
           <section className="inside" aria-label="Pages inside"><h2 className="list-h">Inside this page</h2><ul className="list">{page.children.map((k) => (
-            <li key={k.id}><A className="hit" href={`/r/${k.id}`}><Icon name="file-text" /><span className="tx"><span className="t">{k.title}</span>
+            <li key={k.id}><A className="hit" href={`/r/${k.id}`}><PageMark icon={k.icon} /><span className="tx"><span className="t">{k.title}</span>
               {!!k.children && <span className="w">{k.children} {k.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
           ))}</ul></section>
         )}
         {page.updated_at && !editing && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
       </main>
+      {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
+        onPicked={(icon) => setPage((p) => ({ ...p, icon }))} />}
       {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
         onMoved={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); }} />}
       {page.id && <button type="button" id="add" className="add" aria-label="New page inside this one" onClick={() => go(`/new-page?parent=${page.id}&area=${page.area}`)}><Icon name="plus" /></button>}

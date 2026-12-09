@@ -1,4 +1,4 @@
-// Pick a table's or an area's icon: every Phosphor drawing Hord ships, set as a stone. Type to narrow the list.
+// Pick a table's, an area's or a page's icon: every Phosphor drawing Hord ships, set as a stone. Type to narrow the list.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -10,8 +10,8 @@ let names: Promise<string[]> | null = null;
 const allNames = () => (names ??= fetch("/icons/ph-index.json").then((r) => r.json()).catch(() => { names = null; return []; }));
 
 export function IconSheet({ open, onOpenChange, target, current, onPicked }: {
-  open: boolean; onOpenChange: (o: boolean) => void; target: { collection: string } | { area: string };
-  current?: string; onPicked?: (icon: string) => void;
+  open: boolean; onOpenChange: (o: boolean) => void; target: { collection: string } | { area: string } | { id: string };
+  current?: string | null; onPicked?: (icon: string | null) => void;
 }) {
   const { refreshOutline, toast, fail } = useApp();
   const [all, setAll] = useState<string[]>([]);
@@ -23,13 +23,13 @@ export function IconSheet({ open, onOpenChange, target, current, onPicked }: {
     return all.filter((n) => words.every((w) => n.includes(w)));
   }, [all, q]);
 
-  async function pick(icon: string) {
+  async function pick(icon: string | null) {
     try {
       await api("set_icon", { ...target, icon });
       onOpenChange(false);
       onPicked?.(icon);
       await refreshOutline();
-      toast("Icon changed.");
+      toast(icon ? "Icon changed." : "Icon removed.");
     } catch (e) { fail(e); }
   }
 
@@ -51,6 +51,7 @@ export function IconSheet({ open, onOpenChange, target, current, onPicked }: {
               ))}
             </ul>
           ) : <p className="empty">{all.length ? `No icon matches "${q}".` : "Fetching…"}</p>}
+          {"id" in target && current && <button type="button" className="quiet" id="icon-remove" onClick={() => pick(null)}>Remove the icon</button>}
           {hits.length > SHOWN && <p className="empty">{hits.length - SHOWN} more: type to narrow them down.</p>}
         </div>
       </SheetContent>

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { areaOf, HIDDEN, useApp } from "@/lib/app";
 import { A, useNav } from "@/lib/nav";
-import { Icon, Stone } from "@/components/icons";
+import { Icon, PageMark, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { IconSheet } from "@/components/IconSheet";
 
@@ -25,7 +25,7 @@ export function AreaScreen({ slug }: { slug: string }) {
         ))}</ul></section>}
         <section aria-label="Pages"><h2 className="list-h">Pages</h2>
           {area.pages.length ? <ul className="list" id="area-pages">{area.pages.map((p) => (
-            <li key={p.id}><A className="hit" href={`/r/${p.id}`}><Icon name="file-text" /><span className="tx"><span className="t">{p.title}</span>
+            <li key={p.id}><A className="hit" href={`/r/${p.id}`}><PageMark icon={p.icon} /><span className="tx"><span className="t">{p.title}</span>
               {!!p.children && <span className="w">{p.children} {p.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
           ))}</ul> : <p className="empty">No pages here yet.{tables.length ? "" : " Nothing kept here yet."}</p>}
         </section>

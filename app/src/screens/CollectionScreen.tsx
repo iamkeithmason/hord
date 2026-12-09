@@ -199,7 +199,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         <button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button>
       </TopBar>
       <IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
-        onPicked={(icon) => setCol((c) => (c ? { ...c, icon } : c))} />
+        onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>

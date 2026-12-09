@@ -20,6 +20,9 @@ export function Stone({ name, className }: { name?: string; className?: string }
   );
 }
 
+// A page: its own stone once it has one, otherwise the plain page drawing.
+export const PageMark = ({ icon }: { icon?: string | null }) => (icon ? <Stone name={icon} /> : <Icon name="file-text" />);
+
 // The lozenge: a record's state, set in a gold wire.
 export const Gem = ({ mark }: { mark: string }) => <span className={cn("gem", mark)} aria-hidden="true" />;
 
