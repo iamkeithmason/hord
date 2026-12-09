@@ -33,15 +33,5 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ],
-  "color_scheme_dark": {
-    "theme_color": "#131516",
-    "background_color": "#131516"
-  },
-  "user_preferences": {
-    "color_scheme_dark": {
-      "theme_color": "#131516",
-      "background_color": "#131516"
-    }
-  }
+  ]
 }
