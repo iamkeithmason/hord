@@ -294,9 +294,9 @@ def run():
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(base + "/c/parked-actions")
-                page.wait_for_selector("main a.tr")
+                page.wait_for_selector("main .tr.row")
                 check(field_names(page) == ["Doing", "Parked", "Waiting"], f"{label}: fields Doing, Parked, Waiting ({field_names(page)})")
-                parked = page.eval_on_selector_all("section.grp[aria-label=Parked] a.tr .td.t", "els => els.map(e => e.textContent)")
+                parked = page.eval_on_selector_all("section.grp[aria-label=Parked] a.tl", "els => els.map(e => e.textContent)")
                 check(parked[:2] == ["Send the revised quote to the bakery", "Read chapter four of the grammar and note the new endings"],
                       f"{label}: clerk's ranking puts overdue, then due soon, first")
                 check(parked[2] == "Collect three reference maps for the coast", f"{label}: then oldest Last touched (due far off counts by age)")
@@ -307,7 +307,7 @@ def run():
                 check((sw[0] > sw[1]) == (w < 900), f"{label}: table {'swipes sideways' if w < 900 else 'fits without swiping'} {sw}")
                 if w < 900:
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 400")
-                    x = page.evaluate("document.querySelector('a.tr .td.t').getBoundingClientRect().left")
+                    x = page.evaluate("document.querySelector('a.tl').getBoundingClientRect().left")
                     check(abs(x) < 20, f"{label}: the Action column stays pinned when swiped ({round(x)})")
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 0")
                 st = page.evaluate("(() => { const r = document.querySelector('#col-icon .sf').getBoundingClientRect(); return r.width * r.height; })()")
@@ -333,7 +333,7 @@ def run():
                     check(sent and sent[-1].get("collection") == "parked-actions" and sent[-1].get("icon") == "leaf", f"{label}: the pick is kept ({sent})")
                     href = page.get_attribute("#col-icon use.sf", "href")
                     check(href and "/leaf.svg" in href, f"{label}: the new icon shows at once ({href})")
-                check(page.locator("a.tr .gem").count() == page.locator("a.tr .td.st").count() and page.locator("a.tr > .gem").count() == 0, f"{label}: lozenges only in the Status cell")
+                check(page.locator(".tr.row .gem").count() == page.locator(".tr.row .td.st").count() and page.locator(".tr.row > .gem").count() == 0, f"{label}: lozenges only in the Status cell")
                 audit(page, f"{label} table")
                 page.screenshot(path=str(SHOTS / f"table-{w}-{scheme}.png"), full_page=True)
 
@@ -350,11 +350,11 @@ def run():
                 audit(page, f"{label} board")
                 page.screenshot(path=str(SHOTS / f"board-{w}-{scheme}.png"), full_page=True)
                 page.get_by_role("button", name="Table").click()
-                page.wait_for_selector(".grid a.tr")
+                page.wait_for_selector(".grid .tr.row")
 
                 if scheme == "light":
                     # Record sheet: autosave a field, then Done.
-                    page.locator("a.tr", has_text="Chase the plumber").click()
+                    page.locator(".tr.row a.tl", has_text="Chase the plumber").click()
                     page.wait_for_selector("#p-resume_note")
                     check(page.url.endswith("/r/" + rid(9)), f"{label}: record has its own address")
                     page.wait_for_function("document.getElementById('sheet').getAnimations().length === 0")
@@ -375,7 +375,7 @@ def run():
                     page.wait_for_selector("#sheet", state="hidden")
                     check(page.locator("#toast").inner_text() == "Kept. Marked Done.", f"{label}: Done says 'Kept. Marked Done.'")
                     page.wait_for_selector("button:has-text('Closed (3)')")
-                    check(page.locator("a.tr", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
+                    check(page.locator(".tr.row", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
 
                     # New record from the add button.
                     page.click("#add" if w >= 900 else "#bar-add")
@@ -387,7 +387,7 @@ def run():
                     check(made and made[-1]["records"][0]["properties"].get("Status") == "Parked", f"{label}: a new record is kept as Parked")
                     page.locator("#sheet .sheet-bar .icon-btn").click()
                     page.wait_for_selector("#sheet", state="hidden")
-                    page.wait_for_selector("a.tr:has-text('Try the new board')")
+                    page.wait_for_selector(".tr.row:has-text('Try the new board')")
                     check(True, f"{label}: the new record shows in the list")
 
                     # Deep link.
@@ -539,6 +539,59 @@ def run():
                     page.keyboard.press("Escape")
                 check(not errors, f"{label}: no script errors {errors[:2]}")
                 ctx.close()
+        # HORD-17: cells edit in place; the title still opens the row.
+        for w in (1280, 390):
+            label = f"{w} cells"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            updates = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'update')")
+            row = lambda t: page.locator(".tr.row", has_text=t)
+            # A select keeps its pick at once.
+            row("Chase the plumber").locator('button[aria-label^="Project for"]').click()
+            page.wait_for_selector(".td.ec.editing select")
+            audit(page, f"{label} select open")
+            page.select_option(".td.ec.editing select", "Hord")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update')")
+            u = updates()[-1]
+            check(u.get("properties") == {"project": "Hord"}, f"{label}: a select cell keeps its pick ({u.get('properties')})")
+            check(row("Chase the plumber").locator('button[aria-label^="Project for"]').inner_text() == "Hord", f"{label}: the cell shows the new value")
+            # A date: type, Enter keeps it.
+            row("Sketch the lantern").locator('button[aria-label^="Due for"]').click()
+            page.fill(".td.ec.editing input", "2026-12-20")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"cells-{w}-light.png"))
+            page.press(".td.ec.editing input", "Enter")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 2")
+            check(updates()[-1].get("properties") == {"due": "2026-12-20"}, f"{label}: Enter keeps a date ({updates()[-1].get('properties')})")
+            try:
+                page.wait_for_function("(document.activeElement?.getAttribute('aria-label') || '').startsWith('Due for Sketch')", timeout=2000); back = True
+            except Exception: back = False
+            check(back, f"{label}: focus returns to the cell after Enter")
+            # Escape puts it back.
+            row("Draft the opening").locator('button[aria-label^="Due for"]').click()
+            page.fill(".td.ec.editing input", "2027-01-01")
+            page.press(".td.ec.editing input", "Escape")
+            page.wait_for_timeout(150)
+            check(len(updates()) == 2 and page.locator(".td.ec.editing").count() == 0, f"{label}: Escape changes nothing")
+            check(page.locator("#sheet").count() == 0, f"{label}: Escape closes only the editor")
+            # A status change moves the row to its new group.
+            row("Build the table view").locator('button[aria-label^="Status for"]').click()
+            page.select_option(".td.ec.editing select", "Waiting")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 3")
+            page.wait_for_selector("section.grp[aria-label=Waiting] .tr.row:has-text('Build the table view')")
+            check(True, f"{label}: a status change moves the row to its group")
+            # Worked-out cells stay read-only; the title opens the row.
+            check(row("Chase the plumber").locator('button[aria-label^="Last touched for"]').count() == 0, f"{label}: a worked-out cell is read-only")
+            row("Chase the plumber").locator("a.tl").click()
+            page.wait_for_selector("#sheet")
+            check(True, f"{label}: the title still opens the row")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-4: shape the table's columns from its header, on a computer and on a phone.
         for w in (1280, 390):
             label = f"{w} columns"
@@ -549,7 +602,7 @@ def run():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(base + "/c/parked-actions")
-            page.wait_for_selector("main a.tr")
+            page.wait_for_selector("main .tr.row")
             heads = lambda: page.eval_on_selector_all(".th .colh button .lbl", "els => els.map(e => e.textContent)")
             check(heads() == ["Action", "Project", "Status", "Due", "Last touched"], f"{label}: the header names are buttons ({heads()})")
             page.click('.th button[aria-label="Due, column options"]')
