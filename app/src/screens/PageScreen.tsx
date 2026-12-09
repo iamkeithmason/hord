@@ -105,7 +105,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
           onPicked={(icon) => setPage((p) => ({ ...p, icon }))} trigger={page.icon
             ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon"><Stone name={page.icon} /></button>
-            : <button type="button" id="page-icon" className="add-icon"><Icon name="diamond" />Add icon</button>} />}
+            : <button type="button" id="page-icon" className="add-icon"><Icon name="smiley" />Add icon</button>} />}
         {editing ? (
           <div className="page-edit">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={page.title}
