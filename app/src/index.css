@@ -72,6 +72,7 @@
   /* Rows: nav rows and table rows. Tap-sized on touch; denser with a mouse on a computer, as in Notion and shadcn. */
   --row-nav: var(--tap);
   --row: var(--tap);
+  --row-list: 52px;
   /* Spacing: --sp-n is n x 2 px. Use these steps only; reading text spaces itself in em. */
   --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 10px; --sp-6: 12px;
   --sp-8: 16px; --sp-10: 20px; --sp-12: 24px; --sp-16: 32px; --sp-20: 40px;
@@ -248,7 +249,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 
 /* ---------- Shell: a sidebar of areas from 900 px, a drawer on the phone ---------- */
 :root { --side: 264px; }
-@media (min-width: 900px) and (pointer: fine) { :root { --row-nav: 32px; --row: 36px; } }
+@media (min-width: 900px) and (pointer: fine) { :root { --row-nav: 32px; --row: 36px; --row-list: 36px; } }
 .shell { min-height: 100dvh; }
 @media (min-width: 900px) {
   .shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); }
@@ -309,7 +310,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 4px var(--gap) calc(110px + e
 .searchbox input { padding-left: 44px; min-height: 52px; font: var(--t-input); border-radius: var(--r); }
 .list { display: grid; gap: 2px; margin: 0 0 8px; padding: 0; list-style: none; }
 .list-h { font: var(--t-label); color: var(--mute); margin: var(--sp-8) var(--sp-1) var(--sp-3); }
-.hit { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border-radius: var(--r); text-decoration: none; }
+.hit { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--row-list); padding: var(--sp-3) var(--sp-5); border-radius: var(--r); text-decoration: none; }
 .hit:focus-visible { background: var(--field); }
 @media (hover: hover) and (pointer: fine) { .hit:hover { background: var(--field); } }
 .hit .stone { width: var(--icon); height: var(--icon); }
