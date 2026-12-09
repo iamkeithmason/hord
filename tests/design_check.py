@@ -237,7 +237,7 @@ def main():
     allowed = lambda f: set(base.get(f, [])) | set(base.get("exceptions", {}).get(f, {}).keys())
     new = [(f, v) for f in FAMILIES for v in off[f] if v not in allowed(f)] + \
           [("source", v) for v in src if v not in set(base.get("source", []))]
-    warn = sum(len(off[f]) for f in FAMILIES) - len([x for x in new if x[0] != "source"])
+    warn = sum(len(off[f]) for f in FAMILIES) + len(src) - len(new)
     for f, v in new:
         d = inv.get(f, {}).get(v, {})
         print(f"  NEW  {f}: {v}  ({', '.join(d.get('where', [])[:2])} {', '.join(d.get('examples', [])[:2])})")
