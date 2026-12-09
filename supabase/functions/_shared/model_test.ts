@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -111,6 +111,14 @@ Deno.test("snippet: the words around the first match, markdown stripped, none wh
   assertEquals(far.startsWith("…") && far.includes("Then test it with a person."), true);
   assertEquals(snippet("", ["x"]), null);
   assertEquals(snippet("nothing here", ["absent"]), null);
+});
+
+Deno.test("hitSnippet: page text first, then the row's longer text fields, never short values", () => {
+  const props = { status: "Planned", summary: "Keith, 9 Dec: the sidebar's Search item takes you to the home screen and focuses the box." };
+  assertEquals(hitSnippet("", props, ["screen"], "Rename the nav item")!.includes("takes you to the home screen"), true);
+  assertEquals(hitSnippet("A page about the screen.", props, ["screen"], "Rename"), "A page about the screen.");
+  assertEquals(hitSnippet("", props, ["planned"], "Rename"), null);
+  assertEquals(hitSnippet("", props, ["screen"], "Home screen"), null);
 });
 
 Deno.test("product and unique_id: set automatically, filtered as numbers, short ids accepted", () => {

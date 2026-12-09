@@ -208,3 +208,11 @@ export function snippet(body: string, ts: string[], title = ""): string | null {
   const end = endAt < 0 ? plain.length : endAt;
   return (start > 0 ? "…" : "") + plain.slice(start, end) + (end < plain.length ? "…" : "");
 }
+
+// The snippet for a search hit: from the page text first, then from the row's longer text fields (Summary, notes),
+// since most rows carry their words in fields, not a body. Short values such as a status explain nothing.
+export function hitSnippet(body: string, props: Record<string, unknown>, ts: string[], title = ""): string | null {
+  const fields = Object.values(props ?? {}).filter((v): v is string => typeof v === "string" && v.length > 30);
+  for (const text of [body, ...fields]) { const s = snippet(text, ts, title); if (s) return s; }
+  return null;
+}
