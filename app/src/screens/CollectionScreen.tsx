@@ -1,13 +1,14 @@
 // A table (collection): its saved views as a database grid or a board, closed rows one tap away.
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, local } from "@/lib/api";
-import { useApp } from "@/lib/app";
+import { collectionOf, useApp } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
 import { closedGroups, columns, groupProp, groups, markOf, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
 import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
-import { Gem, Icon, Stone } from "@/components/icons";
+import { Gem, Icon, PinnedIcon, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { MoveSheet } from "@/components/MoveSheet";
 
 const PAGE = 100;
 
@@ -22,8 +23,18 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
 }
 
 export function CollectionScreen({ slug, version, onNew }: { slug: string; version: number; onNew: (c: Collection) => void }) {
-  const { fail } = useApp();
+  const { fail, outline, refreshOutline, toast } = useApp();
   const { go } = useNav();
+  const [moving, setMoving] = useState(false);
+  const summary = collectionOf(outline, slug);
+  async function togglePin() {
+    try {
+      const on = !summary?.pinned;
+      await api("pin", { id: slug, pinned: on });
+      await refreshOutline();
+      toast(on ? "Pinned. It's on the home screen now." : "Unpinned.");
+    } catch (e) { fail(e); }
+  }
   const [col, setCol] = useState<Collection | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Rec[] | null>(null);
@@ -179,7 +190,12 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         </nav>
       }>
         <h1 className="title-h"><span id="col-icon" className="col-icon"><Stone name={col.icon} /></span><span id="col-name">{col.name}</span></h1>
+        <span className="spacer" />
+        <button type="button" className="icon-btn" id="pin-btn" aria-label={summary?.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!summary?.pinned} onClick={togglePin}>
+          {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>
+        <button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button>
       </TopBar>
+      <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>
           {!rows.length && !closedTotal && <p className="empty">Nothing kept here yet.</p>}

@@ -237,6 +237,9 @@ a.tr:hover, a.tr:hover .td.t { background: var(--field); }
 .hit .tx { display: grid; min-width: 0; }
 .hit .t { line-height: 1.3; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .hit .w { font-size: 13px; color: var(--mute); }
+button.hit { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.hit:disabled { cursor: default; }
+.hit.sub { padding-left: var(--tap); }
 
 /* ---------- Area: its tables and pages, each a quiet row ---------- */
 .area { max-width: 780px; margin: 0 auto; padding: 4px var(--gap) calc(110px + env(safe-area-inset-bottom)); }

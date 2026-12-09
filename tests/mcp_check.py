@@ -1,4 +1,5 @@
-"""MCP round trip against the live hord-mcp server, on the scratch collection only (R1 to R4).
+"""MCP round trip against the live hord-mcp server, on the scratch collection and the hidden Scratch area only
+(R1 to R4, then areas and pages).
 
 Run:  HORD_MCP_TOKEN=... python3 tests/mcp_check.py
 The token is in Supabase Vault ('hord_mcp_token'). Never print it or commit it.
@@ -33,7 +34,7 @@ def check(label, cond, detail=""):
 
 run = uuid.uuid4().hex[:8]
 tools = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
-check("six tools, no delete", sorted(tools) == ["create", "fetch", "list_collections", "query", "search", "update"], tools)
+check("nine tools, no delete", sorted(tools) == ["create", "create_page", "fetch", "list_areas", "list_collections", "move", "query", "search", "update"], tools)
 
 # R1: create, with a refusal that writes nothing.
 err, out = call("create", {"collection": "scratch", "records": [{"title": f"bad {run}", "properties": {"Tag": "Gamma"}}]})
@@ -70,5 +71,30 @@ err, out = call("update", {"id": first, "properties": {"due": None, "Status": "D
 check("null clears a value", not err and "Due" not in out["properties"], out)
 err, out = call("update", {"id": str(uuid.uuid4()), "properties": {"Status": "Done"}})
 check("unknown id is not found", err and "not found" in out, out)
+
+# Areas and pages, in the hidden Scratch area only. Pages are never deleted through MCP; they stay as test litter
+# in Scratch, titled with the run id, which the app hides.
+err, out = call("list_areas", {})
+check("list_areas has the Scratch area", not err and any(a["slug"] == "scratch" for a in out["areas"]), out)
+err, out = call("create_page", {"title": f"Page run {run}", "area": "scratch", "body": f"# Top\n\nFind it: page {run}"})
+check("create_page in an area", not err and out["collection"] is None and out["area"] == "scratch" and out["parents"] == [], out)
+top = out["id"]
+err, out = call("create_page", {"title": f"Child run {run}", "parent": top})
+check("a page inside a page takes its area", not err and out["area"] == "scratch" and [p["id"] for p in out["parents"]] == [top], out)
+child = out["id"]
+err, out = call("fetch", {"id": top})
+check("fetch lists the pages inside", not err and [c["id"] for c in out["children"]] == [child], out)
+err, out = call("update", {"id": top, "properties": {"Status": "Done"}})
+check("a page refuses properties", err and "no properties" in out, out)
+err, out = call("move", {"id": top, "parent": child})
+check("a page can't go inside its own page", err and "inside itself" in out, out)
+err, out = call("move", {"id": child, "parent": None})
+check("move brings a page to the top of its area", not err and out["parents"] == [], out)
+err, out = call("move", {"id": first, "area": "scratch"})
+check("table rows don't move", err and "stay in their table" in out, out)
+err, out = call("search", {"query": f"\"find it: page {run}\""})
+check("search finds a page by its body", not err and [r["id"] for r in out["rows"]] == [top] and out["rows"][0]["collection"] is None, out)
+err, out = call("create_page", {"title": "No home"})
+check("a page needs an area or a parent", err and "which area" in out, out)
 
 print("All checks passed.")

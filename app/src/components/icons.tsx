@@ -22,3 +22,8 @@ export function Stone({ name, className }: { name?: string; className?: string }
 
 // The lozenge: a record's state, set in a gold wire.
 export const Gem = ({ mark }: { mark: string }) => <span className={cn("gem", mark)} aria-hidden="true" />;
+
+// Pinned: the pin drawn with its light shape filled in, so the button shows its state.
+export const PinnedIcon = () => (
+  <svg viewBox="0 0 256 256" className="ic" aria-hidden="true"><use href="/icons/ph/push-pin.svg#f" className="pf" /><use href="/icons/ph/push-pin.svg#l" /></svg>
+);

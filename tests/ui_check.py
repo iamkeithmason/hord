@@ -116,11 +116,12 @@ FAKE = r"""
     parent: p.parent ? { id: p.parent, title: pages.find((x) => x.id === p.parent).title } : null,
     parents: p.parent ? [{ id: p.parent, title: pages.find((x) => x.id === p.parent).title }] : [],
     children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, children: pages.filter((g) => g.parent === k.id).length })) });
+  let colPinned = true;
   const outline = () => ({
     areas: areas.map((a) => ({ ...a, collections: [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
       .map((p) => ({ id: p.id, title: p.title, children: pages.filter((k) => k.parent === p.id).length })) })),
-    loose: [{ ...col, pinned: true }, scratch],
-    pinned: [{ kind: "collection", id: "parked-actions", title: "Parked actions", icon: "push-pin" },
+    loose: [{ ...col, pinned: colPinned }, scratch],
+    pinned: [...(colPinned ? [{ kind: "collection", id: "parked-actions", title: "Parked actions", icon: "push-pin" }] : []),
       ...pages.filter((p) => p.pinned).map((p) => ({ kind: "page", id: p.id, title: p.title, icon: "briefcase", where: "Work" }))] });
   let pn = 900;
   window.__HORD_TEST__ = { today: "%(today)s", api: async (action, b) => {
@@ -143,6 +144,14 @@ FAKE = r"""
       const p = { id: pid(++pn), area: parent ? parent.area : b.area, parent: parent ? parent.id : null, title: b.title, body: b.body || "",
         pinned: false, created_at: "%(today)sT12:00:00Z", updated_at: "%(today)sT12:00:00Z" };
       pages.push(p); return pageOut(p);
+    }
+    if (action === "pin" && b.id === "parked-actions") { colPinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
+    if (action === "move") {
+      const pg = pages.find((x) => x.id === b.id);
+      if (!pg) return { collection: b.id, area: b.area ?? null };
+      if (b.parent) { const par = pages.find((x) => x.id === b.parent); pg.parent = par.id; pg.area = par.area; }
+      else { pg.parent = null; if (b.area) pg.area = b.area; }
+      return pageOut(pg);
     }
     if (action === "pin") { const pg = pages.find((x) => x.id === b.id); if (pg) pg.pinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
     if (action === "query") {
@@ -325,6 +334,8 @@ def run():
                 # Home: search first, pinned below the box.
                 page.goto(base + "/")
                 page.wait_for_selector("#search")
+                try: page.wait_for_selector("section[aria-label=Pinned] .hit", timeout=4000)  # the outline arrives after the search box
+                except Exception: pass
                 check(page.locator(".list-h", has_text="Pinned").count() == 1 and page.locator("section[aria-label=Pinned] .hit", has_text="Parked actions").count() == 1, f"{label}: home shows what's pinned")
                 if scheme == "light":
                     check(page.locator("section[aria-label=Recent] .hit", has_text="Sketch the lantern bracket").count() == 1, f"{label}: home shows a recent row")
@@ -390,6 +401,23 @@ def run():
                     page.click("#edit-btn")
                     page.wait_for_selector("#reading em:text('thoughts')")
                     check(True, f"{label}: Read shows the page as written")
+                    # Move the new page to another area; the crumbs follow.
+                    page.click("#move-btn")
+                    page.locator("#move .hit", has_text="Lurûn").click()
+                    page.wait_for_selector(".crumbs a:has-text('Lurûn')")
+                    mv = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "move"]
+                    check(mv and mv[-1].get("area") == "lurun" and mv[-1].get("parent") is None, f"{label}: a page moves to another area")
+                    check(page.locator("#move").count() == 0, f"{label}: the move sheet closes after moving")
+                    # Pin and unpin a table from its own top bar.
+                    page.goto(base + "/c/parked-actions")
+                    page.wait_for_selector("#pin-btn[aria-pressed=true]")
+                    page.click("#pin-btn")
+                    page.wait_for_selector("#pin-btn[aria-pressed=false]")
+                    pins = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "pin"]
+                    check(pins and pins[-1] == {"action": "pin", "id": "parked-actions", "pinned": False}, f"{label}: a table unpins from its top bar")
+                    page.click("#move-btn")
+                    check(page.locator("#move .hit", has_text="Outside the areas").is_disabled(), f"{label}: a table's move sheet marks where it is now")
+                    page.keyboard.press("Escape")
                 check(not errors, f"{label}: no script errors {errors[:2]}")
                 ctx.close()
         browser.close()
