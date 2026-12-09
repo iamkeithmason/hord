@@ -1,6 +1,7 @@
-// A table row, opened in a sheet: full screen on a phone, a side panel from 900 px. Every change autosaves.
+// A table row, opened in a sheet: full screen on a phone; from 900 px a dialog in the centre or a panel at the side,
+// as the table's current view says (open_as, centre by default). Every change autosaves.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, SignedOut } from "@/lib/api";
+import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { stamp } from "@/lib/dates";
 import { valueOf } from "@/lib/model";
@@ -17,6 +18,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
   const [rec, setRec] = useState(first);
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
   const [wide] = useState(() => matchMedia("(min-width: 900px)").matches);
+  const side = openAs(col);
   const state = useRef({ id: first.id, rec: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -106,7 +108,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
 
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
-      <SheetContent side="right" id="sheet" overlayClassName="sheet-scrim" aria-describedby={undefined} ref={sheetRef}
+      <SheetContent side={side === "side" ? "right" : "centre"} id="sheet" overlayClassName="sheet-scrim" aria-describedby={undefined} ref={sheetRef}
         onOpenAutoFocus={(e) => { if (rec.id) e.preventDefault(); }}>
         <SheetTitle className="sr-only">{rec.title || "New record"}</SheetTitle>
         <div className="sheet-bar">
@@ -147,4 +149,11 @@ function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Sa
       </div>
     </div>
   );
+}
+
+// The current view of the row's table (the one last picked there) decides how its rows open.
+function openAs(col: Collection): "centre" | "side" {
+  const saved = local.get(`view.${col.slug}`);
+  const view = col.views.find((v) => v.id === saved) ?? col.views[0];
+  return view?.config?.open_as === "side" ? "side" : "centre";
 }

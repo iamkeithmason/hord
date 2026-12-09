@@ -1,7 +1,7 @@
 // A table (collection): its saved views as a database grid or a board, closed rows one tap away.
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { api, local } from "@/lib/api";
-import { collectionOf, useApp } from "@/lib/app";
+import { areaOf, collectionOf, useApp } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
 import { closedGroups, columns, groupProp, groups, markOf, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
 import { useNav } from "@/lib/nav";
@@ -27,6 +27,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const { go } = useNav();
   const [moving, setMoving] = useState(false);
   const summary = collectionOf(outline, slug);
+  const home = summary?.area ? areaOf(outline, summary.area) : null;
   async function togglePin() {
     try {
       const on = !summary?.pinned;
@@ -180,7 +181,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   return (
     <>
-      <TopBar after={
+      <TopBar trail={home ? [{ href: `/a/${home.slug}`, label: home.name, icon: home.icon }] : []} after={
         <nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
             <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>

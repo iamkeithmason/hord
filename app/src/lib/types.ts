@@ -5,6 +5,8 @@ export interface View { id: string; name: string; kind: "table" | "board"; posit
 export interface ViewConfig {
   columns?: string[]; filter?: Clause[]; sort?: { key: string; dir?: string }[];
   group_by?: string; group_order?: string[]; rank?: string;
+  // How a row opens on a computer: a dialog in the centre (the default, as Keith sets Notion) or a panel at the side.
+  open_as?: "centre" | "side";
 }
 export interface Clause { key: string; op: string; value?: unknown }
 export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[] }
