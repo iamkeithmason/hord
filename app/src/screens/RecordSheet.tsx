@@ -10,6 +10,7 @@ import type { Collection, PropDef, Rec } from "@/lib/types";
 import { Icon, Stone } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
   rec: Rec; col: Collection; onClose: (kept: boolean, slug: string, id: string | null) => void; onSignedOut: () => void;
@@ -73,6 +74,12 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
   }
 
   const props = col.schema.filter((p) => p.type !== "title");
+  // A kept row folds the properties it leaves empty behind one line (HORD-37), so Notes sits higher. Decided when the
+  // row opens, so a field never vanishes while it is being filled in.
+  const [emptyKeys] = useState(() => new Set(first.id ? props.filter((p) => EDITABLE.includes(p.type) && isEmpty(valueOf(first, p))).map((p) => p.key) : []));
+  const [showEmpty, setShowEmpty] = useState(false);
+  const filled = props.filter((p) => !emptyKeys.has(p.key));
+  const empty = props.filter((p) => emptyKeys.has(p.key));
   const sp = col.schema.find((p) => p.type === "status");
   const current = sp ? rec.properties?.[sp.name] : null;
   const isClosed = sp?.options?.find((o) => o.name === current)?.group === "complete";
@@ -120,7 +127,16 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
           <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={rec.title}
             aria-label={col.schema.find((p) => p.type === "title")?.name ?? "Title"} placeholder={rec.id ? undefined : "What's worth keeping?"}
             onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
-          <div className="props">{props.map(propEl)}</div>
+          <Collapsible className="props" open={showEmpty} onOpenChange={setShowEmpty}>
+            {filled.map(propEl)}
+            {empty.length > 0 && <>
+              <CollapsibleContent forceMount className="props-more">{empty.map(propEl)}</CollapsibleContent>
+              <CollapsibleTrigger className="props-toggle" id="props-toggle">
+                <Icon name={showEmpty ? "caret-up" : "caret-down"} />
+                {showEmpty ? "Hide empty properties" : `${empty.length} empty ${empty.length === 1 ? "property" : "properties"}`}
+              </CollapsibleTrigger>
+            </>}
+          </Collapsible>
           <label htmlFor="body">Notes</label>
           <textarea className="body-in" id="body" placeholder="Write in markdown" defaultValue={rec.body ?? ""}
             onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
@@ -150,6 +166,9 @@ function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Sa
     </div>
   );
 }
+
+const EDITABLE = ["text", "number", "select", "status", "date", "url"];
+const isEmpty = (v: unknown) => v === undefined || v === null || v === "";
 
 // The current view of the row's table (the one last picked there) decides how its rows open.
 function openAs(col: Collection): "centre" | "side" {
