@@ -200,11 +200,21 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     }
   }
 
+  // "Create …" in a select's picker (HORD-35): the option joins the column, then the row takes it.
+  async function createOption(rec: Rec, p: PropDef, name: string) {
+    try {
+      const out = await api<{ column: PropDef; option: string }>("column", { collection: col!.slug, op: "option", key: p.key, name });
+      setCol((c) => c && { ...c, schema: c.schema.map((x) => (x.key === p.key ? out.column : x)) });
+      await saveCell(rec, p, out.option);
+      toast(`Added ${out.option} to ${p.name}.`);
+    } catch (e) { fail(e); }
+  }
+
   const cell = (rec: Rec, p: PropDef) => {
     const s = shown(rec, p);
     if (EDITABLE.includes(p.type)) {
-      return <EditCell key={p.key} p={p} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
-        onSave={(v) => saveCell(rec, p, v)}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
+      return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
+        onSave={(v) => saveCell(rec, p, v)} onCreate={(name) => createOption(rec, p, name)}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
   };

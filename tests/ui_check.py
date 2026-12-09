@@ -161,6 +161,7 @@ FAKE = r"""
         return { column: def };
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
+      if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name }); return { column: p, option: b.name }; }
       if (b.op === "order") { const v = views.find((x) => x.id === b.view); v.config.columns = [...b.columns]; return { columns: v.config.columns }; }
       if (b.op === "move") {
         const v = views.find((x) => x.id === b.view);
@@ -420,6 +421,16 @@ def run():
                     page.wait_for_selector("#saved:text('Kept.')")
                     upd = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"]
                     check(upd and upd[-1]["properties"] == {"resume_note": "Rang twice.\nFind it: plumber date"}, f"{label}: field autosaves on leaving it")
+                    # A date in the dialog opens its picker beside the field (HORD-35).
+                    page.click("#p-due")
+                    page.wait_for_selector("#p-due-pick .day-in")
+                    page.wait_for_function("document.getElementById('p-due-pick').getAnimations().length === 0")
+                    audit(page, f"{label} sheet date")
+                    if w == 1280: page.screenshot(path=str(SHOTS / f"sheet-date-{w}.png"))
+                    page.locator("#p-due-pick .day-quick").get_by_role("button", name="Tomorrow").click()
+                    page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.due")
+                    check(page.get_attribute("#p-due", "data-value") == page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop().properties.due"),
+                          f"{label}: a day picked in the dialog keeps and shows")
                     page.get_by_role("button", name="Done", exact=True).click()
                     page.wait_for_selector("#sheet", state="hidden")
                     check(page.locator("#toast").inner_text() == "Kept. Marked Done.", f"{label}: Done says 'Kept. Marked Done.'")
@@ -646,18 +657,25 @@ def run():
             row = lambda t: page.locator(".tr.row", has_text=t)
             # A select keeps its pick at once.
             row("Chase the plumber").locator('button[aria-label^="Project for"]').click()
-            page.wait_for_selector(".td.ec.editing select")
+            page.wait_for_selector("#cell-pick [cmdk-input]")
+            page.wait_for_function("document.getElementById('cell-pick').getAnimations().length === 0")
             audit(page, f"{label} select open")
-            page.select_option(".td.ec.editing select", "Hord")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"option-pick-{w}-light.png"))
+            page.locator("#cell-pick").get_by_role("option", name="Hord").click()
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update')")
             u = updates()[-1]
             check(u.get("properties") == {"project": "Hord"}, f"{label}: a select cell keeps its pick ({u.get('properties')})")
             check(row("Chase the plumber").locator('button[aria-label^="Project for"]').inner_text() == "Hord", f"{label}: the cell shows the new value")
             # A date: type, Enter keeps it.
             row("Sketch the lantern").locator('button[aria-label^="Due for"]').click()
-            page.fill(".td.ec.editing input", "2026-12-20")
+            page.wait_for_selector("#cell-pick .day-in")
+            page.fill("#cell-pick .day-in", "+7d")
+            check(page.locator("#cell-pick .day-hint").inner_text() != "Not a day yet", f"{label}: a date takes words such as +7d")
+            page.fill("#cell-pick .day-in", "2026-12-20")
+            page.wait_for_function("document.getElementById('cell-pick').getAnimations().length === 0")
+            audit(page, f"{label} date open")
             if w == 1280: page.screenshot(path=str(SHOTS / f"cells-{w}-light.png"))
-            page.press(".td.ec.editing input", "Enter")
+            page.press("#cell-pick .day-in", "Enter")
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 2")
             check(updates()[-1].get("properties") == {"due": "2026-12-20"}, f"{label}: Enter keeps a date ({updates()[-1].get('properties')})")
             try:
@@ -666,17 +684,27 @@ def run():
             check(back, f"{label}: focus returns to the cell after Enter")
             # Escape puts it back.
             row("Draft the opening").locator('button[aria-label^="Due for"]').click()
-            page.fill(".td.ec.editing input", "2027-01-01")
-            page.press(".td.ec.editing input", "Escape")
+            page.wait_for_selector("#cell-pick .day-in")
+            page.fill("#cell-pick .day-in", "2027-01-01")
+            page.press("#cell-pick .day-in", "Escape")
             page.wait_for_timeout(150)
             check(len(updates()) == 2 and page.locator(".td.ec.editing").count() == 0, f"{label}: Escape changes nothing")
             check(page.locator("#sheet").count() == 0, f"{label}: Escape closes only the editor")
             # A status change moves the row to its new group.
             row("Build the table view").locator('button[aria-label^="Status for"]').click()
-            page.select_option(".td.ec.editing select", "Waiting")
+            check(page.locator("#cell-pick .gem").count() >= 3, f"{label}: each status shows its gem in the picker")
+            page.locator("#cell-pick").get_by_role("option", name="Waiting").click()
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 3")
             page.wait_for_selector("section.grp[aria-label=Waiting] .tr.row:has-text('Build the table view')")
             check(True, f"{label}: a status change moves the row to its group")
+            # A select takes a new option from what's typed (HORD-35).
+            row("Chase the plumber").locator('button[aria-label^="Project for"]').press("Enter")  # the row may sit under the phone's bottom bar
+            page.fill("#cell-pick [cmdk-input]", "Garden")
+            page.click("#cell-pick [data-create]")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 4")
+            opt = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'column').pop()")
+            check(opt.get("op") == "option" and opt.get("name") == "Garden" and updates()[-1].get("properties") == {"project": "Garden"},
+                  f"{label}: 'Create' adds the option and picks it")
             # Worked-out cells stay read-only; the title opens the row.
             check(row("Chase the plumber").locator('button[aria-label^="Last touched for"]').count() == 0, f"{label}: a worked-out cell is read-only")
             row("Chase the plumber").locator("a.tl").click()

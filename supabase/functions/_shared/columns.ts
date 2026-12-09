@@ -113,6 +113,23 @@ export async function editColumn(args: {
     return { collection: c.slug, view: v.id, columns: next };
   }
 
+  // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
+  if (args.op === "option") {
+    const p = find(args.key);
+    if (p.type !== "select") throw new HordError(`Only a select column takes new options here; ${p.name} is a ${p.type}.`);
+    const name = String(args.name ?? "").trim().slice(0, 60);
+    if (!name) throw new HordError("An option needs a name.");
+    const opts = p.options ?? [];
+    const hit = opts.find((o) => fold(o.name) === fold(name));
+    if (hit) return { collection: c.slug, column: p, option: hit.name };
+    if (opts.length >= 50) throw new HordError(`${p.name} has 50 options, the most a select takes.`);
+    const def: PropDef = { ...p, options: [...opts, { name }] };
+    schema[schema.indexOf(p)] = def;
+    await saveSchema(c, schema);
+    await logEvent(who, "column_option", null, c.id, { key: p.key, name });
+    return { collection: c.slug, column: def, option: name };
+  }
+
   if (args.op === "retype") {
     const p = find(args.key);
     const type = String(args.type ?? "");
@@ -145,7 +162,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, retype, move, order, hide or show.");
+  throw new HordError("op is add, rename, retype, move, order, option, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {
