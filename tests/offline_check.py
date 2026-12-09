@@ -46,8 +46,8 @@ def run():
         page.route("**/auth/v1/**", lambda r: r.abort())
 
         # With a signal: open a table and a page, so both are kept on the device.
-        page.goto(base + "/c/parked-actions"); page.wait_for_selector(".card, a.tr", timeout=10000)
-        rows_online = page.locator(".card, a.tr").count()
+        page.goto(base + "/c/parked-actions"); page.wait_for_selector(".card, .tr.row", timeout=10000)
+        rows_online = page.locator(".card, .tr.row").count()
         page.goto(base + "/r/" + PAGE1); page.wait_for_selector(".reading", timeout=10000)
         page.evaluate("navigator.serviceWorker && navigator.serviceWorker.ready")
         page.wait_for_timeout(500)
@@ -56,7 +56,7 @@ def run():
         # Airplane mode: the browser knows it is offline.
         ctx.set_offline(True)
         page.goto(base + "/c/parked-actions"); page.wait_for_timeout(1500)
-        n = page.locator(".card, a.tr").count()
+        n = page.locator(".card, .tr.row").count()
         check(n == rows_online, f"airplane mode: the table opens from the kept copy ({n} rows)")
         page.goto(base + "/r/" + PAGE1); page.wait_for_timeout(1500)
         check(page.locator(".reading").count() == 1, "airplane mode: the page opens from the kept copy")
@@ -68,7 +68,7 @@ def run():
         # A dead connection: the browser thinks it is online, every request fails.
         ctx.set_offline(False); dead["on"] = True
         page.goto(base + "/c/parked-actions"); page.wait_for_timeout(2000)
-        n = page.locator(".card, a.tr").count()
+        n = page.locator(".card, .tr.row").count()
         check(n == rows_online, f"dead connection: the table opens from the kept copy ({n} rows)")
         browser.close()
     print("\nAll checks pass." if not FAILS else f"\n{len(FAILS)} failed.")

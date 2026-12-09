@@ -1,5 +1,5 @@
 // A table (collection): its saved views as a database grid or a board, closed rows one tap away.
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, local } from "@/lib/api";
 import { areaOf, collectionOf, useApp } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
@@ -11,6 +11,7 @@ import { TopBar } from "@/components/TopBar";
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
 import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
+import { EDITABLE, EditCell } from "@/components/EditCell";
 
 const PAGE = 100;
 
@@ -152,19 +153,40 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     <div className="gh">{g.mark !== undefined && <Gem mark={g.mark} />}<h2>{g.name}</h2><span className="n">{g.rows.length}</span></div>
   );
 
-  const cell = (rec: Rec, p: PropDef) => {
-    if (p.type === "date") {
-      const v = valueOf(rec, p);
-      const c = v ? duePhrase(v) : { text: "", over: false };
-      return <span key={p.key} className={`td${c.over ? " over" : ""}`} title={v ? longDate(v) : undefined}>{c.text.replace(/^due /, "")}</span>;
-    }
-    if (p.type === "status") {
-      const v = valueOf(rec, p);
-      return <span key={p.key} className="td st">{v ? <Gem mark={markOf(col, v)} /> : null}{v ?? ""}</span>;
-    }
-    const c = cellText(rec, p);
+  // What a cell shows; editable cells wrap it in a button that opens their editor.
+  const shown = (rec: Rec, p: PropDef): { node: ReactNode; cls: string; title?: string } => {
     const v = valueOf(rec, p);
-    return <span key={p.key} className={`td${c.over ? " over" : ""}`} title={p.type === "last_edited_time" && v ? stamp(v) : undefined}>{c.text}</span>;
+    if (p.type === "date") {
+      const c = v ? duePhrase(v) : { text: "", over: false };
+      return { node: c.text.replace(/^due /, ""), cls: c.over ? "over" : "", title: v ? longDate(v) : undefined };
+    }
+    if (p.type === "status") return { node: <>{v ? <Gem mark={markOf(col, v)} /> : null}{v ?? ""}</>, cls: "st" };
+    const c = cellText(rec, p);
+    return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : undefined };
+  };
+
+  // Keep one cell's change: the row shows it at once, and goes back if Hord refuses it.
+  async function saveCell(rec: Rec, p: PropDef, value: unknown) {
+    const swap = (r: Rec) => (list: Rec[] | null) => list && list.map((x) => (x.id === r.id ? r : x));
+    const before = rec;
+    const guess = { ...rec, properties: { ...rec.properties, [p.name]: value ?? undefined } };
+    setRows(swap(guess)); setClosed(swap(guess));
+    try {
+      const out = withTimes(col!, await api<Rec>("update", { id: rec.id, properties: { [p.key]: value } }));
+      setRows(swap(out)); setClosed(swap(out));
+    } catch (e) {
+      setRows(swap(before)); setClosed(swap(before));
+      fail(e);
+    }
+  }
+
+  const cell = (rec: Rec, p: PropDef) => {
+    const s = shown(rec, p);
+    if (EDITABLE.includes(p.type)) {
+      return <EditCell key={p.key} p={p} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
+        onSave={(v) => saveCell(rec, p, v)}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
+    }
+    return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
   };
 
   const table = (
@@ -179,10 +201,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           <section key={g.name} className="grp" aria-label={g.name}>
             {groupHead(g)}
             {g.rows.length ? g.rows.map((rec) => (
-              <a key={rec.id} className="tr" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}>
-                <span className="td t"><span className="clamp">{rec.title}</span></span>
+              <div key={rec.id} className="tr row" role="row">
+                <span className="td t" role="rowheader"><a className="tl" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
                 {cols.map((p) => cell(rec, p))}
-              </a>
+              </div>
             )) : <p className="empty">Nothing here.</p>}
           </section>
         ))}
