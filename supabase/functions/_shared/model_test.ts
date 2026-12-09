@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -153,4 +153,11 @@ Deno.test("newKey: a short key from the name, unique in its table", () => {
   assertEquals(newKey("Café notes!", []), "cafe_notes");
   assertEquals(newKey("Status", [{ key: "status" }, { key: "status_2" }]), "status_3");
   assertEquals(newKey("!!!", []), "column");
+});
+
+Deno.test("newSlug: a web-safe slug from the table's name, unique among tables", () => {
+  assertEquals(newSlug("Reading list", []), "reading-list");
+  assertEquals(newSlug("Lurûn: places", []), "lurun-places");
+  assertEquals(newSlug("Reading list", ["reading-list"]), "reading-list-2");
+  assertEquals(newSlug("???", []), "table");
 });

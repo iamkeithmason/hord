@@ -1,6 +1,6 @@
 // Columns (HORD-4): Keith shapes a table's columns from its header in the app. Kept apart from store.ts so the store
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
-import { convertValue, fold, HordError, newKey, PropDef } from "./model.ts";
+import { convertValue, fold, HordError, newKey, newSlug, PropDef } from "./model.ts";
 import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./store.ts";
 
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
@@ -124,4 +124,48 @@ async function saveSchema(c: Collection, schema: PropDef[]) {
 
 async function saveViewColumns(viewId: string, columns: string[]) {
   await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{columns}', ${sql.json(columns as any)}) where id = ${viewId}`;
+}
+
+// ---------- New tables (HORD-20) ----------
+// Keith makes a table from an area: a name and a starting shape. Every table keeps when each row was kept and changed.
+// "tasks" adds a status (To do, Doing, Done) and a due date, with an open table and a board.
+
+export const TABLE_SHAPES = ["blank", "tasks"];
+
+export async function createCollection(args: { name?: string; area?: string | null; shape?: string; icon?: string }, who: Actor) {
+  const name = String(args.name ?? "").trim();
+  if (!name) throw new HordError("A table needs a name.");
+  if (name.length > 80) throw new HordError("Table names are 80 characters at most.");
+  const shape = String(args.shape ?? "blank");
+  if (!TABLE_SHAPES.includes(shape)) throw new HordError(`A table starts as one of: ${TABLE_SHAPES.join(", ")}.`);
+  const icon = String(args.icon ?? (shape === "tasks" ? "check-square" : "table"));
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(icon) || icon.length > 40) throw new HordError(`"${icon}" isn't an icon name.`);
+  const [area] = args.area ? await sql`select id, slug from hord.areas where slug = ${args.area}` : [null];
+  if (args.area && !area) throw new HordError(`Unknown area "${args.area}".`, "not_found");
+  const taken = await sql`select slug, name from hord.collections`;
+  if (taken.some((c: any) => fold(c.name) === fold(name))) throw new HordError(`There's already a table called ${name}.`);
+  const slug = newSlug(name, taken.map((c: any) => c.slug));
+  const schema: PropDef[] = [{ key: "title", name: "Name", type: "title" }];
+  if (shape === "tasks") {
+    schema.push({ key: "status", name: "Status", type: "status", options: [
+      { name: "To do", group: "todo" }, { name: "Doing", group: "in_progress" }, { name: "Done", group: "complete" }] });
+    schema.push({ key: "due", name: "Due", type: "date" });
+  }
+  schema.push({ key: "created_at", name: "Created", type: "created_time" }, { key: "updated_at", name: "Last edited", type: "last_edited_time" });
+  const views = shape === "tasks"
+    ? [
+      { name: "Open", kind: "table", config: { filter: [{ key: "status", op: "group_is_not", value: "complete" }], sort: [{ key: "due", dir: "asc" }], group_by: "status", group_order: ["Doing", "To do"] } },
+      { name: "Board", kind: "board", config: { filter: [{ key: "status", op: "group_is_not", value: "complete" }], sort: [{ key: "updated_at", dir: "asc" }], group_by: "status", group_order: ["To do", "Doing"] } },
+    ]
+    : [{ name: "All", kind: "table", config: { sort: [{ key: "updated_at", dir: "desc" }] } }];
+  const id = await sql.begin(async (tx: any) => {
+    const [c] = await tx`insert into hord.collections (slug, name, schema, icon, area_id)
+      values (${slug}, ${name}, ${sql.json(schema as any)}, ${icon}, ${area?.id ?? null}) returning id`;
+    for (const [i, v] of views.entries()) {
+      await tx`insert into hord.views (collection_id, name, kind, config, position) values (${c.id}, ${v.name}, ${v.kind}, ${sql.json(v.config as any)}, ${i})`;
+    }
+    return c.id;
+  });
+  await logEvent(who, "collection_create", null, id, { slug, shape, area: area?.slug ?? null });
+  return { slug, name, icon, area: area?.slug ?? null };
 }
