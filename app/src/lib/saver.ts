@@ -1,0 +1,55 @@
+// Autosave: changes gather into one patch, sent after a pause or when a field is left. One save at a time;
+// edits made while a save is in flight go in the next one. A failed save keeps its change for the next try.
+export type Patch = { title?: string; body?: string; properties?: Record<string, unknown> };
+
+export class Saver {
+  patch: Patch | null = null;
+  kept = false;
+  private timer = 0;
+  private saving: Promise<void> | null = null;
+
+  constructor(
+    private save: (patch: Patch) => Promise<void>,
+    private status: (text: string, err?: boolean) => void,
+    private ready: (patch: Patch) => boolean = () => true,
+    private signedOut: (e: unknown) => boolean = () => false,
+  ) {}
+
+  change(what: string, value: unknown, wait: number) {
+    this.patch ??= {};
+    if (what === "title") this.patch.title = value as string;
+    else if (what === "body") this.patch.body = value as string;
+    else (this.patch.properties ??= {})[what.slice(2)] = value;
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => this.flush(), wait);
+  }
+
+  drop() { clearTimeout(this.timer); this.patch = null; }
+
+  async flush(): Promise<void> {
+    clearTimeout(this.timer);
+    if (this.saving) { await this.saving; if (this.patch) return this.flush(); return; }
+    if (!this.patch || !this.ready(this.patch)) return;
+    const patch = this.patch; this.patch = null;
+    this.status("Keeping…");
+    this.saving = (async () => {
+      try {
+        await this.save(patch);
+        this.kept = true;
+        this.status("Kept.");
+      } catch (e) {
+        if (this.signedOut(e)) return;
+        const later = this.patch as Patch | null;
+        this.patch = { ...patch, ...(later ?? {}), properties: { ...(patch.properties ?? {}), ...(later?.properties ?? {}) } };
+        if (!Object.keys(this.patch.properties!).length) delete this.patch.properties;
+        this.status(`Not kept: ${(e as Error).message}`, true);
+      }
+    })();
+    await this.saving; this.saving = null;
+  }
+}
+
+export function grow(t: HTMLTextAreaElement | null) {
+  if (!t) return;
+  t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`;
+}

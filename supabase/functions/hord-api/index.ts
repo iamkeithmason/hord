@@ -1,12 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-// Hord API, version 1 (9 Dec 2026): everything the app calls, plus the Notion import.
+// Hord API, version 2 (9 Dec 2026: areas, pages and pins): everything the app calls, plus the Notion import.
 // POST {action, ...}. The app signs in as the owner (Supabase Auth); the import uses the invoke token (x-hord-token).
 // Shares validation, the event log and the store with hord-mcp (_shared/), so both behave the same way.
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
-  queryRecords, recordOut, searchRecords, updateRecord,
+  Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
+  move, outline, pageOut, queryRecords, recordOut, searchRecords, setPinned, updateRecord,
 } from "../_shared/store.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
@@ -32,10 +32,18 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
   fetch: async (b) => {
     const { record, collection } = await fetchRecord(b.id);
-    return { ...recordOut(record, collection), created_at: record.created_at, updated_at: record.updated_at };
+    if (!collection) return pageOut(record);
+    return { ...recordOut(record, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at };
   },
+  outline: async () => outline(),
+  create_page: async (b) => createPage(b, APP),
+  move: async (b) => move(b, APP),
+  pin: async (b) => setPinned(b, APP),
   create: async (b) => createRecords(await getCollection(b.collection), b.records, APP),
-  update: async (b) => updateRecord(b.id, b, APP),
+  update: async (b) => {
+    const out: any = await updateRecord(b.id, b, APP);
+    return out.collection ? out : pageOut((await fetchRecord(b.id)).record);
+  },
   delete: async (b) => deleteRecord(b.id, APP),
   import: async (b, who) => {
     if (who !== "invoke") throw new HordError("The import needs the invoke token.", "forbidden");

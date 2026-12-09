@@ -1,0 +1,22 @@
+export type Group = "todo" | "in_progress" | "complete";
+export interface Option { name: string; group?: Group; mark?: string }
+export interface PropDef { key: string; name: string; type: string; options?: Option[] }
+export interface View { id: string; name: string; kind: "table" | "board"; position?: number; config: ViewConfig }
+export interface ViewConfig {
+  columns?: string[]; filter?: Clause[]; sort?: { key: string; dir?: string }[];
+  group_by?: string; group_order?: string[]; rank?: string;
+}
+export interface Clause { key: string; op: string; value?: unknown }
+export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[] }
+export interface Collection extends CollectionSummary { schema: PropDef[]; views: View[] }
+export interface Rec {
+  id: string; collection: string | null; title: string; properties: Record<string, any>; body?: string; link?: string;
+  created_at?: string; updated_at?: string;
+  // Pages only
+  area?: string | null; parent?: { id: string; title: string } | null; children?: PageRef[]; pinned?: boolean;
+}
+export interface PageRef { id: string; title: string; children?: number; updated_at?: string }
+export interface Area { slug: string; name: string; icon: string; collections: CollectionSummary[]; pages: PageRef[] }
+export interface Pin { kind: "collection" | "page" | "record"; id: string; title: string; icon?: string; where?: string }
+export interface Outline { areas: Area[]; loose: CollectionSummary[]; pinned: Pin[] }
+export interface Hit { id: string; title: string; collection: string | null; area?: string | null; where?: string; icon?: string }

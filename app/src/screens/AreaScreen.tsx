@@ -1,0 +1,33 @@
+// An area: its tables, then its pages. The add button starts a new page here.
+import { useEffect } from "react";
+import { areaOf, HIDDEN, useApp } from "@/lib/app";
+import { A, useNav } from "@/lib/nav";
+import { Icon, Stone } from "@/components/icons";
+import { TopBar } from "@/components/TopBar";
+
+export function AreaScreen({ slug }: { slug: string }) {
+  const { outline } = useApp();
+  const { go } = useNav();
+  const area = areaOf(outline, slug);
+  useEffect(() => { if (area) document.title = `${area.name} · Hord`; }, [area?.name]);
+  if (!outline) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
+  if (!area) return <><TopBar /><main id="main" className="area"><p className="empty">There's no area called "{slug}".</p></main></>;
+  const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
+  return (
+    <>
+      <TopBar><h1 className="title-h"><span className="col-icon"><Stone name={area.icon} /></span>{area.name}</h1></TopBar>
+      <main id="main" className="area">
+        {tables.length > 0 && <section aria-label="Tables"><h2 className="list-h">Tables</h2><ul className="list">{tables.map((c) => (
+          <li key={c.slug}><A className="hit" href={`/c/${c.slug}`}><Stone name={c.icon} /><span className="tx"><span className="t">{c.name}</span><span className="w">{c.records} kept</span></span></A></li>
+        ))}</ul></section>}
+        <section aria-label="Pages"><h2 className="list-h">Pages</h2>
+          {area.pages.length ? <ul className="list" id="area-pages">{area.pages.map((p) => (
+            <li key={p.id}><A className="hit" href={`/r/${p.id}`}><Icon name="file-text" /><span className="tx"><span className="t">{p.title}</span>
+              {!!p.children && <span className="w">{p.children} {p.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
+          ))}</ul> : <p className="empty">No pages here yet.{tables.length ? "" : " Nothing kept here yet."}</p>}
+        </section>
+      </main>
+      <button type="button" id="add" className="add" aria-label="New page here" onClick={() => go(`/new-page?area=${area.slug}`)}><Icon name="plus" /></button>
+    </>
+  );
+}

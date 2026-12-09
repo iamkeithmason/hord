@@ -1,0 +1,135 @@
+// A standalone page: read in Newsreader; Edit turns it into plain markdown that autosaves.
+import { useEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { api, noteRecent, SignedOut } from "@/lib/api";
+import { areaOf, useApp } from "@/lib/app";
+import { stamp } from "@/lib/dates";
+import { A, internalPath, useNav } from "@/lib/nav";
+import { grow, Saver, type Patch } from "@/lib/saver";
+import type { Rec } from "@/lib/types";
+import { Icon, Stone } from "@/components/icons";
+import { TopBar } from "@/components/TopBar";
+
+type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string }[] };
+
+export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec; isNew?: boolean; onSignedOut: () => void }) {
+  const { outline, refreshOutline, toast, fail } = useApp();
+  const { go } = useNav();
+  const [page, setPage] = useState<PageRec>(first);
+  const [editing, setEditing] = useState(!!isNew);
+  const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
+  const state = useRef({ id: first.id as string | null, page: first });
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const area = areaOf(outline, page.area);
+
+  const saver = useMemo(() => new Saver(
+    async (patch: Patch) => {
+      const s = state.current;
+      let out: PageRec;
+      if (!s.id) {
+        out = await api<PageRec>("create_page", { area: s.page.area, parent: s.page.parent?.id ?? undefined, title: patch.title ?? s.page.title, body: patch.body ?? s.page.body ?? "" });
+        s.id = out.id;
+        history.replaceState({}, "", `/r/${out.id}`);
+      } else {
+        out = await api<PageRec>("update", { id: s.id, ...patch });
+      }
+      s.page = { ...s.page, ...out };
+      setPage(s.page);
+      if (patch.title !== undefined || !first.id) refreshOutline().catch(() => {});
+    },
+    (text, err) => setSaved({ text, err }),
+    (patch) => !!state.current.id || !!(patch.title ?? "").trim(), // a new page is kept once it has a name
+    (e) => { if (e instanceof SignedOut) { onSignedOut(); return true; } return false; },
+  ), []);
+
+  useEffect(() => {
+    document.title = `${page.title || "New page"} · Hord`;
+    if (page.id) noteRecent({ id: page.id, title: page.title, where: page.area_name ?? area?.name, icon: page.area_icon ?? area?.icon });
+  }, [page.id, page.title]);
+
+  useEffect(() => {
+    if (!editing) return;
+    grow(titleRef.current); grow(bodyRef.current);
+    if (!state.current.id) titleRef.current?.focus();
+  }, [editing]);
+
+  useEffect(() => {
+    const away = () => { if (document.visibilityState === "hidden") saver.flush(); };
+    document.addEventListener("visibilitychange", away);
+    return () => { document.removeEventListener("visibilitychange", away); saver.flush(); };
+  }, []);
+
+  async function toggleEdit() {
+    if (editing) { await saver.flush(); if (saver.patch) return; }
+    setEditing(!editing);
+  }
+
+  async function togglePin() {
+    if (!page.id) return;
+    try {
+      await api("pin", { id: page.id, pinned: !page.pinned });
+      setPage({ ...page, pinned: !page.pinned });
+      toast(page.pinned ? "Unpinned." : "Pinned. It's on the home screen now.");
+      await refreshOutline();
+    } catch (e) { fail(e); }
+  }
+
+  const trail = page.parents ?? (page.parent ? [page.parent] : []);
+
+  return (
+    <>
+      <TopBar>
+        <span className="spacer" />
+        <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
+        {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>
+          {page.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>}
+        <button type="button" className="icon-btn" id="edit-btn" aria-label={editing ? "Read" : "Edit"} aria-pressed={editing} onClick={toggleEdit}>
+          <Icon name={editing ? "book-open-text" : "pencil-simple"} /></button>
+      </TopBar>
+      <main id="main" className="page">
+        <nav className="crumbs" aria-label="Where this page sits">
+          {area && <A href={`/a/${area.slug}`}><Stone name={area.icon} />{area.name}</A>}
+          {trail.map((t) => <span key={t.id} style={{ display: "contents" }}><span aria-hidden="true">/</span><A href={`/r/${t.id}`}>{t.title}</A></span>)}
+        </nav>
+        {editing ? (
+          <div className="page-edit">
+            <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={page.title}
+              onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
+            <textarea ref={bodyRef} className="body-in field" id="page-body" aria-label="Page text, in markdown" placeholder="Write in markdown" defaultValue={page.body ?? ""}
+              onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
+            {!page.id && <p className="note">It's kept as soon as it has a name.</p>}
+          </div>
+        ) : (
+          <article>
+            <h1 className="page-title" id="page-title-read">{page.title}</h1>
+            <div className="reading" id="reading">
+              {page.body?.trim()
+                ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                  a: ({ href, children }) => {
+                    const inside = href ? internalPath(href) : null;
+                    return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+                  },
+                }}>{page.body}</ReactMarkdown>
+                : <p className="empty">Nothing written here yet.</p>}
+            </div>
+          </article>
+        )}
+        {page.id && !!page.children?.length && (
+          <section className="inside" aria-label="Pages inside"><h2 className="list-h">Inside this page</h2><ul className="list">{page.children.map((k) => (
+            <li key={k.id}><A className="hit" href={`/r/${k.id}`}><Icon name="file-text" /><span className="tx"><span className="t">{k.title}</span>
+              {!!k.children && <span className="w">{k.children} {k.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
+          ))}</ul></section>
+        )}
+        {page.updated_at && !editing && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
+      </main>
+      {page.id && <button type="button" id="add" className="add" aria-label="New page inside this one" onClick={() => go(`/new-page?parent=${page.id}&area=${page.area}`)}><Icon name="plus" /></button>}
+    </>
+  );
+}
+
+// Pinned: the pin drawn with its light shape filled in, so the button shows its state.
+const PinnedIcon = () => (
+  <svg viewBox="0 0 256 256" className="ic" aria-hidden="true"><use href="/icons/ph/push-pin.svg#f" className="pf" /><use href="/icons/ph/push-pin.svg#l" /></svg>
+);

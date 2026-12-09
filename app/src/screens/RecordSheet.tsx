@@ -1,0 +1,143 @@
+// A table row, opened in a sheet: full screen on a phone, a side panel from 900 px. Every change autosaves.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, SignedOut } from "@/lib/api";
+import { useApp } from "@/lib/app";
+import { stamp } from "@/lib/dates";
+import { valueOf } from "@/lib/model";
+import { grow, Saver, type Patch } from "@/lib/saver";
+import type { Collection, PropDef, Rec } from "@/lib/types";
+import { Icon, Stone } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+
+export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
+  rec: Rec; col: Collection; onClose: (kept: boolean, slug: string, id: string | null) => void; onSignedOut: () => void;
+}) {
+  const { toast } = useApp();
+  const [rec, setRec] = useState(first);
+  const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
+  const [wide] = useState(() => matchMedia("(min-width: 900px)").matches);
+  const state = useRef({ id: first.id, rec: first });
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  const saver = useMemo(() => new Saver(
+    async (patch: Patch) => {
+      const s = state.current;
+      if (!s.id) {
+        const props = { ...s.rec.properties, ...(patch.properties ?? {}) };
+        const clean = Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null && v !== ""));
+        const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title: patch.title ?? s.rec.title, properties: clean, body: patch.body ?? s.rec.body ?? "" }] });
+        s.id = made.id; s.rec = made;
+        history.replaceState({}, "", `/r/${made.id}`);
+      } else {
+        s.rec = await api<Rec>("update", { id: s.id, ...patch });
+      }
+    },
+    (text, err) => setSaved({ text, err }),
+    (patch) => !!state.current.id || !!(patch.title ?? state.current.rec.title).trim(), // a new record is kept once it has a name
+    (e) => { if (e instanceof SignedOut) { onSignedOut(); return true; } return false; },
+  ), []);
+
+  useEffect(() => {
+    for (const t of sheetRef.current?.querySelectorAll("textarea") ?? []) grow(t as HTMLTextAreaElement);
+    if (!rec.id) titleRef.current?.focus();
+    const away = () => { if (document.visibilityState === "hidden") saver.flush(); };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, [rec]);
+  useEffect(() => () => { saver.flush(); }, []); // leaving by the back button still keeps the last change
+
+  async function close() {
+    if (!state.current.id && saver.patch && !(saver.patch.title ?? "").trim()) saver.drop(); // an unnamed new record is simply dropped
+    await saver.flush();
+    if (saver.patch && !confirm("This change hasn't been kept yet. Close anyway?")) return;
+    onClose(saver.kept, col.slug, state.current.id);
+  }
+
+  async function setStatus(sp: PropDef, name: string, message: string, shut: boolean) {
+    const sel = document.getElementById(`p-${sp.key}`) as HTMLSelectElement | null;
+    if (sel) sel.value = name;
+    saver.change(`p.${sp.key}`, name, 0);
+    await saver.flush();
+    if (saver.patch) return; // the save failed; the sheet shows why
+    toast(message);
+    if (shut) onClose(true, col.slug, state.current.id);
+    else setRec({ ...state.current.rec });
+  }
+
+  const props = col.schema.filter((p) => p.type !== "title");
+  const sp = col.schema.find((p) => p.type === "status");
+  const current = sp ? rec.properties?.[sp.name] : null;
+  const isClosed = sp?.options?.find((o) => o.name === current)?.group === "complete";
+
+  const propEl = (p: PropDef) => {
+    const id = `p-${p.key}`;
+    const v = valueOf(rec, p);
+    const lab = <label htmlFor={id}>{p.name}</label>;
+    if (p.type === "created_time" || p.type === "last_edited_time") {
+      return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{v ? stamp(v) : "when kept"}</span></div>;
+    }
+    if (p.type === "select" || p.type === "status") {
+      return <div key={p.key} className="prop">{lab}
+        <select id={id} defaultValue={v ?? ""} onChange={(e) => saver.change(`p.${p.key}`, e.target.value || null, 0)}>
+          {p.type === "select" && <option value="">–</option>}
+          {(p.options ?? []).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
+        </select></div>;
+    }
+    if (p.type === "date") {
+      return <div key={p.key} className="prop">{lab}<input id={id} type="date" defaultValue={v ?? ""} onChange={(e) => saver.change(`p.${p.key}`, e.target.value || null, 0)} /></div>;
+    }
+    if (p.type === "number") {
+      return <div key={p.key} className="prop">{lab}<input id={id} type="number" inputMode="decimal" step="any" defaultValue={v ?? ""} placeholder="Empty"
+        onInput={(e) => { const t = e.currentTarget.value; saver.change(`p.${p.key}`, t === "" ? null : Number(t), 1200); }} onBlur={() => saver.flush()} /></div>;
+    }
+    if (p.type === "url") return <UrlProp key={p.key} p={p} v={v} saver={saver} />;
+    return <div key={p.key} className="prop">{lab}<textarea id={id} rows={1} placeholder="Empty" defaultValue={v ?? ""}
+      onInput={(e) => { grow(e.currentTarget); saver.change(`p.${p.key}`, e.currentTarget.value || null, 1200); }} onBlur={() => saver.flush()} /></div>;
+  };
+
+  return (
+    <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
+      <SheetContent side="right" id="sheet" overlayClassName="sheet-scrim" aria-describedby={undefined} ref={sheetRef}
+        onOpenAutoFocus={(e) => { if (rec.id) e.preventDefault(); }}>
+        <SheetTitle className="sr-only">{rec.title || "New record"}</SheetTitle>
+        <div className="sheet-bar">
+          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon name={wide ? "x" : "arrow-left"} /></button>
+          <span className="crumb"><Stone name={col.icon} />{col.name}</span>
+          <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
+        </div>
+        <div className="sheet-body" key={rec.id ?? "new"}>
+          <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={rec.title}
+            aria-label={col.schema.find((p) => p.type === "title")?.name ?? "Title"} placeholder={rec.id ? undefined : "What's worth keeping?"}
+            onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
+          <div className="props">{props.map(propEl)}</div>
+          <label htmlFor="body">Notes</label>
+          <textarea className="body-in" id="body" placeholder="Write in markdown" defaultValue={rec.body ?? ""}
+            onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
+          {sp && <div className="closers">
+            {isClosed
+              ? <Button variant="secondary" onClick={() => setStatus(sp, (sp.options!.find((o) => o.group === "todo") ?? sp.options![0]).name, "Reopened.", false)}>Reopen</Button>
+              : sp.options!.filter((o) => o.group === "complete").map((o, i) => (
+                <Button key={o.name} variant={i === 0 ? "default" : "secondary"} onClick={() => setStatus(sp, o.name, `Kept. Marked ${o.name}.`, true)}>{o.name}</Button>
+              ))}
+          </div>}
+          {!rec.id && <p className="note">It's kept as soon as it has a name.</p>}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Saver }) {
+  const [url, setUrl] = useState(v ?? "");
+  return (
+    <div className="prop"><label htmlFor={`p-${p.key}`}>{p.name}</label>
+      <div className="with">
+        <input id={`p-${p.key}`} type="url" inputMode="url" defaultValue={v ?? ""} placeholder="Empty"
+          onInput={(e) => { const val = e.currentTarget.value.trim(); setUrl(val); saver.change(`p.${p.key}`, val || null, 1200); }} onBlur={() => saver.flush()} />
+        {url && <a className="icon-btn" href={url} target="_blank" rel="noopener" aria-label={`Open ${p.name}`}><Icon name="arrow-square-out" /></a>}
+      </div>
+    </div>
+  );
+}
