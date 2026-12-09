@@ -7,7 +7,6 @@ export interface AppCtx {
   refreshOutline: () => Promise<void>;
   toast: (text: string) => void;
   fail: (e: unknown) => void;
-  openDrawer: () => void;
 }
 export const AppContext = createContext<AppCtx>(null as unknown as AppCtx);
 export const useApp = () => useContext(AppContext);

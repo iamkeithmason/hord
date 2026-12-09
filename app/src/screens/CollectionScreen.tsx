@@ -108,6 +108,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     loadRows(col, v).catch(fail);
   };
 
+  // A view picked in the tree arrives as ?view=<id>.
+  const { path } = useNav();
+  useEffect(() => {
+    const want = new URLSearchParams(path.split("?")[1] ?? "").get("view");
+    const v = col?.views.find((x) => x.id === want);
+    if (v) pickView(v);
+  }, [path, col]);
+
   const open = (e: MouseEvent, id: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
     e.preventDefault();
@@ -183,7 +191,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   return (
     <>
-      <TopBar trail={home ? [{ href: `/a/${home.slug}`, label: home.name, icon: home.icon }] : []} after={
+      <TopBar trail={home ? [{ href: `/a/${home.slug}`, label: home.name, icon: home.icon }] : []} title={col.name}
+        add={{ label: "Keep something new", run: () => onNew(col) }} after={
         <nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
             <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>
@@ -215,7 +224,6 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {showClosed && closedNext !== null && <button type="button" className="quiet more" onClick={() => loadClosed(col, closed).catch(fail)}>Show more closed</button>}
         </>}
       </main>
-      <button type="button" id="add" className="add" aria-label="Keep something new" onClick={() => onNew(col)}><Icon name="plus" className="" /></button>
     </>
   );
 }

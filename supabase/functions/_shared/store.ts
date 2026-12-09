@@ -312,7 +312,9 @@ export async function outline() {
       a.slug as area, a.icon as area_icon, a.name as area_name
     from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
     where r.pinned order by lower(r.title)`;
-  const strip = (c: any) => ({ slug: c.slug, name: c.name, description: c.description, icon: c.icon, records: c.records, area: c.area, pinned: c.pinned });
+  const views = await sql`select c.slug, v.id, v.name, v.kind from hord.views v join hord.collections c on c.id = v.collection_id order by v.position`;
+  const strip = (c: any) => ({ slug: c.slug, name: c.name, description: c.description, icon: c.icon, records: c.records, area: c.area, pinned: c.pinned,
+    views: views.filter((v: any) => v.slug === c.slug).map((v: any) => ({ id: v.id, name: v.name, kind: v.kind })) });
   return {
     areas: areas.map((a) => ({
       slug: a.slug, name: a.name, icon: a.icon,

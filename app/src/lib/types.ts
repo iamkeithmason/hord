@@ -9,7 +9,7 @@ export interface ViewConfig {
   open_as?: "centre" | "side";
 }
 export interface Clause { key: string; op: string; value?: unknown }
-export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[] }
+export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[]; views?: { id: string; name: string; kind: string }[] }
 export interface Collection extends CollectionSummary { schema: PropDef[]; views: View[] }
 export interface Rec {
   id: string; collection: string | null; title: string; properties: Record<string, any>; body?: string; link?: string;

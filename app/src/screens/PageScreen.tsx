@@ -87,7 +87,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
       <TopBar trail={[
         ...(area ? [{ href: `/a/${area.slug}`, label: area.name, icon: area.icon }] : []),
         ...trail.map((t) => ({ href: `/r/${t.id}`, label: t.title, ...((t as any).icon ? { icon: (t as any).icon } : {}) })),
-      ]} title={<span className="now" id="trail-now">{page.title || "New page"}</span>}>
+      ]} title={page.title || "New page"}
+        add={page.id ? { label: "New page inside this one", run: () => go(`/new-page?parent=${page.id}&area=${page.area}`) } : undefined}>
         <span className="spacer" />
         <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
         {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>
@@ -136,7 +137,6 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         onPicked={(icon) => setPage((p) => ({ ...p, icon }))} />}
       {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
         onMoved={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); }} />}
-      {page.id && <button type="button" id="add" className="add" aria-label="New page inside this one" onClick={() => go(`/new-page?parent=${page.id}&area=${page.area}`)}><Icon name="plus" /></button>}
     </>
   );
 }

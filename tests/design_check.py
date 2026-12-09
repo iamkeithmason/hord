@@ -142,7 +142,7 @@ MOVING = r"""() => [...document.querySelectorAll("body *")].filter((el) => {
 
 # --selftest: plant one off-token colour, one off-scale margin and one 17 px icon; the check must fail on each.
 MUTATE = """document.addEventListener("DOMContentLoaded", () => { const s = document.createElement("style");
-  s.textContent = ".brand { color: #ff00aa !important; margin-top: 13px !important } #drawer-btn svg, .nav svg { width: 17px !important; height: 17px !important }";
+  s.textContent = ".brand { color: #ff00aa !important; margin-top: 13px !important } #areas-btn svg, .nav svg { width: 17px !important; height: 17px !important }";
   document.head.appendChild(s); });""" if "--selftest" in sys.argv else None
 
 
@@ -180,7 +180,7 @@ def open_route(page, base, name, path, action):
     elif action == "search":
         page.fill("#search", "lesson")
     elif action == "drawer":
-        if page.locator("#drawer-btn").is_visible(): page.click("#drawer-btn")
+        if page.locator("#areas-btn").is_visible(): page.click("#areas-btn")
         else: return False
     page.wait_for_timeout(300)
     return True
