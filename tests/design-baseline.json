@@ -29,17 +29,17 @@
   "shadow rgb(0,0,0) alpha -10px 0px 40px 0px",
   "shadow rgb(0,0,0) alpha 10px 0px 40px 0px"
  ],
- "radius": [
-  "10px",
-  "8px",
-  "16px"
- ],
+ "radius": [],
  "motion": [
   "transition color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to 0.15s cubic-bezier(0.4, 0, 0.2, 1)"
  ],
  "source": [
   "index.css: raw duration in animation: settle .25s ease-out"
  ],
- "exceptions": {},
+ "exceptions": {
+  "spacing": {
+   "12px": "Already rendered; the check had counted it as the --r corner token. Goes when the spacing scale names it."
+  }
+ },
  "_note": "Design values today that are not tokens. This list may only shrink. See tests/design_check.py."
 }

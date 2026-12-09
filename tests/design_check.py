@@ -28,7 +28,6 @@ ROOT = Path(__file__).resolve().parent.parent
 CSS = ROOT / "app" / "src" / "index.css"
 BASELINE = ROOT / "tests" / "design-baseline.json"
 INVENTORY = ROOT / "tests" / "design-inventory.json"
-RADIUS_TOKEN = 12  # --r
 FAMILIES = ["type", "icon", "spacing", "colour", "radius", "motion"]
 
 ROUTES = [
@@ -78,7 +77,7 @@ COLLECT = r"""() => {
     const p = paint(c); if (p[3] === 0) return null;
     const rgb = p.slice(0, 3).join(","); const tok = Object.keys(tokColour).find((k) => tokColour[k] === rgb);
     return tok ? (p[3] < 255 ? tok + " at alpha" : tok) : `rgb(${rgb})` + (p[3] < 255 ? " alpha" : ""); };
-  const len = (v) => { const n = parseFloat(v); if (!n) return null; const tok = Object.keys(tokLen).find((k) => !k.startsWith("--icon") && Math.abs(tokLen[k] - n) < 0.01);
+  const len = (v) => { const n = parseFloat(v); if (!n) return null; const tok = Object.keys(tokLen).find((k) => !k.startsWith("--icon") && !/^--r(-|$)/.test(k) && Math.abs(tokLen[k] - n) < 0.01);
     return tok || (Math.round(n * 100) / 100) + "px"; };
   for (const el of document.querySelectorAll("body *")) {
     if (!vis(el)) continue;
@@ -119,7 +118,8 @@ COLLECT = r"""() => {
       const v = len(s[k]); if (v && !v.startsWith("-")) add("spacing", v, el);
     }
     const rad = s.borderTopLeftRadius; if (parseFloat(rad)) {
-      add("radius", parseFloat(rad) > 500 ? "full" : rad, el); }
+      const rtok = Object.keys(tokLen).find((k) => /^--r(-|$)/.test(k) && Math.abs(tokLen[k] - parseFloat(rad)) < 0.01);
+      add("radius", parseFloat(rad) > 500 ? "full" : rtok || rad, el); }
     if (s.transitionDuration.split(",").some((d) => parseFloat(d) > 0))
       add("motion", `transition ${s.transitionProperty} ${s.transitionDuration} ${s.transitionTimingFunction}`, el);
     if (s.animationName !== "none") add("motion", `animation ${s.animationName} ${s.animationDuration} ${s.animationTimingFunction}`, el);
@@ -214,7 +214,7 @@ def collect():
 def is_token(family, value):
     if family == "colour": return "rgb(" not in value
     if family == "spacing": return value.startswith("--")
-    if family == "radius": return value in (f"{RADIUS_TOKEN}px", "full", "50%")
+    if family == "radius": return value.startswith("--r") or value in ("full", "50%")  # --r-xs, --r-sm, --r, --r-lg
     if family == "type": return value.startswith("--t-")  # a named style, weight or italic aside
     if family == "icon": return value.startswith("--icon")  # a square icon at --icon-sm, --icon or --icon-lg
     return False  # motion has no tokens yet: every value is baseline or drift
