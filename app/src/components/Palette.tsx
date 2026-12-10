@@ -88,7 +88,10 @@ export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange:
     ["/", "Search"],
     ["N", "New row or page here"],
     ["?", "This list"],
-    ["Escape", "Close a menu or dialog"],
+    ["Arrows", "Move between cells in a table"],
+    ["Home, End", "First or last cell in a row"],
+    ["Enter", "Open the row or edit the cell"],
+    ["Escape", "Leave a cell's editor, close a menu"],
   ];
   const writing: [string, string][] = [
     ["# Heading", "A heading (## and ### for smaller ones)"],
