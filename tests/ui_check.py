@@ -115,7 +115,9 @@ FAKE = r"""
     area_name: areas.find((a) => a.slug === p.area).name, area_icon: areas.find((a) => a.slug === p.area).icon,
     parent: p.parent ? { id: p.parent, title: pages.find((x) => x.id === p.parent).title } : null,
     parents: p.parent ? [{ id: p.parent, title: pages.find((x) => x.id === p.parent).title }] : [],
-    children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: pages.filter((g) => g.parent === k.id).length })) });
+    children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: pages.filter((g) => g.parent === k.id).length })),
+    linked_from: pages.filter((k) => k.id !== p.id && (k.body ?? "").includes("/r/" + p.id))
+      .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) });
   let colPinned = true;
   const outline = () => ({
     areas: areas.map((a) => ({ ...a, collections: a.made ?? [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
@@ -577,6 +579,8 @@ def run():
                 tabs = page.eval_on_selector_all("#reading .embed-tabs button", "els => els.map((e) => e.textContent)")
                 check(n_rows == 8 and tabs == ["Open", "Board"] and page.locator("#reading .embed-more").count() == 1, f"{label}: a table sits inside the page with its views ({n_rows} rows, {tabs})")
                 check(page.get_attribute("#reading .embed-open", "href").startswith("/c/parked-actions?view="), f"{label}: the embed opens the table in full")
+                back = page.eval_on_selector_all("#linked-from a", "els => els.map((e) => [e.getAttribute('href'), e.querySelector('.t').textContent])")
+                check(back == [["/r/" + PAGE1, "Lessons from the course"]], f"{label}: Linked from lists the page that links here ({back})")
                 page.click("#reading .embed-tabs button:has-text('Board')")
                 page.wait_for_selector("#reading .embed-tabs button[aria-pressed=true]:has-text('Board')")
                 check(True, f"{label}: the embed switches between the table's views")
