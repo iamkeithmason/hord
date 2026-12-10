@@ -289,9 +289,9 @@ FAKE = r"""
 })();
 """
 
-def fake_js(schema=None):
+def fake_js(schema=None, views=None):
     rows = [[rid(i + 1), t, s, p, d, u, x] for i, (t, s, p, d, u, x) in enumerate(ROWS)]
-    return FAKE % {"schema": json.dumps(schema or SCHEMA), "views": json.dumps(VIEWS), "rows": json.dumps(rows), "today": TODAY}
+    return FAKE % {"schema": json.dumps(schema or SCHEMA), "views": json.dumps(views or VIEWS), "rows": json.dumps(rows), "today": TODAY}
 
 class SPA(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -972,6 +972,67 @@ def run():
             page.click("#sheet-close")
             page.wait_for_selector("#sheet", state="detached")
             check(page.locator(".tr.row.open").count() == 0, f"{label}: closing unmarks the row")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-47 and 48: a tickbox ticks in one press; tags pick several options, kept when the list closes.
+        TAGS = SCHEMA + [{"key": "tags", "name": "Tags", "type": "multi_select", "options": [{"name": n} for n in ["Garden", "Kitchen", "Writing"]]},
+                         {"key": "done", "name": "Done", "type": "checkbox"}]
+        TVIEWS = json.loads(json.dumps(VIEWS))
+        TVIEWS[0]["config"]["columns"] = ["title", "tags", "done", "status", "due"]
+        for w in (1280,):
+            label = f"{w} tags and tickbox"
+            ctx = browser.new_context(viewport={"width": w, "height": 860}, color_scheme="light")
+            ctx.add_init_script(fake_js(TAGS, TVIEWS))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            updates = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'update')")
+            row = page.locator(".tr.row", has_text="Chase the plumber")
+            tick = row.locator('[role="checkbox"]')
+            check(tick.get_attribute("aria-checked") == "false", f"{label}: the tickbox starts empty")
+            tick.click()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.done === true")
+            check(row.locator('[role="checkbox"]').get_attribute("aria-checked") == "true", f"{label}: one press ticks it and keeps it")
+            row.locator('[role="checkbox"]').click()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.done === false")
+            check(True, f"{label}: a second press unticks it")
+            row.locator('button[data-cell^="Tags for"]').click()
+            page.wait_for_selector("#cell-pick [cmdk-item]")
+            page.locator("#cell-pick [cmdk-item]", has_text="Garden").click()
+            page.locator("#cell-pick [cmdk-item]", has_text="Writing").click()
+            check(page.locator("#cell-pick").count() == 1, f"{label}: the tag list stays open while picking")
+            n = len(updates())
+            page.click("#cell-pick-done")
+            page.wait_for_selector("#cell-pick", state="detached")
+            u = updates()
+            check(len(u) == n + 1 and u[-1].get("properties") == {"tags": ["Garden", "Writing"]}, f"{label}: Done keeps both tags ({u[-1].get('properties')})")
+            check(row.locator(".tags .pill").count() == 2, f"{label}: the cell shows a pill per tag")
+            row.locator('button[data-cell^="Tags for"]').click()
+            page.locator("#cell-pick [cmdk-item]", has_text="Kitchen").click()
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#cell-pick", state="detached")
+            check(len(updates()) == n + 1 and row.locator(".tags .pill").count() == 2, f"{label}: Escape puts the tags back")
+            row.locator('button[data-cell^="Tags for"]').click()
+            page.locator("#cell-pick input").fill("Shed")
+            page.locator("#cell-pick [data-create]").click()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.tags?.includes('Shed')")
+            check(updates()[-1].get("properties") == {"tags": ["Garden", "Writing", "Shed"]}, f"{label}: a new tag joins the ones picked ({updates()[-1].get('properties')})")
+            # The row panel: the tickbox and the tags keep each change at once.
+            row.locator("a.tl").click()
+            page.wait_for_selector("aside#sheet #sheet-title")
+            if page.locator("#props-toggle").count(): page.click("#props-toggle")
+            page.click("#p-done")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.done === true")
+            check(page.get_attribute("#p-done", "aria-checked") == "true", f"{label}: the panel's tickbox ticks")
+            page.click("#p-tags")
+            page.locator("#p-tags-pick [cmdk-item]", has_text="Garden").click()
+            page.wait_for_function("JSON.stringify(window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.tags) === JSON.stringify(['Writing','Shed'])")
+            check(True, f"{label}: a tag comes off in the panel")
+            page.keyboard.press("Escape")
+            audit(page, label)
+            page.screenshot(path=str(SHOTS / f"tags-{w}.png"))
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.

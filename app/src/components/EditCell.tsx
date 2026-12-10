@@ -4,15 +4,18 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { Collection, PropDef } from "@/lib/types";
 import { DayPicker, OptionList } from "./Pickers";
+import { Icon } from "./icons";
 import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
-export const EDITABLE = ["text", "number", "select", "status", "date", "url"];
+export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url"];
 
 export function EditCell({ p, col, value, label, className = "", onSave, onCreate, children }: {
   p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>;
-  onCreate?: (name: string) => Promise<void>; children: ReactNode;
+  onCreate?: (name: string, picked?: string[]) => Promise<void>; children: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const escaped = useRef(false);
   const field = useRef<HTMLInputElement | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const done = useRef(false);
@@ -26,7 +29,19 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
     f?.select();
   }, [editing]);
 
-  const raw = value === undefined || value === null ? "" : String(value);
+  const raw = value === undefined || value === null ? "" : Array.isArray(value) ? value.join(", ") : String(value);
+  const tags = (Array.isArray(value) ? value : []) as string[];
+
+  // A tickbox (HORD-47) ticks in one press, no editor.
+  if (p.type === "checkbox") {
+    const on = value === true;
+    return (
+      <span className={`td ec tick ${className}`} role="cell">
+        <button ref={btn} type="button" data-cell={label} role="checkbox" aria-checked={on} onClick={() => onSave(!on)}>
+          <Icon name={on ? "check-square" : "square"} solid={on} className={on ? "on" : ""} /><span className="sr-only">{label}</span></button>
+      </span>
+    );
+  }
 
   function read(): unknown {
     const s = field.current?.value ?? "";
@@ -63,8 +78,38 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
   if (!editing) {
     return (
       <span className={`td ec ${className}`} role="cell">
-        <button ref={btn} type="button" data-cell={label} onClick={() => setEditing(true)}>{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}. Change</span></button>
+        <button ref={btn} type="button" data-cell={label} onClick={() => { setPicked(tags); escaped.current = false; setEditing(true); }}>{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}. Change</span></button>
       </span>
+    );
+  }
+
+  // Tags (HORD-48): each option toggles; leaving the list keeps the set, Escape puts it back.
+  if (p.type === "multi_select") {
+    const finish = async () => {
+      if (done.current) return;
+      done.current = true;
+      setEditing(false);
+      requestAnimationFrame(() => btn.current?.focus());
+      if (escaped.current) return;
+      if (picked.join("\u0000") !== tags.join("\u0000")) await onSave(picked.length ? picked : null);
+    };
+    return (
+      <Popover open onOpenChange={(o) => { if (!o) finish(); }}>
+        <PopoverAnchor asChild>
+          <span className={`td ec editing ${className}`} role="cell">
+            <button ref={btn} type="button" data-cell={label} aria-expanded="true">{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}</span></button>
+          </span>
+        </PopoverAnchor>
+        <PopoverContent className="opt-pop" id="cell-pick" aria-label={label} onCloseAutoFocus={(e) => e.preventDefault()}
+          onEscapeKeyDown={() => { escaped.current = true; }}>
+          <OptionList p={p} col={col} value="" picked={picked}
+            onPick={(name) => name && setPicked((x) => (x.includes(name) ? x.filter((y) => y !== name) : [...x, name]))}
+            onCreate={onCreate && (async (name) => {
+              done.current = true; setEditing(false); requestAnimationFrame(() => btn.current?.focus()); await onCreate(name, picked);
+            })} />
+          <div className="opt-foot"><button type="button" className="word-btn" id="cell-pick-done" onClick={finish}>Done</button></div>
+        </PopoverContent>
+      </Popover>
     );
   }
 

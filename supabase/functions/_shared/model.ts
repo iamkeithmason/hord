@@ -3,7 +3,7 @@
 
 export type PropType =
   | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "created_time" | "last_edited_time"
-  | "product" | "unique_id";
+  | "product" | "unique_id" | "checkbox" | "multi_select";
 export type Group = "todo" | "in_progress" | "complete";
 export interface Option { name: string; group?: Group }
 // product: a number worked out as the product of other number properties (of), e.g. ICE = Impact x Confidence x Ease.
@@ -15,7 +15,7 @@ export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "
 export const NUMERIC: PropType[] = ["number", "product", "unique_id"];
 export type Op =
   | "is" | "is_not" | "in" | "not_in" | "is_empty" | "is_not_empty"
-  | "before" | "after" | "on_or_before" | "on_or_after" | "contains";
+  | "before" | "after" | "on_or_before" | "on_or_after" | "contains" | "has_any" | "has_all" | "has_none";
 export interface Clause { target: Target; type: PropType; op: Op; values: (string | number)[] }
 export interface SortKey { target: Target; type: PropType; dir: "asc" | "desc" }
 
@@ -82,6 +82,18 @@ function cleanValue(def: PropDef, value: unknown): unknown {
     case "select":
     case "status":
       return option(def, value);
+    // A tickbox keeps only a tick: unticking clears it, so "empty" means unticked (HORD-47).
+    case "checkbox": {
+      if (typeof value !== "boolean") throw new HordError(`${def.name} takes true or false.`);
+      return value ? true : null;
+    }
+    // Tags: several of the column's options, each once, in the order given (HORD-48). None clears it.
+    case "multi_select": {
+      const list = Array.isArray(value) ? value : [value];
+      if (list.length > 50) throw new HordError(`${def.name} takes 50 tags at most.`);
+      const names = [...new Set(list.map((v) => option(def, v)))];
+      return names.length ? names : null;
+    }
     case "date": {
       const s = String(value);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new HordError(`${def.name} takes a date as YYYY-MM-DD.`);
@@ -126,17 +138,20 @@ function targetOf(def: PropDef): Target {
 }
 
 const OPS: Record<string, PropType[]> = {
-  is: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url"],
-  is_not: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url"],
+  is: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url", "checkbox"],
+  is_not: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url", "checkbox"],
   in: ["select", "status", "number", "product", "unique_id", "text"],
   not_in: ["select", "status", "number", "product", "unique_id", "text"],
-  is_empty: ["text", "number", "product", "select", "status", "date", "url"],
-  is_not_empty: ["text", "number", "product", "select", "status", "date", "url"],
+  is_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select"],
+  is_not_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select"],
   before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   on_or_before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   on_or_after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   contains: ["title", "text", "url"],
+  has_any: ["multi_select"],
+  has_all: ["multi_select"],
+  has_none: ["multi_select"],
   group_is: ["status"],
   group_is_not: ["status"],
 };
@@ -159,9 +174,15 @@ export function normaliseFilter(schema: PropDef[], filters: FilterInput[] | unde
       return { target, type: def.type, op: f.op === "group_is" ? "in" : "not_in", values: names };
     }
     if (f.op === "is_empty" || f.op === "is_not_empty") return { target, type: def.type, op: f.op, values: [] };
-    const raw = f.op === "in" || f.op === "not_in" ? (Array.isArray(f.value) ? f.value : [f.value]) : [f.value];
+    // A tickbox is ticked or not: "is true" reads as "is not empty", since an unticked box keeps nothing.
+    if (def.type === "checkbox") {
+      if (typeof f.value !== "boolean") throw new HordError(`${def.name} compares with true or false.`);
+      return { target, type: def.type, op: (f.op === "is") === f.value ? "is_not_empty" : "is_empty", values: [] };
+    }
+    const many = ["in", "not_in", "has_any", "has_all", "has_none"].includes(f.op);
+    const raw = many ? (Array.isArray(f.value) ? f.value : [f.value]) : [f.value];
     const values = raw.map((v: any) => {
-      if (def.type === "select" || def.type === "status") return option(def, v);
+      if (def.type === "select" || def.type === "status" || def.type === "multi_select") return option(def, v);
       if (NUMERIC.includes(def.type)) {
         if (def.type === "unique_id" && typeof v === "string") v = Number(v.replace(/^[a-z]+-/i, ""));
         if (typeof v !== "number" || !Number.isFinite(v)) throw new HordError(`${def.name} compares with a number.`);
@@ -220,10 +241,24 @@ export function hitSnippet(body: string, props: Record<string, unknown>, ts: str
 // A value carried into a column's new type, or undefined when it doesn't fit (it is then cleared, after Keith confirms).
 export function convertValue(v: unknown, type: string): unknown {
   if (v === null || v === undefined || v === "") return undefined;
+  if (Array.isArray(v)) {
+    const list = v.map((x) => String(x).trim()).filter(Boolean);
+    if (!list.length) return undefined;
+    if (type === "multi_select") return list;
+    if (type === "text") return list.join(", ");
+    if (type === "checkbox") return true;
+    return list.length === 1 ? convertValue(list[0], type) : undefined;
+  }
   const s = typeof v === "string" ? v.trim() : String(v);
   switch (type) {
     case "text": return typeof v === "string" ? v : s;
     case "select": return s.length <= 60 ? s : undefined;
+    case "multi_select": {
+      const list = [...new Set(s.split(",").map((x) => x.trim()).filter(Boolean))];
+      return list.length && list.every((x) => x.length <= 60) ? list : undefined;
+    }
+    case "checkbox":
+      return v === true || /^(true|yes|y|1|x|✓|✔|done|ticked)$/i.test(s) ? true : undefined;
     case "number": {
       if (typeof v === "number") return v;
       const n = Number(s.replace(/,/g, ""));

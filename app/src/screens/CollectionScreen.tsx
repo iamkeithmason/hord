@@ -33,6 +33,8 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   if (p.type === "last_edited_time" || p.type === "created_time") return { text: age(v) };
   if (p.type === "number" || p.type === "product") return { text: String(v) };
   if (p.type === "url") { try { return { text: new URL(v).hostname }; } catch { return { text: v }; } }
+  if (Array.isArray(v)) return { text: v.join(", ") };
+  if (p.type === "checkbox") return { text: v === true ? "Ticked" : "" };
   return { text: String(v) };
 }
 
@@ -286,6 +288,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       return { node: c.text.replace(/^due /, ""), cls: c.over ? "over" : "", title: v ? longDate(v) : undefined };
     }
     if (p.type === "status" || p.type === "select") return { node: v ? <Pill tone={pillTone(col, p, v)}>{v}</Pill> : "", cls: p.type === "status" ? "st" : "sel", title: v || undefined };
+    if (p.type === "multi_select") {
+      const tags = (Array.isArray(v) ? v : []) as string[];
+      return { node: tags.length ? <span className="tags">{tags.map((t) => <Pill key={t} tone={pillTone(col, p, t)}>{t}</Pill>)}</span> : "", cls: "sel", title: tags.join(", ") || undefined };
+    }
+    if (p.type === "checkbox") return { node: v === true ? <Icon name="check-square" solid className="on" /> : "", cls: "tick", title: v === true ? "Ticked" : undefined };
     const c = cellText(rec, p);
     return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : c.text || undefined };
   };
@@ -311,11 +318,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   }
 
   // "Create …" in a select's picker (HORD-35): the option joins the column, then the row takes it.
-  async function createOption(rec: Rec, p: PropDef, name: string) {
+  async function createOption(rec: Rec, p: PropDef, name: string, picked?: string[]) {
     try {
       const out = await api<{ column: PropDef; option: string }>("column", { collection: col!.slug, op: "option", key: p.key, name });
       setCol((c) => c && { ...c, schema: c.schema.map((x) => (x.key === p.key ? out.column : x)) });
-      await saveCell(rec, p, out.option);
+      await saveCell(rec, p, p.type === "multi_select" ? [...(picked ?? []).filter((x) => x !== out.option), out.option] : out.option);
       toast(`Added ${out.option} to ${p.name}.`);
     } catch (e) { fail(e); }
   }
@@ -324,7 +331,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const s = shown(rec, p);
     if (EDITABLE.includes(p.type)) {
       return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
-        onSave={(v) => saveCell(rec, p, v)} onCreate={(name) => createOption(rec, p, name)}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
+        onSave={(v) => saveCell(rec, p, v)} onCreate={(name, picked) => createOption(rec, p, name, picked)}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
   };

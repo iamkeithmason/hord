@@ -86,6 +86,12 @@ function clauseSql(c: Clause) {
   const num = NUMERIC.includes(c.type);
   const val = num ? sql`${v}::numeric` : (c.type === "date" || isTime) ? sql`${v}::date` : sql`${v}::text`;
   const arr = num ? sql`${sql.array(c.values as number[])}::numeric[]` : sql`${sql.array(c.values.map(String))}::text[]`;
+  if (c.type === "multi_select" && c.target.kind === "prop") {
+    const j = sql`(r.props->${c.target.key})`, tags = sql`${sql.array(c.values.map(String))}::text[]`;
+    if (c.op === "has_any") return sql`coalesce(${j} ?| ${tags}, false)`;
+    if (c.op === "has_all") return sql`coalesce(${j} ?& ${tags}, false)`;
+    if (c.op === "has_none") return sql`not coalesce(${j} ?| ${tags}, false)`;
+  }
   switch (c.op) {
     case "is": return sql`${e} = ${val}`;
     case "is_not": return sql`${e} is distinct from ${val}`;
@@ -99,6 +105,7 @@ function clauseSql(c: Clause) {
     case "on_or_after": return sql`${e} >= ${val}`;
     case "contains": return sql`${e} ilike ${"%" + String(v).replace(/[%_\\]/g, "\\$&") + "%"}`;
   }
+  throw new HordError(`Can't filter with ${c.op} here.`);
 }
 
 function orderSql(sorts: SortKey[]) {
