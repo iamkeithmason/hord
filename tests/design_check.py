@@ -107,8 +107,10 @@ COLLECT = r"""() => {
       let ink = "";
       try { const vb = el.viewBox.baseVal, b = el.getBBox();
         if (vb && vb.width) ink = ` ink ${Math.round(100 * Math.max(b.width / vb.width, b.height / vb.height))}%`; } catch {}
-      const itok = Object.keys(tokLen).find((k) => k.startsWith("--icon") && Math.abs(tokLen[k] - r.width) < 0.5 && Math.abs(r.width - r.height) < 0.5);
-      add("icon", itok ? `${itok} in ${Math.round(box.height)}` : `${Math.round(r.width)}x${Math.round(r.height)} in ${Math.round(box.height)}${ink}`, el);
+      // HORD-66: an icon is 1em of the text it sits with, and that text is a size from the type scale.
+      const fs = parseFloat(s.fontSize), sizes = Object.values(tokType).map((t) => t.size);
+      const ok = Math.abs(r.width - fs) < 0.5 && Math.abs(r.height - fs) < 0.5 && sizes.some((z) => Math.abs(z - fs) < 0.01);
+      add("icon", ok ? `--icon at ${fs}px` : `${Math.round(r.width)}x${Math.round(r.height)} at ${fs}px in ${Math.round(box.height)}${ink}`, el);
       for (const k of ["fill", "stroke"]) { const c = colour(s[k]); if (c && s[k] !== "currentcolor") add("colour", k + " " + c, el); }
       continue;
     }
@@ -226,7 +228,7 @@ def is_token(family, value):
     if family == "spacing": return value.startswith("--")
     if family == "radius": return value.startswith("--r") or value in ("full", "50%")  # --r-xs, --r-sm, --r, --r-lg
     if family == "type": return value.startswith("--t-")  # a named style, weight or italic aside
-    if family == "icon": return value.startswith("--icon")  # a square icon at --icon-sm, --icon or --icon-lg
+    if family == "icon": return value.startswith("--icon")  # a square icon at 1em of a type-scale size (HORD-66)
     if family == "motion":  # every duration and easing named by a --dur- or --ease- token
         parts = value.split()[2 if value.startswith("animation") else 1:]
         return all(p.rstrip(",").startswith("--") for p in parts)
