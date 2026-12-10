@@ -149,6 +149,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .views button[aria-current="true"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--gold); }
 .views .view-tool { justify-content: center; min-width: var(--tap); padding-inline: var(--sp-2); }
 .views .view-tools { display: flex; flex: 1; justify-content: flex-end; }
+.views .view-tab-at { position: relative; display: inline-flex; }
+.views .menu-anchor { position: absolute; inset: 0; pointer-events: none; }
+.views .view-tab .caret { color: var(--mute); }
 .views .view-tool:focus-visible { outline: 2px solid var(--focus); border-radius: var(--r-xs); }
 @media (hover: hover) and (pointer: fine) { .views .view-tool:hover { color: var(--ink); } }
 /* Find in this view (HORD-51): the magnifier opens a field among the view tools; it narrows the rows as you type. */

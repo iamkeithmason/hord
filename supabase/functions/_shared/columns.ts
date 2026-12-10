@@ -337,7 +337,7 @@ function boardCheck(schema: PropDef[], kind: string, cfg: any) {
 
 export async function editView(args: {
   collection?: string; op?: string; view?: string; name?: string; kind?: string;
-  filter?: unknown; sort?: unknown; group_by?: string | null; open_as?: string | null;
+  filter?: unknown; sort?: unknown; group_by?: string | null; open_as?: string | null; config?: unknown; position?: number;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const views = await getViews(c.id);
@@ -384,5 +384,48 @@ export async function editView(args: {
     return out;
   }
 
-  throw new HordError("op is create or update.");
+  // HORD-52: a view's tab menu copies, removes and (from the toast) puts back a view. A copy sits just after its source.
+  if (args.op === "duplicate") {
+    const v: any = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to copy.", "not_found");
+    const name = nameOf(args.name ?? `${v.name.slice(0, 35)} copy`);
+    const out = await sql.begin(async (tx: any) => {
+      await tx`update hord.views set position = position + 1 where collection_id = ${c.id} and position > ${v.position}`;
+      const [n] = await tx`insert into hord.views (collection_id, name, kind, config, position)
+        values (${c.id}, ${name}, ${v.kind}, ${sql.json(v.config ?? {})}, ${v.position + 1}) returning id, name, kind, config, position`;
+      return n;
+    });
+    await logEvent(who, "view_create", null, c.id, { view: out.id, kind: out.kind, from: v.id });
+    return out;
+  }
+
+  if (args.op === "remove") {
+    const v: any = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to remove.", "not_found");
+    if (views.length < 2) throw new HordError("A table keeps at least one view.");
+    await sql`delete from hord.views where id = ${v.id}`;
+    await logEvent(who, "view_remove", null, c.id, { view: v.id, name: v.name });
+    return v;
+  }
+
+  if (args.op === "restore") {
+    const id = String(args.view ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HordError("Say which view to put back.");
+    if (views.some((x: any) => x.id === id)) throw new HordError("That view is already here.");
+    const name = nameOf(args.name);
+    const kind = kindOf(args.kind, "table");
+    const cfg = args.config;
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg) || JSON.stringify(cfg).length > 20000) throw new HordError("A view's settings are an object.");
+    const position = Number.isInteger(args.position) ? Number(args.position) : views.length;
+    const out = await sql.begin(async (tx: any) => {
+      await tx`update hord.views set position = position + 1 where collection_id = ${c.id} and position >= ${position}`;
+      const [n] = await tx`insert into hord.views (id, collection_id, name, kind, config, position)
+        values (${id}, ${c.id}, ${name}, ${kind}, ${sql.json(cfg as any)}, ${position}) returning id, name, kind, config, position`;
+      return n;
+    });
+    await logEvent(who, "view_create", null, c.id, { view: out.id, kind, restored: true });
+    return out;
+  }
+
+  throw new HordError("op is create, update, duplicate, remove or restore.");
 }
