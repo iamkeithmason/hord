@@ -663,6 +663,16 @@ button.hit:disabled { cursor: default; }
 :root:has(.col-resize.on) { cursor: col-resize; user-select: none; }
 .th .plus button { display: grid; place-items: center; width: 100%; min-height: var(--row); border: 0; background: none; color: var(--mute); cursor: pointer; }
 .th .plus .ic { width: var(--icon-sm); height: var(--icon-sm); }
+/* HORD-54: a row's ⋯ sits in the column under +; quiet until the row is hovered, focused or its menu is open. */
+.tr .more { display: grid; place-items: center; padding: 0; }
+.row-more { display: grid; place-items: center; width: 100%; min-height: var(--row); border: 0; background: none; color: var(--mute); cursor: pointer; border-radius: var(--r-xs); }
+.row-more .ic { width: var(--icon-sm); height: var(--icon-sm); }
+.row-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .tr.row .row-more { opacity: 0; }
+  .tr.row:hover .row-more, .tr.row.menu .row-more, .row-more:focus-visible { opacity: 1; }
+  .row-more:hover { background: var(--field); color: var(--ink); }
+}
 @media (hover: hover) and (pointer: fine) { .colh button:hover, .th .plus button:hover { background: var(--field); color: var(--ink); } }
 .colh button:focus-visible, .th .plus button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
