@@ -3,7 +3,7 @@
 
 export type PropType =
   | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "created_time" | "last_edited_time"
-  | "product" | "unique_id" | "checkbox" | "multi_select";
+  | "product" | "unique_id" | "checkbox" | "multi_select" | "relation" | "rollup";
 export type Group = "todo" | "in_progress" | "complete";
 // tint: the option's pill colour, one of TINTS (HORD-49); without one, the app colours options by their place.
 export interface Option { name: string; group?: Group; tint?: string }
@@ -12,7 +12,13 @@ export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", 
 // unique_id: a short id per collection, shown as PREFIX-n, numbered in the order rows were kept.
 // description: what the column means, shown on its header and in the open row (HORD-53).
 // icon: a Phosphor name Keith picked for the column, in place of its type's icon (HORD-62).
-export interface PropDef { key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string }
+// relation (HORD-61): links to rows of another table, or of this one; to is that table's id. back is the key of the
+// matching column in that table when the relation shows both ways (Keith, 10 Dec: optional, as in Notion).
+// rollup: reads one column (prop) of the rows linked through a relation (via), shown as a list or worked out (calc).
+export interface PropDef {
+  key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string;
+  to?: string; back?: string; via?: string; prop?: string; calc?: string;
+}
 
 export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" | "num" }
   | { kind: "product"; keys: string[] };
@@ -31,7 +37,8 @@ export class HordError extends Error {
 
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const GROUPS: Group[] = ["todo", "in_progress", "complete"];
-const AUTO: PropType[] = ["title", "created_time", "last_edited_time", "product", "unique_id"];
+const AUTO: PropType[] = ["title", "created_time", "last_edited_time", "product", "unique_id", "rollup"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A property by key or by name, ignoring case and accents.
 export function findProp(schema: PropDef[], ref: string): PropDef {
@@ -104,6 +111,15 @@ function cleanValue(def: PropDef, value: unknown): unknown {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new HordError(`${def.name} takes a date as YYYY-MM-DD.`);
       return parseDateWord(s, new Date());
     }
+    // Links to other rows, by id, each once, in the order given. None clears it. That the rows exist in the linked
+    // table is checked against the database (store.checkLinks).
+    case "relation": {
+      const list = (Array.isArray(value) ? value : [value]).map((v) => (v && typeof v === "object" ? (v as any).id : v));
+      if (list.length > 100) throw new HordError(`${def.name} links to 100 rows at most.`);
+      for (const id of list) if (typeof id !== "string" || !UUID_RE.test(id)) throw new HordError(`${def.name} takes row ids.`);
+      const ids = [...new Set(list.map((x) => String(x).toLowerCase()))];
+      return ids.length ? ids : null;
+    }
     case "url": {
       try {
         const u = new URL(String(value));
@@ -147,8 +163,8 @@ const OPS: Record<string, PropType[]> = {
   is_not: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url", "checkbox"],
   in: ["select", "status", "number", "product", "unique_id", "text"],
   not_in: ["select", "status", "number", "product", "unique_id", "text"],
-  is_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select"],
-  is_not_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select"],
+  is_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select", "relation"],
+  is_not_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select", "relation"],
   before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   on_or_before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
@@ -351,7 +367,10 @@ export function planMove(from: PropDef[], to: PropDef[], props: Record<string, u
   const drop: { name: string; value: unknown }[] = [];
   for (const p of from) {
     const v = props?.[p.key];
-    if (v === undefined || v === null || !SETTABLE.includes(p.type)) continue;
+    if (v === undefined || v === null) continue;
+    // Links don't travel with a moved row (HORD-61): they are named among what's dropped.
+    if (p.type === "relation" && Array.isArray(v) && v.length) { drop.push({ name: p.name, value: v.length === 1 ? "1 linked row" : `${v.length} linked rows` }); continue; }
+    if (!SETTABLE.includes(p.type)) continue;
     const d = to.find((x) => fold(x.name) === fold(p.name)) ?? to.find((x) => x.key === p.key);
     let out: unknown = undefined;
     if (d && SETTABLE.includes(d.type)) {
@@ -368,4 +387,49 @@ export function planMove(from: PropDef[], to: PropDef[], props: Record<string, u
     else keep[d!.key] = out;
   }
   return { keep, drop };
+}
+
+// ---------- Rollups (HORD-61) ----------
+// What a rollup can do with a column of the linked rows: list its values ("show"), or any of the footer's calculations
+// for that column's type (Keith, 10 Dec). A rollup reads plain columns only, not another relation or rollup.
+export const ROLLUP_SOURCES: PropType[] = ["title", "text", "number", "select", "status", "date", "url", "checkbox", "multi_select",
+  "product", "unique_id", "created_time", "last_edited_time"];
+export function rollupCalcs(type: PropType): string[] { return ["show", ...calcsFor(type)]; }
+
+const blankV = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+const dayOf = (v: unknown) => String(v).slice(0, 10);
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+// A rollup's value from the linked rows' values of its column. "show" lists them (tags flattened), counts and sums are
+// numbers, percentages are 0 to 100, earliest and latest are days (YYYY-MM-DD) and a date range is a number of days.
+// Null when there is nothing to work out.
+export function rollupValue(calc: string, type: PropType, vals: unknown[]): unknown {
+  const full = vals.filter((v) => !blankV(v));
+  const n = vals.length;
+  switch (calc) {
+    case "show": { const out = full.flatMap((v) => (Array.isArray(v) ? v : [v])); return out.length ? out : null; }
+    case "count_all": return n;
+    case "count_values": return full.reduce((k: number, v) => k + (Array.isArray(v) ? v.length : 1), 0);
+    case "count_unique": return new Set(full.flatMap((v) => (Array.isArray(v) ? v : [v])).map(String)).size;
+    case "count_empty": return n - full.length;
+    case "count_not_empty": return full.length;
+    case "percent_empty": return n ? round(((n - full.length) / n) * 100) : 0;
+    case "percent_not_empty": return n ? round((full.length / n) * 100) : 0;
+  }
+  if (NUMBER_CALCS.includes(calc)) {
+    const ns = full.map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+    if (!ns.length) return null;
+    const sum = ns.reduce((a, b) => a + b, 0), mid = ns.length >> 1;
+    const out: Record<string, number> = { sum, average: sum / ns.length, median: ns.length % 2 ? ns[mid] : (ns[mid - 1] + ns[mid]) / 2,
+      min: ns[0], max: ns[ns.length - 1], range: ns[ns.length - 1] - ns[0] };
+    return round(out[calc]);
+  }
+  if (DATE_CALCS.includes(calc)) {
+    const ds = full.map(dayOf).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    if (!ds.length) return null;
+    if (calc === "earliest") return ds[0];
+    if (calc === "latest") return ds[ds.length - 1];
+    return Math.round((Date.parse(ds[ds.length - 1]) - Date.parse(ds[0])) / 86400000);
+  }
+  return null;
 }

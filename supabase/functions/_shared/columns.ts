@@ -2,7 +2,7 @@
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
 import {
   calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
-  planMove, validateProps,
+  planMove, rollupCalcs, ROLLUP_SOURCES, validateProps,
 } from "./model.ts";
 import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, recordOut, sql } from "./store.ts";
 
@@ -16,6 +16,7 @@ export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
   to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null; icon?: string | null;
+  both?: boolean; back_name?: string; via?: string; prop?: string;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -31,6 +32,76 @@ export async function editColumn(args: {
     return p;
   };
   const views = await getViews(c.id);
+
+  // Relations and rollups (HORD-61) are added with their own settings.
+  if (args.op === "add" && (args.type === "relation" || args.type === "rollup")) {
+    const name = cleanName(args.name);
+    if (schema.some((p) => fold(p.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
+    const at = args.beside ? schema.findIndex((p) => p.key === args.beside) : -1;
+    if (args.beside && at < 0) throw new HordError(`Unknown column "${args.beside}".`, "not_found");
+    const place = (list: PropDef[], def: PropDef) => list.splice(at < 0 ? list.length : args.side === "left" ? at : at + 1, 0, def);
+    const def: PropDef = { key: newKey(name, schema), name, type: args.type };
+    if (args.type === "rollup") {
+      const rel = schema.find((p) => p.key === args.via && p.type === "relation");
+      if (!rel) throw new HordError("A rollup reads through one of this table's relations. Say which.");
+      const [t] = await sql`select schema from hord.collections where id = ${rel.to!}`;
+      const tp = (t?.schema as PropDef[] | undefined)?.find((p) => p.key === args.prop);
+      if (!tp) throw new HordError("Say which column of the linked rows the rollup reads.");
+      if (!ROLLUP_SOURCES.includes(tp.type)) throw new HordError(`A rollup can't read ${tp.name}, which is itself worked out from links.`);
+      const calc = String(args.calc ?? "show");
+      if (!rollupCalcs(tp.type).includes(calc)) throw new HordError(`A rollup of ${tp.name} can be: ${rollupCalcs(tp.type).join(", ")}.`);
+      Object.assign(def, { via: rel.key, prop: tp.key, calc });
+      place(schema, def);
+      await saveSchema(c, schema);
+      await addToViews(views, def.key, args);
+      await logEvent(who, "column_add", null, c.id, { key: def.key, type: "rollup" });
+      return { collection: c.slug, column: def };
+    }
+    const target = await getCollection(String(args.to ?? ""));
+    def.to = target.id;
+    const self = target.id === c.id;
+    if (!args.both) {
+      place(schema, def);
+      await saveSchema(c, schema);
+      await addToViews(views, def.key, args);
+      await logEvent(who, "column_add", null, c.id, { key: def.key, type: "relation", to: target.slug });
+      return { collection: c.slug, column: def };
+    }
+    // Both ways: the linked table gets the matching column, named for this table unless Keith names it.
+    place(schema, def);
+    const other: PropDef[] = self ? schema : [...target.schema];
+    let backName = String(args.back_name ?? "").trim() || (self ? `${name} of` : c.name);
+    backName = backName.slice(0, 60);
+    for (let n = 2; other.some((p) => fold(p.name) === fold(backName)); n++) backName = `${backName.replace(/ \d+$/, "")} ${n}`;
+    const back: PropDef = { key: newKey(backName, other), name: backName, type: "relation", to: c.id, back: def.key };
+    def.back = back.key;
+    other.push(back);
+    await sql.begin(async (tx: any) => {
+      await tx`update hord.collections set schema = ${sql.json(schema as any)}, updated_at = now() where id = ${c.id}`;
+      if (!self) await tx`update hord.collections set schema = ${sql.json(other as any)}, updated_at = now() where id = ${target.id}`;
+    });
+    await addToViews(views, def.key, args);
+    await addToViews(self ? views : await getViews(target.id), back.key, self ? { beside: def.key, side: "right" } : {});
+    await logEvent(who, "column_add", null, c.id, { key: def.key, type: "relation", to: target.slug, back: back.key });
+    return { collection: c.slug, column: def, back: { collection: target.slug, column: back } };
+  }
+
+  // A rollup's calculation changed from its column menu.
+  if (args.op === "rollup") {
+    const p = find(args.key);
+    if (p.type !== "rollup") throw new HordError(`${p.name} isn't a rollup.`);
+    const rel = schema.find((x) => x.key === p.via);
+    const [t] = rel ? await sql`select schema from hord.collections where id = ${rel.to!}` : [];
+    const tp = (t?.schema as PropDef[] | undefined)?.find((x) => x.key === (args.prop ?? p.prop));
+    if (!tp || !ROLLUP_SOURCES.includes(tp.type)) throw new HordError("Say which column of the linked rows the rollup reads.");
+    const calc = String(args.calc ?? p.calc ?? "show");
+    if (!rollupCalcs(tp.type).includes(calc)) throw new HordError(`A rollup of ${tp.name} can be: ${rollupCalcs(tp.type).join(", ")}.`);
+    const def: PropDef = { ...p, prop: tp.key, calc };
+    schema[schema.indexOf(p)] = def;
+    await saveSchema(c, schema);
+    await logEvent(who, "column_rollup", null, c.id, { key: p.key, prop: tp.key, calc });
+    return { collection: c.slug, column: def };
+  }
 
   if (args.op === "add") {
     const name = cleanName(args.name);
@@ -291,7 +362,19 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, describe, icon, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
+  throw new HordError("op is add, rename, describe, icon, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
+}
+
+// A new column joins every view that lists its columns, beside the column it was added from where there is one.
+async function addToViews(views: any[], key: string, args: { beside?: string; side?: "left" | "right" }) {
+  for (const v of views) {
+    const cols: string[] | undefined = v.config?.columns;
+    if (!cols) continue;
+    const i = args.beside ? cols.indexOf(args.beside) : -1;
+    const next = [...cols];
+    next.splice(i < 0 ? next.length : args.side === "left" ? i : i + 1, 0, key);
+    await saveViewColumns(v.id, next);
+  }
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {

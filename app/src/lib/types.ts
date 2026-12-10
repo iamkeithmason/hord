@@ -1,6 +1,13 @@
 export type Group = "todo" | "in_progress" | "complete";
 export interface Option { name: string; group?: Group; mark?: string; tint?: string }
-export interface PropDef { key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string }
+// relation (HORD-61): to is the linked table's id, back the matching column there when it shows both ways.
+// rollup: reads column prop of the rows linked through relation via, as a list ("show") or a calculation (calc).
+export interface PropDef {
+  key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string;
+  to?: string; back?: string; via?: string; prop?: string; calc?: string;
+}
+// A linked row as a relation cell shows it.
+export interface Link { id: string; title: string }
 export interface View { id: string; name: string; kind: "table" | "board"; position?: number; config: ViewConfig }
 export interface ViewConfig {
   columns?: string[]; filter?: FilterItem[]; sort?: { key: string; dir?: string }[];
@@ -18,7 +25,7 @@ export interface Clause { key: string; op: string; value?: unknown }
 // A filter's entry: a test, or a group of tests of which one must hold (HORD-60).
 export type FilterItem = Clause | { any: Clause[] };
 export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[]; views?: { id: string; name: string; kind: string }[] }
-export interface Collection extends CollectionSummary { schema: PropDef[]; views: View[]; template?: string }
+export interface Collection extends CollectionSummary { id?: string; schema: PropDef[]; views: View[]; template?: string }
 export interface Rec {
   id: string; collection: string | null; title: string; properties: Record<string, any>; body?: string; link?: string;
   created_at?: string; updated_at?: string;

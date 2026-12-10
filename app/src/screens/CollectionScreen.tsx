@@ -22,6 +22,8 @@ import { CalcCell } from "@/components/CalcCell";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
+import { LinkChips, links } from "@/components/RelationPicker";
+import { rollupText } from "@/lib/calc";
 import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
 import { setRowOrder } from "@/lib/rows";
@@ -44,6 +46,8 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   if (p.type === "last_edited_time" || p.type === "created_time") return { text: age(v) };
   if (p.type === "number" || p.type === "product") return { text: String(v) };
   if (p.type === "url") { try { return { text: new URL(v).hostname }; } catch { return { text: v }; } }
+  if (p.type === "relation") return { text: links(v).map((l) => l.title).join(", ") };
+  if (p.type === "rollup") return { text: rollupText(p, v) };
   if (Array.isArray(v)) return { text: v.join(", ") };
   if (p.type === "checkbox") return { text: v === true ? "Ticked" : "" };
   return { text: String(v) };
@@ -351,6 +355,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       return { node: tags.length ? <span className="tags">{tags.map((t) => <Pill key={t} tone={pillTone(col, p, t)}>{t}</Pill>)}</span> : "", cls: "sel", title: tags.join(", ") || undefined };
     }
     if (p.type === "checkbox") return { node: v === true ? <Icon name="check-square" solid className="on" /> : "", cls: "tick", title: v === true ? "Ticked" : undefined };
+    if (p.type === "relation") { const l = links(v); return { node: l.length ? <LinkChips list={l} /> : "", cls: "sel", title: l.map((x) => x.title).join(", ") || undefined }; }
+    if (p.type === "rollup") { const t = rollupText(p, v); return { node: t, cls: "", title: t || undefined }; }
     const c = cellText(rec, p);
     return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : c.text || undefined };
   };
@@ -364,6 +370,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     try {
       const out = withTimes(col!, await api<Rec>("update", { id: rec.id, properties: { [p.key]: value } }));
       setRows(swap(out)); setClosed(swap(out));
+      // A relation that shows both ways within this table changes other rows too (HORD-61).
+      if (p.type === "relation" && p.back && p.to === col!.id) await loadRows(col!, view!);
       // A status that closes the row can be taken back (HORD-36).
       const was = valueOf(before, p);
       const shut = (v: unknown) => p.options?.find((o) => o.name === v)?.group === "complete";

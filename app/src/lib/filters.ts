@@ -14,6 +14,8 @@ const OPS: Record<string, Op[]> = {
   checkbox: [{ op: "is_not_empty", label: "is ticked" }, { op: "is_empty", label: "isn't ticked" }],
   text: [{ op: "contains", label: "contains", value: "text" }, { op: "is_empty", label: "is empty" }, { op: "is_not_empty", label: "is not empty" }],
   title: [{ op: "contains", label: "contains", value: "text" }],
+  // A relation (HORD-61) links to rows or doesn't.
+  relation: [{ op: "is_not_empty", label: "links to a row" }, { op: "is_empty", label: "links to nothing" }],
   url: [{ op: "contains", label: "contains", value: "text" }, { op: "is_empty", label: "is empty" }, { op: "is_not_empty", label: "is not empty" }],
   number: [{ op: "is", label: "is", value: "number" }, { op: "after", label: "is more than", value: "number" },
     { op: "before", label: "is less than", value: "number" }, { op: "is_empty", label: "is empty" }, { op: "is_not_empty", label: "is not empty" }],

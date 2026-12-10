@@ -709,6 +709,16 @@ button.hit:disabled { cursor: default; }
 .td.wrap .tags { flex-wrap: wrap; }
 .tags { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow: hidden; }
 .pick-btn .lbl.tags { display: flex; flex-wrap: wrap; white-space: normal; }
+/* A relation (HORD-61): each linked row as a quiet chip, its title underlined like a link, as in Notion. */
+.rel { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow: hidden; }
+.td.wrap .rel { flex-wrap: wrap; }
+.rel-chip { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; min-width: 0; color: var(--ink); font: var(--t-label); text-decoration: none; }
+.rel-chip .ic { flex: none; color: var(--mute); }
+.rel-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: var(--sp-1); }
+.rel-v { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); min-width: 0; min-height: var(--row); }
+a.rel-chip { min-height: var(--row-nav); }
+@media (hover: hover) and (pointer: fine) { a.rel-chip:hover .rel-t { text-decoration-color: var(--ink); } }
+.check-field { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--row); font: var(--t-body); }
 /* A tickbox (HORD-47): the box in ink once ticked, muted while empty; a press ticks it at once. */
 .td.ec.tick > button { cursor: pointer; }
 .td.ec.tick .ic, .tick-btn .ic, .td.tick .ic { color: var(--mute); }

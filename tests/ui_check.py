@@ -79,7 +79,7 @@ ROWS = [
 FAKE = r"""
 (() => {
   const schema = %(schema)s, views = %(views)s, seed = %(rows)s;
-  const col = { slug: "parked-actions", name: "Parked actions", description: "", icon: "push-pin", schema, records: seed.length };
+  const col = { id: "c-parked", slug: "parked-actions", name: "Parked actions", description: "", icon: "push-pin", schema, records: seed.length };
   const scratch = { slug: "scratch", name: "Scratch", description: "", icon: "flask", schema, records: 0 };
   const byName = Object.fromEntries(schema.map((p) => [p.name, p]));
   const recs = seed.map(([id, title, status, project, due, touched, extra]) => ({
@@ -91,6 +91,12 @@ FAKE = r"""
       if (p.type === "title") continue;
       if (p.type === "created_time") properties[p.name] = r.created_at;
       else if (p.type === "last_edited_time") properties[p.name] = r.updated_at;
+      else if (p.type === "relation") { const l = (r.props[p.key] || []).map((id) => recs.find((x) => x.id === id)).filter(Boolean); if (l.length) properties[p.name] = l.map((x) => ({ id: x.id, title: x.title })); }
+      else if (p.type === "rollup") {
+        const l = (r.props[p.via] || []).map((id) => recs.find((x) => x.id === id)).filter(Boolean).map((x) => (p.prop === "title" ? x.title : x.props[p.prop])).filter((v) => v != null);
+        const v = p.calc === "count_all" ? l.length : p.calc === "earliest" ? (l.sort()[0] ?? null) : l.length ? l : null;
+        if (v !== null) properties[p.name] = v;
+      }
       else if (r.props[p.key] !== undefined && r.props[p.key] !== null) properties[p.name] = r.props[p.key];
     }
     return { id: r.id, collection: "parked-actions", title: r.title, properties, body: r.body, link: "/r/" + r.id };
@@ -164,6 +170,19 @@ FAKE = r"""
       if (b.op === "calc") { const v = views.find((x) => x.id === b.view); const c = { ...(v.config.calc || {}) }; delete c[b.key]; if (b.calc) c[b.key] = b.calc; v.config.calc = c; return { calc: c }; }
       if (b.op === "wrap") { const v = views.find((x) => x.id === b.view); const now = (v.config.wrap || []).filter((k) => k !== b.key); v.config.wrap = b.on === false ? now : [...now, b.key]; return { wrap: v.config.wrap }; }
       if (b.op === "describe") { if (b.description) p.description = b.description; else delete p.description; return { column: p }; }
+      if (b.op === "add" && b.type === "relation") {
+        const key = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), def = { key, name: b.name, type: "relation", to: "c-parked" };
+        schema.push(def);
+        for (const v of views) if (v.config.columns) v.config.columns.push(key);
+        if (b.both) { const back = { key: (b.back_name || "Back").toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.back_name || "Back", type: "relation", to: "c-parked", back: key };
+          def.back = back.key; schema.push(back); for (const v of views) if (v.config.columns) v.config.columns.push(back.key); }
+        return { column: def };
+      }
+      if (b.op === "add" && b.type === "rollup") {
+        const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: "rollup", via: b.via, prop: b.prop, calc: b.calc };
+        schema.push(def); for (const v of views) if (v.config.columns) v.config.columns.push(def.key);
+        return { column: def };
+      }
       if (b.op === "add") {
         const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: b.type, ...(b.options ? { options: b.options.map((o) => ({ name: o })) } : {}) };
         const at = b.beside ? schema.findIndex((x) => x.key === b.beside) : -1;
@@ -280,7 +299,15 @@ FAKE = r"""
       const r = recs.find((x) => x.id === b.id);
       if (b.title !== undefined) r.title = b.title;
       if (b.body !== undefined) r.body = b.body;
-      for (const [k, v] of Object.entries(b.properties || {})) { if (v === null) delete r.props[keyOf(k)]; else r.props[keyOf(k)] = v; }
+      for (const [k, v0] of Object.entries(b.properties || {})) {
+        const p = schema.find((x) => x.key === keyOf(k)), v = p && p.type === "relation" && Array.isArray(v0) ? v0.map((x) => x.id || x) : v0;
+        if (p && p.type === "relation" && p.back) {
+          const was = r.props[p.key] || [], now = v || [];
+          for (const id of now) if (!was.includes(id)) { const t = recs.find((x) => x.id === id); t.props[p.back] = [...(t.props[p.back] || []), r.id]; }
+          for (const id of was) if (!now.includes(id)) { const t = recs.find((x) => x.id === id); t.props[p.back] = (t.props[p.back] || []).filter((x) => x !== r.id); }
+        }
+        if (v === null) delete r.props[keyOf(k)]; else r.props[keyOf(k)] = v;
+      }
       r.updated_at = "%(today)sT12:00:00Z";
       return out(r);
     }
@@ -1128,6 +1155,65 @@ def run():
             page.wait_for_function("document.getElementById('p-project')?.dataset.value === 'Home'")
             page.wait_for_function("[...document.querySelectorAll('main .tr.row')].filter((r) => r.querySelector('.pill')?.textContent === 'Home').length === 2")
             check(True, f"{label}: a rename in the panel reaches the panel and the table")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-61: a relation within the table, both ways, then a rollup through it; the open row links from its chips.
+        for w in (1280,):
+            label = f"{w} relations"
+            ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light")
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            row = lambda t: page.locator("main .tr.row", has_text=t)
+            page.click("#col-plus")
+            page.wait_for_selector("#column #col-new-name")
+            page.fill("#col-new-name", "Blocked by")
+            page.check('#column input[value="relation"]')
+            page.select_option("#col-rel-to", "parked-actions")
+            check(page.is_checked("#col-rel-both"), f"{label}: a new relation shows both ways unless untucked")
+            page.fill("#col-rel-back", "Blocks")
+            page.click("#col-add")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'add' && c.type === 'relation')")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'add' && c.type === 'relation').pop()")
+            check(sent.get("to") == "parked-actions" and sent.get("both") is True and sent.get("back_name") == "Blocks", f"{label}: the relation asks for both ways ({sent})")
+            page.wait_for_selector('button[data-cell="Blocked by for Chase the plumber for a date"]')
+            page.click('button[data-cell="Blocked by for Chase the plumber for a date"]')
+            page.wait_for_selector("#cell-pick [cmdk-item]")
+            page.locator("#cell-pick [cmdk-item]", has_text="File the autumn receipts").click()
+            check(page.locator("#cell-pick [cmdk-group-heading]", has_text="Linked").count() == 1, f"{label}: a picked row moves to Linked")
+            audit(page, label)
+            page.screenshot(path=str(SHOTS / f"relation-pick-{w}.png"))
+            page.click("#cell-pick-done")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update' && c.properties?.blocked_by)")
+            up = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'update' && c.properties?.blocked_by).pop()")
+            check([x.get("id") for x in up["properties"]["blocked_by"]] == [rid(10)], f"{label}: Done keeps the linked row ({up['properties']})")
+            page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('Chase the plumber') && r.querySelector('.rel-chip')?.textContent.includes('File the autumn receipts'))")
+            check(True, f"{label}: the cell shows the linked row as a chip")
+            page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('File the autumn') && r.querySelector('.rel-chip')?.textContent.includes('Chase the plumber'))")
+            check(True, f"{label}: the other side shows the link back")
+            page.click("#col-plus")
+            page.wait_for_selector("#column #col-new-name")
+            page.fill("#col-new-name", "Blocker due")
+            page.check('#column input[value="rollup"]')
+            page.select_option("#col-roll-via", "blocked_by")
+            page.wait_for_selector('#col-roll-prop option[value="due"]', state="attached")
+            page.select_option("#col-roll-prop", "due")
+            page.select_option("#col-roll-calc", "earliest")
+            page.click("#col-add")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'add' && c.type === 'rollup')")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'add' && c.type === 'rollup').pop()")
+            check(sent.get("via") == "blocked_by" and sent.get("prop") == "due" and sent.get("calc") == "earliest", f"{label}: the rollup asks for its relation, column and calculation ({sent})")
+            page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('Chase the plumber') && r.textContent.includes('16 Nov 2026'))")
+            check(True, f"{label}: the rollup shows the linked row's earliest due date")
+            page.locator("main a.tl", has_text="Chase the plumber").click()
+            page.wait_for_selector("aside#sheet .rel-v a.rel-chip")
+            href = page.get_attribute("aside#sheet .rel-v a.rel-chip", "href")
+            check(href == f"/r/{rid(10)}", f"{label}: the open row's chip links to the linked row ({href})")
+            audit(page, label)
+            page.screenshot(path=str(SHOTS / f"relation-sheet-{w}.png"))
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-50: a new row from the foot of a group takes the group's value; Enter leaves the field open for the next.

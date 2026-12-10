@@ -8,10 +8,12 @@ import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { longDate, stamp } from "@/lib/dates";
 import { pillTone, valueOf } from "@/lib/model";
-import { useNav } from "@/lib/nav";
+import { A, useNav } from "@/lib/nav";
 import { optionsChanged, rowChanged, rowOrder } from "@/lib/rows";
 import { grow, Saver, type Patch } from "@/lib/saver";
-import type { Collection, PropDef, Rec } from "@/lib/types";
+import type { Collection, Link, PropDef, Rec } from "@/lib/types";
+import { rollupText } from "@/lib/calc";
+import { links, RelationList, toggled } from "@/components/RelationPicker";
 import { useWide } from "@/lib/wide";
 import { Icon, Pill, Stone } from "@/components/icons";
 import { Md } from "@/components/Md";
@@ -186,6 +188,8 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       return <PickProp key={`${p.key}:${v ?? ""}`} p={p} col={col} v={v ?? ""} onPick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
     }
     if (p.type === "checkbox") return <TickProp key={p.key} p={p} v={v === true} onTick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
+    if (p.type === "relation") return <RelProp key={p.key} p={p} v={links(v)} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
+    if (p.type === "rollup") return <div key={p.key} className="prop"><span className="k"><PropName p={p} /></span><span className="v" id={id}>{rollupText(p, v) || "–"}</span></div>;
     if (p.type === "multi_select") return <TagsProp key={p.key} p={p} col={col} v={Array.isArray(v) ? v : []} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
     if (p.type === "number") {
       return <div key={p.key} className="prop">{lab}<input id={id} type="number" inputMode="decimal" step="any" defaultValue={v ?? ""} placeholder="Empty"
@@ -434,6 +438,28 @@ function TagsProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
   );
 }
 
+// A relation in the open row (HORD-61): each linked row opens from its chip; Link… picks rows to link or unlink.
+function RelProp({ p, v, onPick }: { p: PropDef; v: Link[]; onPick: (v: Link[]) => void }) {
+  const [list, setList] = useState<Link[]>(v);
+  const [open, setOpen] = useState(false);
+  const id = `p-${p.key}`;
+  return (
+    <div className="prop"><label htmlFor={id}><PropName p={p} /></label>
+      <div className="rel-v" data-value={list.map((l) => l.title).join(", ")}>
+        {list.map((l) => <A key={l.id} className="rel-chip" href={`/r/${l.id}`}><Icon name="arrow-up-right" /><span className="rel-t">{l.title}</span></A>)}
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <button type="button" id={id} className="word-btn rel-add" aria-haspopup="dialog">{list.length ? "Change" : "Link a row"}</button>
+          </PopoverTrigger>
+          <PopoverContent className="opt-pop" id={`${id}-pick`}>
+            <RelationList p={p} picked={list} onToggle={(l) => { const next = toggled(list, l); setList(next); onPick(next); }} />
+          </PopoverContent>
+        </Popover>
+      </div>
+    </div>
+  );
+}
+
 function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Saver }) {
   const [url, setUrl] = useState(v ?? "");
   return (
@@ -447,5 +473,5 @@ function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Sa
   );
 }
 
-const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url"];
+const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "relation"];
 const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);

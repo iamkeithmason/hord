@@ -16,7 +16,7 @@ import {
 
 // The icon for a column's type; typeIcon prefers the column's own icon, when Keith has picked one (HORD-62).
 export const kindIcon = (p: PropDef) =>
-  TYPES.find((t) => t.type === p.type)?.icon ?? ({ title: "text-aa", status: "circle-half", created_time: "clock", last_edited_time: "clock-clockwise", product: "function", unique_id: "hash" } as Record<string, string>)[p.type] ?? "text-t";
+  TYPES.find((t) => t.type === p.type)?.icon ?? ({ title: "text-aa", status: "circle-half", created_time: "clock", last_edited_time: "clock-clockwise", product: "function", unique_id: "hash", relation: "arrow-up-right", rollup: "sigma" } as Record<string, string>)[p.type] ?? "text-t";
 export const typeIcon = (p: PropDef) => p.icon || kindIcon(p);
 
 export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDropOn, extra = "", handle }: {
