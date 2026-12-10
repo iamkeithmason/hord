@@ -347,6 +347,23 @@ def run():
                 sw = page.evaluate("(() => { const g = document.querySelector('.grid-wrap'); return [g.scrollWidth, g.clientWidth]; })()")
                 check((sw[0] > sw[1]) == (w < 900), f"{label}: table {'swipes sideways' if w < 900 else 'fits without swiping'} {sw}")
                 if w < 900:
+                    # The right edge fades while columns wait off screen, and clears at the last one (jury, 10 Dec).
+                    more = page.evaluate("document.querySelector('.grid-wrap').hasAttribute('data-more')")
+                    page.evaluate("(() => { const g = document.querySelector('.grid-wrap'); g.scrollLeft = g.scrollWidth; })()")
+                    page.wait_for_timeout(100)
+                    end = page.evaluate("document.querySelector('.grid-wrap').hasAttribute('data-more')")
+                    page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 0")
+                    check(more and not end, f"{label}: the table fades at the right until its last column ({more}, {end})")
+                else:
+                    check(not page.evaluate("document.querySelector('.grid-wrap').hasAttribute('data-more')"), f"{label}: a table that fits has no fade")
+                    if page.locator(".head-add").is_visible():
+                        rest = page.eval_on_selector(".head-add", "e => getComputedStyle(e).backgroundColor")
+                        page.hover(".head-add")
+                        page.wait_for_timeout(250)
+                        hov = page.eval_on_selector(".head-add", "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).translate]")
+                        page.mouse.move(0, 0)
+                        check(hov[0] != rest and hov[1] != "none", f"{label}: the + deepens and lifts under the pointer ({rest} -> {hov})")
+                if w < 900:
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 400")
                     x = page.evaluate("document.querySelector('a.tl').getBoundingClientRect().left")
                     check(abs(x) < 20, f"{label}: the Action column stays pinned when swiped ({round(x)})")
@@ -506,6 +523,18 @@ def run():
                     page.wait_for_selector("#sheet-title")
                     check(page.input_value("#sheet-title") == "Sketch the lantern bracket for the porch", f"{label}: deep link opens the record")
 
+                # Nothing kept here: an unknown address or a missing row says so, with the ways back (jury, 10 Dec).
+                for gone in ["/nowhere", "/r/00000000-0000-4000-8000-0000000000ff"]:
+                    page.goto(base + gone)
+                    page.wait_for_selector("main.missing")
+                    ways = page.eval_on_selector_all(".missing-ways a", "els => els.map((e) => e.getAttribute('href'))")
+                    check(page.locator("h1", has_text="Nothing kept here").count() == 1 and ways == ["/", "/?find"], f"{label}: {gone} shows Nothing kept here with a way back ({ways})")
+                audit(page, f"{label} missing")
+                if scheme == "light": page.screenshot(path=str(SHOTS / f"missing-{w}.png"))
+                page.click("#missing-home")
+                page.wait_for_selector("#search")
+                check(page.evaluate("location.pathname") == "/", f"{label}: Back to Home goes home")
+
                 # Home: search first, pinned below the box.
                 page.goto(base + "/")
                 page.wait_for_selector("#search")
@@ -579,6 +608,8 @@ def run():
                 tabs = page.eval_on_selector_all("#reading .embed-tabs button", "els => els.map((e) => e.textContent)")
                 check(n_rows == 8 and tabs == ["Open", "Board"] and page.locator("#reading .embed-more").count() == 1, f"{label}: a table sits inside the page with its views ({n_rows} rows, {tabs})")
                 check(page.get_attribute("#reading .embed-open", "href").startswith("/c/parked-actions?view="), f"{label}: the embed opens the table in full")
+                lh = page.evaluate("document.querySelector('#reading p a:not([class])').getBoundingClientRect().height")
+                check(lh >= 24, f"{label}: a link in running text is at least 24px tall ({lh:.0f})")
                 back = page.eval_on_selector_all("#linked-from a", "els => els.map((e) => [e.getAttribute('href'), e.querySelector('.t').textContent])")
                 check(back == [["/r/" + PAGE1, "Lessons from the course"]], f"{label}: Linked from lists the page that links here ({back})")
                 first = page.evaluate("(() => { const a = document.querySelector('a[href], button, input, [tabindex]:not([tabindex=\"-1\"])'); return [a.className, a.getAttribute('href')]; })()")

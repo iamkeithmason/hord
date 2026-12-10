@@ -10,6 +10,7 @@ import { TopBar } from "@/components/TopBar";
 import { IconSheet } from "@/components/IconSheet";
 import { NewTableSheet } from "@/components/NewTableSheet";
 import { Activity } from "@/components/Activity";
+import { Missing } from "@/screens/Missing";
 
 interface AreaIndex {
   area: string; activity: Record<string, number>;
@@ -34,7 +35,7 @@ export function AreaScreen({ slug }: { slug: string }) {
     return () => { live = false; };
   }, [slug, outline]);
   if (!outline) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
-  if (!area) return <><TopBar /><main id="main" className="area"><p className="empty">There's no area called "{slug}".</p></main></>;
+  if (!area) return <Missing what={`There's no area called "${slug}".`} />;
   const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
   const recent = (index?.recent ?? []).filter((r) => !(r.kind === "record" && tables.every((c) => c.name !== r.where)));
   return (

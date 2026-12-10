@@ -5,8 +5,8 @@
    Hanken Grotesk for tables, labels and controls. */
 @import "tailwindcss";
 
-@font-face { font-family: "Hanken Grotesk"; src: url("/fonts/HankenGrotesk.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Newsreader"; src: url("/fonts/Newsreader.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Hanken Grotesk"; src: url("/fonts/HankenGrotesk.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Newsreader"; src: url("/fonts/Newsreader.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 
 /* shadcn/ui's tokens, mapped onto Hord's own colours. */
 @theme inline {
@@ -39,6 +39,9 @@
   --ink: light-dark(#231f20, #ecebe8);
   --mute: light-dark(#625e5f, #a9a6a4);
   --garnet: light-dark(#6b0f24, #9e2a40);
+  /* A primary button under the pointer: garnet a step deeper, ink a step further from the ground. */
+  --garnet-deep: light-dark(#560b1c, #b33650);
+  --ink-deep: light-dark(#000000, #ffffff);
   --garnet-pale: light-dark(color-mix(in srgb, #6b0f24 28%, #f6f6f4), color-mix(in srgb, #d27d8b 42%, #131516));
   --gold: light-dark(#b08a3e, #c29b4c);
   --field: light-dark(color-mix(in srgb, #5f6e6b 8%, #f6f6f4), color-mix(in srgb, #9fb0ac 8%, #131516));
@@ -67,7 +70,7 @@
   --scrim: color-mix(in srgb, var(--shade) 28%, transparent);
   /* Motion, named by purpose. Calm: only state changes, arrivals and sheets move, never under reduced motion. */
   --dur-state: 150ms; --ease-state: ease;
-  --dur-press: 120ms; --press-scale: .97;
+  --dur-press: 120ms; --press-scale: .97; --lift: -1px;
   --dur-enter: 240ms; --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
   --dur-exit: 180ms;
   --dur-sheet: 300ms; --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
@@ -180,6 +183,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 
 /* Table: a database grid, as in Notion. Title pinned at the left on a phone, the rest swipes across.
    Rows are parted by a hairline only; one gold rule sits under the head. */
+.grid-wrap[data-more] { mask-image: linear-gradient(to right, black calc(100% - var(--gap) - var(--sp-16)), transparent); }
 .grid-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap); overscroll-behavior-x: contain; }
 .grid { --tcol: 196px; --ccol: 124px; --cols: var(--tcol) repeat(var(--nc, 3), var(--ccol)) var(--tap); width: max-content; min-width: 100%; }
 .tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--row); border-bottom: 1px solid var(--hair); text-decoration: none; }
@@ -333,6 +337,9 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .loading { color: var(--mute); padding: 24px 0; }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* A new screen fades in over the old one's place, so moving about reads as one place (jury, 10 Dec). */
+  main#main { animation: arrive var(--dur-state) var(--ease-enter); }
+  @keyframes arrive { from { opacity: 0; } }
   .toast { animation: settle var(--dur-enter) var(--ease-enter); }
   @keyframes settle { from { opacity: 0; transform: translate(-50%, 6px); } }
 }
@@ -366,6 +373,14 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .head-search .ic { position: absolute; left: var(--sp-5); top: 50%; transform: translateY(-50%); width: var(--icon-sm); height: var(--icon-sm); color: var(--mute); }
 .head-search input { width: 100%; min-height: var(--row); padding: 0 var(--sp-6) 0 var(--sp-20); border: 0; border-radius: var(--r); background: var(--field); font: var(--t-body); color: var(--ink); }
 .head-add { display: none; place-items: center; width: var(--row); height: var(--row); flex: none; border: 0; border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); }
+/* Primary calls to action (Keith, 10 Dec): deepen and lift a pixel under the pointer, shrink a little when pressed. */
+.head-add, .primary { transition: background-color var(--dur-state) var(--ease-state), box-shadow var(--dur-state) var(--ease-state), translate var(--dur-state) var(--ease-state), scale var(--dur-press) var(--ease-state); }
+@media (hover: hover) and (pointer: fine) {
+  .head-add:hover { background: var(--garnet-deep); }
+  .primary:hover { background: var(--ink-deep); }
+  @media (prefers-reduced-motion: no-preference) { .head-add:hover, .primary:hover { translate: 0 var(--lift); box-shadow: var(--shadow-lift); } }
+}
+@media (prefers-reduced-motion: no-preference) { .head-add:active, .primary:active { scale: var(--press-scale); translate: 0 0; } }
 .head-add .ic { width: var(--icon-sm); height: var(--icon-sm); }
 @media (hover: hover) and (pointer: fine) {
   .trail .step a:hover, .up-link:hover { color: var(--ink); }
@@ -463,6 +478,12 @@ button.hit:disabled { cursor: default; }
 .hit.sub { padding-left: var(--tap); }
 
 /* ---------- Area: its tables and pages, each a quiet row ---------- */
+/* Nothing kept here: the plain line and the two ways back. */
+.missing p { font: var(--t-body); color: var(--mute); margin: var(--sp-4) 0 var(--sp-10); }
+.missing-ways { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.missing-ways a { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); padding: 0 var(--sp-8) 0 var(--sp-6); border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body-strong); text-decoration: none; }
+.missing-ways .ic { width: var(--icon-sm); height: var(--icon-sm); }
+@media (hover: hover) and (pointer: fine) { .missing-ways a:hover { background: var(--field-strong); } }
 .area { max-width: 780px; margin: 0 auto; padding: 4px var(--gap) calc(110px + env(safe-area-inset-bottom)); }
 /* The index card (HORD-26, frame J): two columns of quiet panels on a computer, one on a phone. */
 .area.idx { max-width: 1120px; display: grid; gap: var(--sp-8); align-items: start; }
@@ -513,6 +534,8 @@ button.hit:disabled { cursor: default; }
 .reading ul { list-style: disc; } .reading ol { list-style: decimal; }
 .reading li { margin: .25em 0; }
 .reading a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* A link in running text: inline padding makes a taller target (24px or more) without moving a line (jury, 10 Dec). */
+.reading a:not([class]) { padding-block: var(--sp-2); }
 .reading blockquote { background: var(--field); border-radius: var(--r); padding: var(--sp-6) var(--sp-8); font-style: italic; }
 .reading blockquote > :last-child, .reading li > :last-child { margin-bottom: 0; }
 .reading code { font: var(--t-mono); background: var(--field); padding: 1px 5px; border-radius: var(--r-xs); }
