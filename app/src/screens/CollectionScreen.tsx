@@ -46,12 +46,14 @@ function NewRow({ group, onAdd }: { group: string; onAdd: (title: string) => Pro
   const field = useRef<HTMLInputElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (open) field.current?.focus(); }, [open]);
+  const working = useRef(false); // a second Enter while the first row is kept makes nothing
   const add = async (stay: boolean) => {
+    if (working.current) return;
     const t = field.current?.value.trim() ?? "";
     if (!t) { setOpen(false); return; }
-    setBusy(true);
+    working.current = true; setBusy(true);
     const ok = await onAdd(t.slice(0, 500));
-    setBusy(false);
+    working.current = false; setBusy(false);
     if (!ok) return;
     if (field.current) field.current.value = "";
     if (stay) requestAnimationFrame(() => field.current?.focus()); else setOpen(false);
@@ -60,7 +62,7 @@ function NewRow({ group, onAdd }: { group: string; onAdd: (title: string) => Pro
     <div className="tr new-row" role="row">
       <span className="td t" role="cell">
         {open
-          ? <input ref={field} className="new-row-in" aria-label={`Title of a new row in ${group}`} placeholder="Title, then Enter" disabled={busy}
+          ? <input ref={field} className="new-row-in" aria-label={`Title of a new row in ${group}`} placeholder="Title, then Enter" readOnly={busy} aria-busy={busy || undefined}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); add(true); }
                 else if (e.key === "Escape") { e.preventDefault(); e.currentTarget.value = ""; setOpen(false); requestAnimationFrame(() => btn.current?.focus()); }
