@@ -1,19 +1,19 @@
-// Home (HORD-26 step 3, frame I as Keith updated it on 10 Dec): search across everything at the top, then the areas as
-// cards with their cut marks, then shelves (Pinned, Drafts left unfinished, names several pages share), then
-// everything by recent change, as masonry or a list. While home's own read is on its way, the outline draws the areas
-// and Pinned, so the screen is never empty.
+// Home (HORD-26 step 3, frame I as Keith updated it on 10 Dec): search across everything, then the areas as cards with
+// their gems, then what was touched last, then shelves (Pinned, Drafts left unfinished, names several pages share).
+// While home's own read is on its way, the outline draws the areas and Pinned, so the screen is never empty.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { api, local } from "@/lib/api";
+import { api } from "@/lib/api";
 import { areaOf, collectionOf, HIDDEN, useApp } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Shelf } from "@/lib/types";
-import { Icon, PageMark, Stone } from "@/components/icons";
-import { CutMark } from "@/components/Cuts";
+import { Icon, Stone } from "@/components/icons";
 
-// Each area's gem on its own earth tint, in the order areas were made (Keith, 10 Dec). On a phone the areas stack as a
-// compact list, each row led by its gem as the area's mark, with its table and page counts (Keith, 10 Dec, 19:51).
-const GEM_TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
+// Each area's gem on its own earth tint, in the order areas were made, is the area's mark (Keith, 10 Dec). On a phone
+// the areas stack as a compact list, each row led by its gem, with its table and page counts (Keith, 10 Dec, 19:51).
+// Recent across the Hord follows the areas as typographic cards in their area's colour; then the shelves, Pinned only
+// when something is pinned. On a phone search floats at the foot of the screen, as in Hopper (Keith, 10 Dec, 22:43).
+import { CutMark, Gem, GEM_TINTS } from "@/components/Cuts";
 import { TopBar } from "@/components/TopBar";
 
 export function Home() {
@@ -58,7 +58,8 @@ export function Home() {
     items: outline.pinned.map((p) => ({ kind: p.kind === "collection" ? "table" : p.kind === "record" ? "row" : "page", id: p.id, title: p.title,
       excerpt: "", where: p.where ?? null, icon: p.icon ?? null, updated_at: "" })),
   }] : [];
-  const shelves = data?.shelves ?? early;
+  const shelves = (data?.shelves ?? early).filter((s) => s.items.length > 0);
+  const slugs = areas.map((a) => a.slug);
 
   return (
     <>
@@ -84,9 +85,8 @@ export function Home() {
                   const info = data?.areas.find((x) => x.slug === a.slug);
                   const pages = info?.pages ?? a.pages.length, tables = info?.tables ?? a.collections.length;
                   return (
-                    <li key={a.slug}><A className="area-card" href={`/a/${a.slug}`}>
+                    <li key={a.slug}><A className="area-card" href={`/a/${a.slug}`} data-tint={GEM_TINTS[i % GEM_TINTS.length]}>
                       <span className="ac-tx">
-                        <Stone name={a.icon} />
                         <span className="ac-name">{a.name}</span>
                         {info?.summary ? <span className="ac-sum">{info.summary}</span> : null}
                         <span className="grow" aria-hidden="true" />
@@ -99,8 +99,8 @@ export function Home() {
                 <li><NewArea /></li>
               </ul>
             </section>
+            {data && data.recent.length > 0 && <Recent items={data.recent} slugs={slugs} names={Object.fromEntries(areas.map((a) => [a.slug, a.name]))} />}
             {shelves.map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
-            {data && data.recent.length > 0 && <Recent items={data.recent} />}
           </>
         )}
       </main>
@@ -157,45 +157,30 @@ export function ItemCard({ item: it, dashed }: { item: Item; dashed?: boolean })
   );
 }
 
-// Recent across Hord: pages and tables, newest change first. Masonry or a list, remembered on this device.
-function Recent({ items }: { items: Item[] }) {
-  const [as, setAs] = useState<"masonry" | "list">(local.get("home.recent") === "list" ? "list" : "masonry");
-  const pick = (v: "masonry" | "list") => { setAs(v); local.set("home.recent", v); };
+// Recent across the Hord (Keith, 10 Dec, 22:43): what was last touched, as a typographic masonry. Each card is framed in
+// its area's colour, with the area's gem and name, what kind of thing it is, what changed and when.
+function Recent({ items, slugs, names }: { items: Item[]; slugs: string[]; names: Record<string, string> }) {
   return (
-    <section className="recent" aria-label="Recent across Hord">
+    <section className="recent" aria-label="Recent across the Hord">
       <div className="shelf-h">
-        <h2>Recent across Hord</h2>
-        <span className="shelf-k">pages and tables, newest first</span>
-        <span className="grow" aria-hidden="true" />
-        <span className="seg" role="group" aria-label="Show as">
-          <button type="button" aria-pressed={as === "masonry"} onClick={() => pick("masonry")}>Masonry</button>
-          <button type="button" aria-pressed={as === "list"} onClick={() => pick("list")}>List</button>
-        </span>
+        <h2>Recent across the Hord</h2>
+        <span className="shelf-k">what you touched last</span>
       </div>
-      {as === "list" ? (
-        <ul className="list" id="recent">{items.map((it) => (
-          <li key={it.kind + it.id}><A className="hit" href={hrefOf(it)}>{it.kind === "page" ? <PageMark icon={it.icon} /> : <Stone name={it.icon ?? undefined} />}
-            <span className="tx"><span className="t">{it.title}</span><span className="w">{[it.where, it.updated_at && age(it.updated_at)].filter(Boolean).join(" · ")}</span></span></A></li>
-        ))}</ul>
-      ) : (
-        <ul className="masonry" id="recent">{items.map((it) => (
+      <ul className="masonry" id="recent">{items.map((it) => {
+        const i = it.area ? slugs.indexOf(it.area) : -1;
+        const kind = it.kind === "table" ? "Table" : it.kind === "row" ? `Row in ${it.where ?? "a table"}` : "Page";
+        return (
           <li key={it.kind + it.id}>
-            {it.kind === "table" ? (
-              <A className="rc tbl" href={hrefOf(it)}>
-                <span className="rc-t"><Stone name={it.icon ?? "table"} />{it.title}</span>
-                {it.row_titles?.length ? <span className="rc-rows">{it.row_titles.map((t, i) => <span key={i}>{t}</span>)}</span> : null}
-                <span className="rc-m">{[it.where, count(it.rows ?? 0, "row"), it.new_today ? `${it.new_today} new today` : ""].filter(Boolean).join(" · ")}</span>
-              </A>
-            ) : (
-              <A className="rc" href={hrefOf(it)}>
-                <span className="rc-t">{it.title}</span>
-                {it.excerpt && <span className="rc-x">{it.excerpt}</span>}
-                <span className="rc-m">{[it.where, `edited ${age(it.updated_at)}`].filter(Boolean).join(" · ")}</span>
-              </A>
-            )}
+            <A className="rc" data-kind={it.kind} href={hrefOf(it)} data-tint={i < 0 ? "stone" : GEM_TINTS[i % GEM_TINTS.length]}>
+              <span className="rc-k"><Gem slugs={slugs} slug={it.area} />{it.area ? names[it.area] ?? "" : "Outside the areas"}</span>
+              <span className="rc-t">{it.title}</span>
+              {it.excerpt && <span className="rc-x">{it.excerpt}</span>}
+              {it.row_titles?.length ? <span className="rc-rows">{it.row_titles.map((t, n) => <span key={n}>{t}</span>)}</span> : null}
+              <span className="rc-m">{[kind, it.change, it.updated_at && age(it.updated_at)].filter(Boolean).join(" · ")}</span>
+            </A>
           </li>
-        ))}</ul>
-      )}
+        );
+      })}</ul>
     </section>
   );
 }

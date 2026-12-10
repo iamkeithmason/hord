@@ -334,7 +334,9 @@ FAKE = r"""
       if (action === "shelf") return { ...shelfOf(b.shelf), state: shelfState[b.shelf] ?? null };
       const shelves = [shelfOf("pinned"), ...(shelfState["mentions:Mil Beluir"] === "hidden" ? [] : [shelfOf("mentions:Mil Beluir")])];
       return { areas: areas.filter((a) => a.slug !== "scratch").map((a) => ({ slug: a.slug, summary: summaries[a.slug] ?? "", pages: pages.filter((p) => p.area === a.slug).length, tables: (a.made ?? []).length })),
-        shelves, recent: [table, ...live.map(pageItem)] };
+        shelves, recent: [{ ...table, area: null, change: "3 rows edited" },
+          ...(recs.length ? [{ kind: "row", id: recs[0].id, title: recs[0].title, excerpt: "", where: "Parked actions", icon: "push-pin", updated_at: "%(today)sT08:00:00Z", area: null, change: "edited" }] : []),
+          ...live.map((p) => ({ ...pageItem(p), area: p.area, change: "edited" }))] };
     }
     if (action === "shelf_answer") { if (b.state === "clear") delete shelfState[b.shelf]; else shelfState[b.shelf] = b.state; return { shelf: b.shelf, state: b.state }; }
     if (action === "area_summary") { summaries[b.area] = b.summary; return { area: b.area, summary: b.summary }; }
@@ -636,22 +638,32 @@ def run():
                 metas = page.eval_on_selector_all("#home-areas .ac-meta", "els => els.map((e) => e.innerText)")
                 check(metas[0] == ("no tables · 2 pages" if w < 600 else "01 · no tables · 2 pages"), f"{label}: an area shows its table and page counts ({metas[0]!r})")
                 check(page.locator("#home-areas .area-card .ac-sum", has_text="Lessons, reviews and the roles in play.").count() == 1, f"{label}: an area card keeps its line")
-                rc = page.evaluate("[getComputedStyle(document.querySelector('#recent .rc.tbl')).borderTopColor, getComputedStyle(document.querySelector('#home-areas .area-card, #home-areas')).borderTopColor]")
-                check(rc[0] != rc[1], f"{label}: Recent's outlines are fainter than the areas' ({rc})")
+                rcs = page.eval_on_selector_all("#recent .rc", "els => els.map((e) => [e.querySelector('.rc-k').innerText, getComputedStyle(e).backgroundColor])")
+                work = [r for r in rcs if r[0] == "Work"]
+                check(len(work) >= 1 and work[0][1] != rcs[0][1] and page.locator("#recent .rc .gem").count() >= 1,
+                      f"{label}: Recent's cards wear their area's gem, name and colour ({rcs[:3]})")
+                order = page.evaluate("[...document.querySelectorAll('#home-areas, #recent, section[aria-label=Pinned]')].map((e) => e.id || 'pinned')")
+                check(order[:2] == ["home-areas", "recent"], f"{label}: Recent across the Hord sits right under the areas ({order})")
+                check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and page.locator("#recent .rc", has_text="Row in Parked actions").count() == 1,
+                      f"{label}: Recent says what changed, and shows a row as a row")
+                check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
                 check(page.locator("#new-area").count() == 1 and page.locator(".head-add").is_hidden(), f"{label}: home's only way to make something is the New area card")
                 pinned = page.eval_on_selector_all("section[aria-label=Pinned] .item-card .t", "els => els.map((e) => e.textContent)")
                 check(pinned == ["Parked actions", "Lessons from the course"], f"{label}: Pinned is a shelf of cards ({pinned})")
                 check(page.locator("section[aria-label=Pinned] .shelf-k", has_text="kept shelf · 2").count() == 1, f"{label}: a shelf says what kind it is and how many")
                 sug = page.locator("section[data-shelf='mentions:Mil Beluir']")
                 check(sug.locator(".item-card.dashed").count() >= 1 and sug.locator(".shelf-keep").count() == 1, f"{label}: a suggested shelf shows dashed cards with Keep and Hide")
-                check(page.locator("#recent .rc.tbl", has_text="Parked actions").count() == 1 and page.locator("#recent .rc", has_text="Lessons from the course").count() == 1,
-                      f"{label}: Recent across Hord mixes tables and pages")
+                check(page.locator("#recent .rc[data-kind=table]", has_text="Parked actions").count() == 1 and page.locator("#recent .rc[data-kind=page]", has_text="Lessons from the course").count() == 1,
+                      f"{label}: Recent across the Hord mixes tables, rows and pages")
+                if w < 900:
+                    sb = page.evaluate("[getComputedStyle(document.querySelector('.home .searchbox')).position, getComputedStyle(document.querySelector('#tabbar')).display]")
+                    check(sb == ["fixed", "none"], f"{label}: on a phone home's search floats at the foot, with no bottom bar ({sb})")
                 if w < 600:
                     sr = page.evaluate("(() => { const r = document.querySelector('section[data-shelf=\"mentions:Mil Beluir\"] .shelf-row'); return [r.scrollWidth, r.clientWidth]; })()")
                     cols = page.evaluate("getComputedStyle(document.querySelector('#home-areas')).gridTemplateColumns.split(' ').length")
                     check(cols == 1 and sr[0] > sr[1], f"{label}: on a phone the area cards stack and shelves swipe sideways ({cols}, {sr})")
                     rows = page.evaluate("""[...document.querySelectorAll('#home-areas a.area-card')].map((a) => [Math.round(a.getBoundingClientRect().height),
-                      a.querySelector('.ac-sum') ? getComputedStyle(a.querySelector('.ac-sum')).display : 'none', getComputedStyle(a.querySelector('.stone')).display, Math.round(a.querySelector('.ac-cut').getBoundingClientRect().width)])""")
+                      a.querySelector('.ac-sum') ? getComputedStyle(a.querySelector('.ac-sum')).display : 'none', a.querySelector('.stone') ? 'present' : 'none', Math.round(a.querySelector('.ac-cut').getBoundingClientRect().width)])""")
                     check(all(h <= 66 and sum_ == "none" and st == "none" and 30 <= g <= 50 for h, sum_, st, g in rows),
                           f"{label}: on a phone the areas are a compact list, each led by its gem ({rows})")
                 audit(page, f"{label} home")
@@ -706,7 +718,7 @@ def run():
                       for (const u of document.querySelectorAll('#rail use')) { const [file, id] = u.getAttribute('href').split('#');
                         const t = await (await fetch(file)).text(); if (!t.includes(`id="${id}"`)) out.push(u.getAttribute('href')); }
                       return out; })()""")
-                    check(not missing and page.locator("#rail use").count() >= 3, f"{label}: every rail icon draws ({missing})")
+                    check(not missing and page.locator("#rail use").count() >= 1 and page.locator("#rail .gem path").count() >= 3, f"{label}: every rail icon and gem draws ({missing})")
                     hb = page.locator("#top").bounding_box(); rb = page.locator("#rail").bounding_box()
                     check(hb["x"] == 0 and hb["width"] >= w - 1 and rb["y"] >= hb["y"] + hb["height"] - 1, f"{label}: the header runs the full width, the rail beneath it")
                 else:
@@ -808,15 +820,9 @@ def run():
                 if scheme == "light":
                     page.screenshot(path=str(SHOTS / f"area-index-{w}.png"), full_page=True)
                 audit(page, f"{label} area")
-                if w == 390 and scheme == "light":
-                    page.click("#area-icon")
-                    page.fill("#icon-q", "book open")
-                    page.wait_for_selector('#icons .icon-pick[aria-label="book open"]')
-                    page.click('#icons .icon-pick[aria-label="book open"]')
-                    page.wait_for_selector("#icons", state="detached")
-                    page.wait_for_selector('#area-icon use.st[href*="book-open"]', timeout=5000)
-                    href = page.get_attribute("#area-icon use.st", "href")
-                    check(href and "/book-open.svg" in href, f"{label}: an area's icon changes from its stone ({href})")
+                rail = page.eval_on_selector_all("#rail .rail-btn .gem", "els => els.map((e) => getComputedStyle(e).stroke)") if w >= 900 else []
+                check(page.locator("h1 .title-gem").count() == 1 and (w < 900 or (len(rail) == 3 and len(set(rail)) == 3)),
+                      f"{label}: an area's gem is its mark, in its title and in the rail, each in its own colour ({rail})")
 
                 if scheme == "light":
                     # A new page in the area, kept once it has a name. The + offers New page first, then New table.

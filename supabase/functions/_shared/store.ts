@@ -225,7 +225,7 @@ export async function searchRecords(q: string, collectionRef?: string, limit = 2
   const all = await sql<Collection[]>`select id, slug, name, description, icon, schema from hord.collections`;
   const byId = new Map(all.map((x) => [x.id, x]));
   const where = ts.reduce(
-    (acc, t) => sql`${acc} and r.search_text ~ ${"\\m" + reEscape(t) + "\\M"}`,
+    (acc, t) => sql`${acc} and r.search_text ~ ${"\\m" + reEscape(t)}`,
     c ? sql`r.collection_id = ${c.id}` : sql`true`,
   );
   const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.num, r.body as text, r.created_at, r.updated_at, a.slug as area_slug

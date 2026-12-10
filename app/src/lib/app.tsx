@@ -24,3 +24,9 @@ export function allCollections(o: Outline | null): CollectionSummary[] {
 }
 export const areaOf = (o: Outline | null, slug?: string | null): Area | undefined => o?.areas.find((a) => a.slug === slug);
 export const collectionOf = (o: Outline | null, slug?: string | null) => allCollections(o).find((c) => c.slug === slug);
+
+// The areas in their order, without the hidden ones: a gem's place comes from here (components/Cuts.tsx, gemOf).
+export function useAreaSlugs(): string[] {
+  const { outline } = useApp();
+  return (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug)).map((a) => a.slug);
+}

@@ -3,7 +3,8 @@
 // rail becomes a bottom bar: Home, Areas, Search, New.
 import { cloneElement, useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { api, local } from "@/lib/api";
-import { areaOf, HIDDEN, useApp } from "@/lib/app";
+import { areaOf, HIDDEN, useApp, useAreaSlugs } from "@/lib/app";
+import { Gem } from "./Cuts";
 import type { Head } from "@/lib/head";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { A, useNav } from "@/lib/nav";
@@ -37,6 +38,7 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
   const area = areaOf(outline, here.area);
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
   const [q, setQ] = useState("");
+  const slugs = useAreaSlugs();
 
   // The area sits in the switcher, so the trail shows only the steps below it.
   const steps = head.trail.filter((c) => !c.href.startsWith("/a/"));
@@ -59,7 +61,7 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button type="button" className="switch" id="area-switch">
-              {area ? <><Stone name={area.icon} /><span className="lbl">{area.name}</span></> : <span className="lbl">{here.home ? "All areas" : "Across areas"}</span>}
+              {area ? <><Gem slugs={slugs} slug={area.slug} /><span className="lbl">{area.name}</span></> : <span className="lbl">{here.home ? "All areas" : "Across areas"}</span>}
               <Icon name="caret-down" className="caret" solid />
             </button>
           </DropdownMenuTrigger>
@@ -68,7 +70,7 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
             <DropdownMenuSeparator />
             {areas.map((a) => (
               <DropdownMenuItem key={a.slug} asChild>
-                <A href={`/a/${a.slug}`} aria-current={a.slug === here.area ? "true" : undefined}><Stone name={a.icon} /><span className="lbl">{a.name}</span>{a.slug === here.area && <Icon name="check" className="tick" />}</A>
+                <A href={`/a/${a.slug}`} aria-current={a.slug === here.area ? "true" : undefined}><Gem slugs={slugs} slug={a.slug} /><span className="lbl">{a.name}</span>{a.slug === here.area && <Icon name="check" className="tick" />}</A>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -106,12 +108,13 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
 export function Rail({ here, treeOpen, onToggle }: { here: Here; treeOpen: boolean; onToggle: () => void }) {
   const { outline } = useApp();
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
+  const slugs = areas.map((a) => a.slug);
   return (
     <aside className="rail" id="rail" aria-label="Areas">
       <Tip label="Home" side="right"><A href="/" className="rail-btn" aria-label="Home"><Icon name="house" /></A></Tip>
       <span className="rail-rule" />
       {areas.map((a) => (
-        <Tip key={a.slug} label={a.name} side="right"><A href={`/a/${a.slug}`} className="rail-btn" aria-label={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Stone name={a.icon} /></A></Tip>
+        <Tip key={a.slug} label={a.name} side="right"><A href={`/a/${a.slug}`} className="rail-btn" aria-label={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Gem slugs={slugs} slug={a.slug} /></A></Tip>
       ))}
       <span className="spacer" />
       {/* One fold control at a time (HORD-39): the tree folds from its own header; the rail opens it again. */}

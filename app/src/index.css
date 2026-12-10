@@ -65,6 +65,15 @@
   --pill-ochre-line: light-dark(color-mix(in srgb, #9a8a2a 60%, #231f20), color-mix(in srgb, #b5a64a 70%, #ecebe8));
   --pill-pine-line: light-dark(color-mix(in srgb, #2f6b5a 60%, #231f20), color-mix(in srgb, #5a9a86 70%, #ecebe8));
   --pill-stone-line: light-dark(color-mix(in srgb, #5f6e6b 60%, #231f20), color-mix(in srgb, #9fb0ac 70%, #ecebe8));
+  /* Each area's card wash and frame in Recent (Keith, 10 Dec, 22:43): its tint on the ground, and its line at a third. */
+  --pill-rose-wash: color-mix(in srgb, var(--pill-rose) 45%, var(--ground)); --pill-rose-edge: color-mix(in srgb, var(--pill-rose-line) 30%, transparent);
+  --pill-amber-wash: color-mix(in srgb, var(--pill-amber) 45%, var(--ground)); --pill-amber-edge: color-mix(in srgb, var(--pill-amber-line) 30%, transparent);
+  --pill-moss-wash: color-mix(in srgb, var(--pill-moss) 45%, var(--ground)); --pill-moss-edge: color-mix(in srgb, var(--pill-moss-line) 30%, transparent);
+  --pill-clay-wash: color-mix(in srgb, var(--pill-clay) 45%, var(--ground)); --pill-clay-edge: color-mix(in srgb, var(--pill-clay-line) 30%, transparent);
+  --pill-plum-wash: color-mix(in srgb, var(--pill-plum) 45%, var(--ground)); --pill-plum-edge: color-mix(in srgb, var(--pill-plum-line) 30%, transparent);
+  --pill-ochre-wash: color-mix(in srgb, var(--pill-ochre) 45%, var(--ground)); --pill-ochre-edge: color-mix(in srgb, var(--pill-ochre-line) 30%, transparent);
+  --pill-pine-wash: color-mix(in srgb, var(--pill-pine) 45%, var(--ground)); --pill-pine-edge: color-mix(in srgb, var(--pill-pine-line) 30%, transparent);
+  --pill-stone-wash: color-mix(in srgb, var(--pill-stone) 45%, var(--ground)); --pill-stone-edge: color-mix(in srgb, var(--pill-stone-line) 30%, transparent);
   --focus: light-dark(#231f20, #ecebe8);
   /* Text and glyphs on a garnet fill (the + button). */
   --on-garnet: #f6f6f4;
@@ -438,6 +447,8 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 }
 .rail-btn { display: grid; place-items: center; width: var(--row); height: var(--row); flex: none; border: 0; border-radius: var(--r-sm); background: none; color: var(--mute); }
 .rail-btn[aria-current="true"] { background: var(--field-strong); }
+/* An area in the rail is its gem, a size up from text so its cut reads (Keith, 10 Dec, 22:43). */
+.rail-btn:has(.gem) { font: var(--t-subtitle); }
 .rail-rule { width: var(--sp-8); height: 1px; margin: var(--sp-2) 0; background: var(--edge); }
 .rail .spacer { flex: 1; }
 .tree-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
@@ -490,6 +501,15 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 /* ---------- Home: search first, then pinned and recent ---------- */
 .home { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; padding: 8px var(--gap) calc(110px + env(safe-area-inset-bottom)); }
 .home .found { max-width: 680px; }
+/* Home runs as wide as a table on a computer, giving the areas room (Keith, 10 Dec, 22:43). */
+:root:has(main.home) { --page-max: 1640px; }
+/* On a phone home has no bottom bar: search floats at the foot of the screen instead, as in Hopper. */
+@media (max-width: 899px) {
+  :root:has(main.home) .tabbar { display: none; }
+  .home .searchbox { position: fixed; left: var(--gap); right: var(--gap); bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); z-index: 7; margin: 0; }
+  .home .searchbox input { border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--ground); box-shadow: var(--shadow-menu); }
+  .home .found { margin-top: var(--sp-4); }
+}
 
 /* ---------- Home (HORD-26 step 3, frame I): area cards, shelves, recent ---------- */
 .area-cards { display: grid; grid-template-columns: 1fr; gap: var(--sp-6); margin: 0; padding: 0; list-style: none; }
@@ -544,16 +564,21 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 @media (min-width: 900px) { .masonry { columns: 3; } }
 @media (min-width: 1100px) { .masonry { columns: 4; } }
 .masonry > li { break-inside: avoid; margin-bottom: var(--sp-8); }
-/* Recent sits under the areas, so its cards wear the faint hairline and smaller titles: the areas lead (Keith, 10 Dec). */
-.rc { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--hair); border-radius: var(--r); color: var(--ink); text-decoration: none; }
-.rc-t { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-body-strong); }
+/* Recent across the Hord (Keith, 10 Dec, 22:43): typographic cards framed in their area's colour, led by its gem. */
+.rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 1px solid var(--tint-edge); border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
+.rc-k { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-caption); color: var(--mute); } /* the gem carries the colour; words stay in ink (garnet never writes) */
+.rc-t { font: var(--t-heading); overflow-wrap: anywhere; }
 .rc-x { font: var(--t-caption); font-style: italic; color: var(--mute); }
-.rc-rows { display: grid; border-top: 1px solid var(--hair); }
-.rc-rows > span { padding: var(--sp-2) 0; border-bottom: 1px solid var(--hair); font: var(--t-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-rows { display: grid; border-top: 1px solid var(--tint-edge); }
+.rc-rows > span { padding: var(--sp-2) 0; border-bottom: 1px solid var(--tint-edge); font: var(--t-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-m { font: var(--t-caption); color: var(--mute); }
+.rc-k .gem { font: var(--t-input); } /* a size up from its caption, so the small cut reads */
 @media (pointer: fine) { .shelf-keep, .shelf-hide, .seg button { min-height: var(--sp-16); } }
 @media (hover: hover) and (pointer: fine) {
-  .area-card:hover, .item-card:hover, .rc:hover, .new-area:hover { background: var(--field); }
+  .item-card:hover, .new-area:hover { background: var(--field); }
+  /* Hopper's hover (Keith, 10 Dec, 22:43): the card lifts up and left, and its area's colour shows behind it. */
+  .area-card:not(.new-area), .rc { transition: transform var(--dur-state) var(--ease-state), box-shadow var(--dur-state) var(--ease-state); }
+  .area-card:not(.new-area):hover, .rc:hover { transform: translate(calc(-1 * var(--sp-2)), calc(-1 * var(--sp-2))); box-shadow: var(--sp-2) var(--sp-2) 0 var(--tint-line); }
   .shelf-more:hover, .shelf-hide:hover { color: var(--ink); }
   .seg button:hover { color: var(--ink); }
 }
@@ -897,15 +922,19 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 /* The cut marks (HORD-26, frame L): fine engraved lines in the muted ink, one pixel at any size. */
 .cut { display: block; fill: none; stroke: var(--mute); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .cut path { vector-effect: non-scaling-stroke; }
-/* On home each cut sits on its area's earth tint, engraved in a deeper tone of it (Keith, 10 Dec). */
-.ac-cut[data-tint="rose"] { background: var(--pill-rose); stroke: var(--pill-rose-line); }
-.ac-cut[data-tint="amber"] { background: var(--pill-amber); stroke: var(--pill-amber-line); }
-.ac-cut[data-tint="moss"] { background: var(--pill-moss); stroke: var(--pill-moss-line); }
-.ac-cut[data-tint="clay"] { background: var(--pill-clay); stroke: var(--pill-clay-line); }
-.ac-cut[data-tint="plum"] { background: var(--pill-plum); stroke: var(--pill-plum-line); }
-.ac-cut[data-tint="ochre"] { background: var(--pill-ochre); stroke: var(--pill-ochre-line); }
-.ac-cut[data-tint="pine"] { background: var(--pill-pine); stroke: var(--pill-pine-line); }
-.ac-cut[data-tint="stone"] { background: var(--pill-stone); stroke: var(--pill-stone-line); }
+/* Each area's colour: its earth tint and a deeper tone of it, set on anything that carries data-tint (Keith, 10 Dec). */
+[data-tint="rose"] { --tint: var(--pill-rose); --tint-line: var(--pill-rose-line); --tint-wash: var(--pill-rose-wash); --tint-edge: var(--pill-rose-edge); }
+[data-tint="amber"] { --tint: var(--pill-amber); --tint-line: var(--pill-amber-line); --tint-wash: var(--pill-amber-wash); --tint-edge: var(--pill-amber-edge); }
+[data-tint="moss"] { --tint: var(--pill-moss); --tint-line: var(--pill-moss-line); --tint-wash: var(--pill-moss-wash); --tint-edge: var(--pill-moss-edge); }
+[data-tint="clay"] { --tint: var(--pill-clay); --tint-line: var(--pill-clay-line); --tint-wash: var(--pill-clay-wash); --tint-edge: var(--pill-clay-edge); }
+[data-tint="plum"] { --tint: var(--pill-plum); --tint-line: var(--pill-plum-line); --tint-wash: var(--pill-plum-wash); --tint-edge: var(--pill-plum-edge); }
+[data-tint="ochre"] { --tint: var(--pill-ochre); --tint-line: var(--pill-ochre-line); --tint-wash: var(--pill-ochre-wash); --tint-edge: var(--pill-ochre-edge); }
+[data-tint="pine"] { --tint: var(--pill-pine); --tint-line: var(--pill-pine-line); --tint-wash: var(--pill-pine-wash); --tint-edge: var(--pill-pine-edge); }
+[data-tint="stone"] { --tint: var(--pill-stone); --tint-line: var(--pill-stone-line); --tint-wash: var(--pill-stone-wash); --tint-edge: var(--pill-stone-edge); }
+/* On home each cut sits on its area's earth tint, engraved in the deeper tone. */
+.ac-cut { background: var(--tint); stroke: var(--tint-line); }
+/* The gem as an area's mark beside its name (Keith, 10 Dec, 22:43): the cut's outline in the area's deeper tone, 1em. */
+.gem { width: var(--icon); height: var(--icon); flex: none; stroke: var(--tint-line); stroke-width: 1.5px; }
 /* A table inside a page (HORD-26 step 4, frame M): a firm outline, its own view tabs, then its first rows. */
 .reading .embed { margin: var(--sp-4) 0 var(--sp-12); border: 1.5px solid var(--ink); border-radius: var(--r); padding: var(--sp-4) var(--sp-6) var(--sp-6); font: var(--t-body); background: var(--ground); }
 .reading .embed a { text-decoration: none; }

@@ -7,6 +7,7 @@ import { useNav } from "@/lib/nav";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "./ui/command";
 import { Sheet, SheetContent, SheetTitle } from "./ui/sheet";
 import { Icon, PageMark, Stone } from "./icons";
+import { Gem } from "./Cuts";
 
 // Words, not scattered letters: each word typed must start a word in the name (best) or sit inside it.
 function match(value: string, search: string) {
@@ -60,7 +61,7 @@ export function Palette({ open, onOpenChange, addLabel, onAdd, onShortcuts }: {
               <CommandItem value="area home all areas" onSelect={() => run(() => go("/"))}><Icon name="house" /><span className="lbl">Home</span></CommandItem>
               {areas.map((a) => (
                 <CommandItem key={a.slug} value={`area ${a.name}`} onSelect={() => run(() => go(`/a/${a.slug}`))}>
-                  <Stone name={a.icon} /><span className="lbl">{a.name}</span></CommandItem>
+                  <Gem slugs={areas.map((x) => x.slug)} slug={a.slug} /><span className="lbl">{a.name}</span></CommandItem>
               ))}
             </CommandGroup>
             {words && (
