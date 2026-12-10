@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -247,4 +247,25 @@ Deno.test("filters: an or-group holds its tests; groups don't nest", () => {
 Deno.test("rename: an option renamed inside an or-group follows", () => {
   const cfg = { filter: [{ any: [{ key: "project", op: "is", value: "Stromata" }, { key: "due", op: "is_empty" }] }] };
   assertEquals(renameInView(cfg, "project", "Stromata", "Print")!.filter[0].any[0].value, "Print");
+});
+
+Deno.test("planMove keeps what fits the new table and lists what is dropped", () => {
+  const from: PropDef[] = [
+    { key: "status", name: "Status", type: "status", options: [{ name: "Planned", group: "todo" }, { name: "Odd", group: "todo" }] },
+    { key: "impact", name: "Impact", type: "number" },
+    { key: "notes", name: "Notes", type: "text" },
+    { key: "tags", name: "Tags", type: "multi_select", options: [{ name: "a" }, { name: "b" }] },
+    { key: "id", name: "ID", type: "unique_id", prefix: "X" },
+  ];
+  const to: PropDef[] = [
+    { key: "state", name: "status", type: "select", options: [{ name: "planned" }] },
+    { key: "impact", name: "Impact", type: "text" },
+    { key: "tags", name: "Tags", type: "multi_select", options: [{ name: "a" }] },
+  ];
+  const a = planMove(from, to, { status: "Planned", impact: 3, notes: "hi", tags: ["a"] });
+  assertEquals(a.keep, { state: "planned", impact: "3", tags: ["a"] });
+  assertEquals(a.drop, [{ name: "Notes", value: "hi" }]);
+  const b = planMove(from, to, { status: "Odd", tags: ["a", "b"] });
+  assertEquals(b.keep, {});
+  assertEquals(b.drop.map((d) => d.name), ["Status", "Tags"]);
 });

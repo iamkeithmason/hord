@@ -1,5 +1,5 @@
 // A row's menu (HORD-54): from the ⋯ at the row's end, or a right-click anywhere on the row, as in Notion. Open, open
-// in a new tab, copy link, duplicate and pin. No delete: a row is closed by its status. A duplicate can be taken back.
+// in a new tab, copy link, duplicate, pin and move to another table. No delete: a row is closed by its status. A duplicate can be taken back.
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -7,6 +7,7 @@ import { useNav } from "@/lib/nav";
 import { rowChanged } from "@/lib/rows";
 import type { Collection, Rec } from "@/lib/types";
 import { Icon, PinnedIcon } from "./icons";
+import { MoveRowSheet } from "./MoveRowSheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 // Values a copy can carry: everything Keith sets by hand. Times, short ids and worked-out numbers come anew.
@@ -18,6 +19,7 @@ export function RowMenu({ rec, col, open, onOpenChange }: {
   const { toast, fail, refreshOutline } = useApp();
   const { go } = useNav();
   const [pinned, setPinned] = useState<boolean | null>(null);
+  const [moving, setMoving] = useState(false);
   const link = `${location.origin}/r/${rec.id}`;
 
   const show = (o: boolean) => {
@@ -56,7 +58,7 @@ export function RowMenu({ rec, col, open, onOpenChange }: {
     try { await run(); } catch (e) { fail(e, run); }
   }
 
-  return (
+  return (<>
     <DropdownMenu open={open} onOpenChange={show}>
       <DropdownMenuTrigger asChild>
         <button type="button" className="row-more" aria-label={`${rec.title}: row actions`}><Icon name="dots-three" /></button>
@@ -69,7 +71,9 @@ export function RowMenu({ rec, col, open, onOpenChange }: {
         <DropdownMenuItem id="row-menu-copy" onSelect={duplicate}><Icon name="copy" />Duplicate</DropdownMenuItem>
         <DropdownMenuItem id="row-menu-pin" onSelect={pin}>
           {pinned ? <PinnedIcon /> : <Icon name="push-pin" />}{pinned ? "Unpin from home" : "Pin to home"}</DropdownMenuItem>
+        <DropdownMenuItem id="row-menu-move" onSelect={() => setMoving(true)}><Icon name="arrow-bend-up-right" />Move to another table</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-  );
+    {moving && <MoveRowSheet rec={rec} col={col} open={moving} onOpenChange={setMoving} />}
+  </>);
 }

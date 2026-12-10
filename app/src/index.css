@@ -673,6 +673,7 @@ button.hit:disabled { cursor: default; }
 .type-opt:has(input:disabled) { cursor: default; }
 .col-check { display: grid; gap: var(--sp-6); padding: var(--sp-6); border-radius: var(--r); background: var(--field); font: var(--t-body); }
 .col-check p { margin: 0; }
+.drop-list { margin: 0; padding-left: var(--sp-8); display: grid; gap: var(--sp-2); }
 .col-form .actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
 .col-form input, .col-form textarea, .col-form select { font: var(--t-input); color: var(--ink); }
 /* View sheet (HORD-18): one filter or order per line, its parts side by side, wrapping on a phone. */
