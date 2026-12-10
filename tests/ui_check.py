@@ -159,6 +159,7 @@ FAKE = r"""
     }
     if (action === "column") {
       const p = schema.find((x) => x.key === b.key);
+      if (b.op === "calc") { const v = views.find((x) => x.id === b.view); const c = { ...(v.config.calc || {}) }; delete c[b.key]; if (b.calc) c[b.key] = b.calc; v.config.calc = c; return { calc: c }; }
       if (b.op === "wrap") { const v = views.find((x) => x.id === b.view); const now = (v.config.wrap || []).filter((k) => k !== b.key); v.config.wrap = b.on === false ? now : [...now, b.key]; return { wrap: v.config.wrap }; }
       if (b.op === "describe") { if (b.description) p.description = b.description; else delete p.description; return { column: p }; }
       if (b.op === "add") {
@@ -1176,6 +1177,46 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#find-btn:focus")
             check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-57, 64, 65: a footer under the table works out a count, a percent or a date span per column, per view.
+        for w in (1280, 390):
+            label = f"{w} calculations"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            rows = page.locator("main .tr.row").count()
+            page.eval_on_selector("#calc-title", "e => e.scrollIntoView({ block: 'center' })")
+            page.click("#calc-title")
+            page.wait_for_selector("#calc-menu")
+            check(page.locator("#calc-opt-sum").count() == 0 and page.locator("#calc-opt-earliest").count() == 0, f"{label}: a title offers counts only")
+            page.click("#calc-opt-count_all")
+            page.wait_for_selector(".td.calc.t.set")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'calc').pop()")
+            check(sent["key"] == "title" and sent["calc"] == "count_all" and sent["view"] == "v-open", f"{label}: the choice is kept on the view ({sent})")
+            got = page.inner_text(".td.calc.t .calc-v")
+            check(got == str(rows), f"{label}: Count all counts the rows shown ({got} of {rows})")
+            page.eval_on_selector("#calc-due", "e => e.scrollIntoView({ block: 'center', inline: 'end' })")
+            page.click("#calc-due")
+            page.wait_for_selector("#calc-opt-earliest")
+            check(page.locator("#calc-opt-sum").count() == 0, f"{label}: a date offers no sum")
+            page.click("#calc-opt-earliest")
+            page.wait_for_function("document.querySelector('#calc-due .calc-v')?.textContent.includes('2026')")
+            check(True, f"{label}: a date column shows its earliest date")
+            page.click("#calc-due")
+            page.click("#calc-opt-percent_not_empty")
+            page.wait_for_function("document.querySelector('#calc-due .calc-v')?.textContent.endsWith('%')")
+            check(True, f"{label}: percent not empty reads as a percent")
+            audit(page, label)
+            page.click("#calc-title")
+            page.click("#calc-menu [role=menuitemradio]:has-text('None')")
+            page.wait_for_selector(".td.calc.t:not(.set)")
+            check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'calc').pop().calc") is None, f"{label}: None clears it")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-55: wrap a column in one view, from its menu (computer) or sheet (phone); the row grows to show it all.

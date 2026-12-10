@@ -317,3 +317,14 @@ export function renameInView(cfg: any, key: string, from: string, to: string): a
   }
   return changed ? out : null;
 }
+
+// A column's footer calculation in one view (HORD-57, 64, 65). Counts suit every column; sums and averages suit numbers;
+// earliest, latest and span suit dates.
+export const COUNT_CALCS = ["count_all", "count_values", "count_unique", "count_empty", "count_not_empty", "percent_empty", "percent_not_empty"];
+export const NUMBER_CALCS = ["sum", "average", "median", "min", "max", "range"];
+export const DATE_CALCS = ["earliest", "latest", "date_range"];
+export function calcsFor(type: PropType): string[] {
+  if (type === "number" || type === "product") return [...COUNT_CALCS, ...NUMBER_CALCS];
+  if (type === "date" || type === "created_time" || type === "last_edited_time") return [...COUNT_CALCS, ...DATE_CALCS];
+  return COUNT_CALCS;
+}

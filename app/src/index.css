@@ -945,3 +945,16 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .long-empty { justify-self: start; min-height: var(--row-nav); margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-body); color: var(--mute); text-align: left; }
 @media (hover: hover) and (pointer: fine) { .long-empty:hover { background: var(--field); color: var(--ink); } }
 .long-edit { margin-top: var(--sp-4); font: var(--t-label); }
+
+/* HORD-57: the footer of calculations. Quiet: an unset cell says Calculate only when the footer is hovered (or always, on touch). */
+.tr.calc-row { border-bottom: 0; }
+.td.calc { padding: 0; }
+.calc-btn { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--sp-3); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: var(--r-xs); background: none; color: var(--mute); font: var(--t-caption); cursor: pointer; white-space: nowrap; overflow: hidden; }
+.td.calc.t .calc-btn { justify-content: flex-start; padding-left: var(--sp-1); }
+.calc-v { color: var(--ink); font: var(--t-label); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.calc-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .td.calc:not(.set) .calc-btn { opacity: 0; }
+  .calc-row:hover .calc-btn, .calc-btn:focus-visible, .calc-btn[data-state="open"] { opacity: 1; }
+  .calc-btn:hover { background: var(--field); color: var(--ink); }
+}

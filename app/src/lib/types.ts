@@ -11,6 +11,8 @@ export interface ViewConfig {
   widths?: Record<string, number>;
   // Columns whose text wraps in this view (HORD-55).
   wrap?: string[];
+  // A footer calculation per column in this view (HORD-57, 64, 65), e.g. { ice: "sum" }.
+  calc?: Record<string, string>;
 }
 export interface Clause { key: string; op: string; value?: unknown }
 export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[]; views?: { id: string; name: string; kind: string }[] }
