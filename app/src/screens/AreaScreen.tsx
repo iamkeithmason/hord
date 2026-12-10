@@ -13,7 +13,7 @@ import { Activity } from "@/components/Activity";
 import { Missing } from "@/screens/Missing";
 
 interface AreaIndex {
-  area: string; activity: Record<string, number>;
+  area: string; summary?: string; activity: Record<string, number>;
   recent: { id: string; title: string; kind: "page" | "record"; icon: string | null; where: string | null; updated_at: string }[];
 }
 
@@ -46,6 +46,7 @@ export function AreaScreen({ slug }: { slug: string }) {
       <NewTableSheet open={making} onOpenChange={setMaking} area={area} />
       <main id="main" className="area idx">
         <div className="idx-col">
+          <Summary slug={area.slug} value={index?.summary} ready={index !== null} />
           <section className="panel" aria-label="Activity">
             <div className="panel-h"><h2>Activity</h2><span className="w">26 weeks, one square a day</span></div>
             <Activity days={index?.activity ?? null} />
@@ -79,4 +80,23 @@ export function AreaScreen({ slug }: { slug: string }) {
       </main>
     </>
   );
+}
+
+// The area's one line, written here and shown on its card at home (HORD-26). Click to write it; Enter or leaving keeps it.
+function Summary({ slug, value, ready }: { slug: string; value?: string; ready: boolean }) {
+  const { fail } = useApp();
+  const [text, setText] = useState(value ?? "");
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { setText(value ?? ""); }, [value]);
+  if (!ready) return null;
+  const keep = async (v: string) => {
+    setEditing(false);
+    if (v.trim() === (value ?? "")) return;
+    try { const out = await api<{ summary: string }>("area_summary", { area: slug, summary: v }); setText(out.summary); } catch (e) { fail(e); setText(value ?? ""); }
+  };
+  if (editing) return <input id="area-summary" className="field area-sum-in" autoFocus maxLength={160} defaultValue={text} aria-label="What this area holds"
+    placeholder="What this area holds, in a line" onBlur={(e) => keep(e.target.value)}
+    onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setEditing(false); }} />;
+  return <button type="button" id="area-summary-btn" className={`area-sum${text ? "" : " empty"}`} onClick={() => setEditing(true)}>
+    {text || "Add a line about what this area holds"}</button>;
 }

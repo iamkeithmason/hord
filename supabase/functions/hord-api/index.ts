@@ -1,15 +1,16 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-// Hord API, version 2 (9 Dec 2026: areas, pages and pins): everything the app calls, plus the Notion import.
+// Hord API, version 3 (10 Dec 2026: home shelves, area summaries, new areas, row templates; v2 9 Dec: areas, pages and pins): everything the app calls, plus the Notion import.
 // POST {action, ...}. The app signs in as the owner (Supabase Auth); the import uses the invoke token (x-hord-token).
 // Shares validation, the event log and the store with hord-mcp (_shared/), so both behave the same way.
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
   Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
-  move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, updateRecord,
+  move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView } from "../_shared/columns.ts";
 import { areaIndex } from "../_shared/areas.ts";
+import { answerShelf, createArea, home, setSummary, setTemplate, shelf } from "../_shared/home.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
 const APP: Actor = { actor: "keith", via: "app" };
@@ -28,7 +29,8 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   collections: async () => listCollections(),
   collection: async (b) => {
     const c = await getCollection(b.collection);
-    return { ...c, views: await getViews(c.id) };
+    const [t] = await sql`select template from hord.collections where id = ${c.id}`;
+    return { ...c, template: t?.template ?? "", views: await getViews(c.id) };
   },
   query: async (b) => queryRecords(await getCollection(b.collection), b),
   search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
@@ -39,6 +41,12 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   },
   outline: async () => outline(),
   area: async (b) => areaIndex(b),
+  home: async () => home(),
+  shelf: async (b) => shelf(b),
+  shelf_answer: async (b) => answerShelf(b, APP),
+  area_summary: async (b) => setSummary(b, APP),
+  create_area: async (b) => createArea(b, APP),
+  template: async (b) => setTemplate(b, APP),
   create_page: async (b) => createPage(b, APP),
   move: async (b) => move(b, APP),
   pin: async (b) => setPinned(b, APP),

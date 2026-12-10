@@ -18,8 +18,10 @@ export async function areaIndex(args: { area?: string }) {
     from hord.records r left join hord.collections c on c.id = r.collection_id
     where r.area_id = ${a.id} or c.area_id = ${a.id}
     order by r.updated_at desc limit 6`;
+  const [{ summary }] = await sql`select summary from hord.areas where id = ${a.id}`;
   return {
     area: a.slug,
+    summary,
     activity: Object.fromEntries(days.map((d: any) => [d.day, d.n])),
     recent: recent.map((r: any) => ({
       id: r.id, title: r.title, kind: r.collection_id ? "record" : "page", icon: r.collection_id ? r.col_icon : r.icon ?? null,

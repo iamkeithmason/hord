@@ -119,6 +119,8 @@ FAKE = r"""
     linked_from: pages.filter((k) => k.id !== p.id && (k.body ?? "").includes("/r/" + p.id))
       .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) });
   let colPinned = true;
+  const shelfState = {}, summaries = { work: "Lessons, reviews and the roles in play." };
+  let template = "";
   const outline = () => ({
     areas: areas.map((a) => ({ ...a, collections: a.made ?? [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
       .map((p) => ({ id: p.id, title: p.title, children: pages.filter((k) => k.parent === p.id).length })) })),
@@ -131,7 +133,7 @@ FAKE = r"""
     await new Promise((r) => setTimeout(r, 20));
     if (window.__HORD_FAIL__ === action) { window.__HORD_FAIL__ = null; throw new TypeError("Failed to fetch"); }
     if (action === "collections") return [col, scratch];
-    if (action === "collection") return { ...col, views };
+    if (action === "collection") return { ...col, views, template };
     if (action === "outline") return outline();
     if (action === "fetch") {
       const pg = pages.find((x) => x.id === b.id); if (pg) return pageOut(pg);
@@ -254,10 +256,30 @@ FAKE = r"""
         recs.push(r); return out(r);
       });
     }
+    if (action === "home" || action === "shelf") {
+      const where = (p) => areas.find((a) => a.slug === p.area).name;
+      const pageItem = (p) => ({ kind: "page", id: p.id, title: p.title, excerpt: p.body.replace(/[#*>|\[\]()-]/g, "").slice(0, 80), where: where(p), icon: p.icon ?? null, updated_at: p.updated_at });
+      const table = { kind: "table", id: "parked-actions", title: "Parked actions", excerpt: "", where: null, icon: "push-pin", updated_at: "%(today)sT09:00:00Z",
+        rows: recs.length, new_today: 1, row_titles: recs.slice(0, 4).map((r) => r.title) };
+      const live = pages.filter((p) => p.area !== "scratch");
+      const shelfOf = (key) => {
+        if (key === "pinned") { const items = [...(colPinned ? [table] : []), ...live.filter((p) => p.pinned).map(pageItem)]; return { key, title: "Pinned", kind: "kept", items, total: items.length }; }
+        if (key === "mentions:Mil Beluir") { const items = live.map(pageItem); return { key, title: "Pages that mention Mil Beluir", kind: shelfState[key] === "kept" ? "kept" : "suggested", items, total: items.length }; }
+        throw new Error("Unknown shelf " + key);
+      };
+      if (action === "shelf") return { ...shelfOf(b.shelf), state: shelfState[b.shelf] ?? null };
+      const shelves = [shelfOf("pinned"), ...(shelfState["mentions:Mil Beluir"] === "hidden" ? [] : [shelfOf("mentions:Mil Beluir")])];
+      return { areas: areas.filter((a) => a.slug !== "scratch").map((a) => ({ slug: a.slug, summary: summaries[a.slug] ?? "", pages: pages.filter((p) => p.area === a.slug).length, tables: (a.made ?? []).length })),
+        shelves, recent: [table, ...live.map(pageItem)] };
+    }
+    if (action === "shelf_answer") { if (b.state === "clear") delete shelfState[b.shelf]; else shelfState[b.shelf] = b.state; return { shelf: b.shelf, state: b.state }; }
+    if (action === "area_summary") { summaries[b.area] = b.summary; return { area: b.area, summary: b.summary }; }
+    if (action === "create_area") { const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"); areas.splice(areas.length - 1, 0, { slug, name: b.name, icon: "stack" }); return { slug, name: b.name, icon: "stack" }; }
+    if (action === "template") { template = b.template; return { collection: b.collection, template }; }
     if (action === "area") {
       const activity = {};
       for (let i = 0; i < 150; i += 2) activity[new Date(Date.parse("%(today)sT12:00:00Z") - i * 864e5).toISOString().slice(0, 10)] = (i * 7) %% 13;
-      return { area: b.area, activity, recent: pages.filter((p) => p.area === b.area)
+      return { area: b.area, summary: summaries[b.area] ?? "", activity, recent: pages.filter((p) => p.area === b.area)
         .map((p) => ({ id: p.id, title: p.title, kind: "page", icon: p.icon ?? null, where: null, updated_at: p.updated_at })) };
     }
     throw new Error("Unknown action " + action);
@@ -535,17 +557,28 @@ def run():
                 page.wait_for_selector("#search")
                 check(page.evaluate("location.pathname") == "/", f"{label}: Back to Home goes home")
 
-                # Home: search first, pinned below the box.
+                # Home (HORD-26 step 3, frame I): search on top, area cards with cuts, shelves, recent across Hord.
                 page.goto(base + "/")
                 page.wait_for_selector("#search")
-                try: page.wait_for_selector("section[aria-label=Pinned] .hit", timeout=4000)  # the outline arrives after the search box
-                except Exception: pass
-                check(page.locator(".list-h", has_text="Pinned").count() == 1 and page.locator("section[aria-label=Pinned] .hit", has_text="Parked actions").count() == 1, f"{label}: home shows what's pinned")
-                # HORD-39: a pinned page with no icon of its own shows the page mark, not its area's icon.
-                mark = page.eval_on_selector('section[aria-label=Pinned] .hit:has-text("Lessons from the course") svg use', "u => u.getAttribute('href')")
-                check("file-text" in mark, f"{label}: a pinned page without an icon shows the page mark ({mark})")
-                if scheme == "light":
-                    check(page.locator("section[aria-label=Recent] .hit", has_text="Sketch the lantern bracket").count() == 1, f"{label}: home shows a recent row")
+                page.wait_for_selector("section[aria-label=Pinned] .item-card")
+                page.wait_for_selector(".area-card .ac-sum")
+                cards = page.eval_on_selector_all("#home-areas .area-card .ac-name", "els => els.map((e) => e.textContent)")
+                check(cards == ["Work", "Lurûn", "Hord"], f"{label}: home shows each area as a card, Scratch left out ({cards})")
+                check(page.locator("#home-areas .area-card .cut").count() == 3, f"{label}: each area card carries its cut")
+                check(page.locator("#home-areas .area-card", has_text="Lessons, reviews and the roles in play.").count() == 1
+                      and page.locator("#home-areas .area-card", has_text="01 · 2 pages").count() == 1, f"{label}: an area card shows its line and its counts")
+                check(page.locator("#new-area").count() == 1 and page.locator(".head-add").is_hidden(), f"{label}: home's only way to make something is the New area card")
+                pinned = page.eval_on_selector_all("section[aria-label=Pinned] .item-card .t", "els => els.map((e) => e.textContent)")
+                check(pinned == ["Parked actions", "Lessons from the course"], f"{label}: Pinned is a shelf of cards ({pinned})")
+                check(page.locator("section[aria-label=Pinned] .shelf-k", has_text="kept shelf · 2").count() == 1, f"{label}: a shelf says what kind it is and how many")
+                sug = page.locator("section[data-shelf='mentions:Mil Beluir']")
+                check(sug.locator(".item-card.dashed").count() >= 1 and sug.locator(".shelf-keep").count() == 1, f"{label}: a suggested shelf shows dashed cards with Keep and Hide")
+                check(page.locator("#recent .rc.tbl", has_text="Parked actions").count() == 1 and page.locator("#recent .rc", has_text="Lessons from the course").count() == 1,
+                      f"{label}: Recent across Hord mixes tables and pages")
+                if w < 600:
+                    sr = page.evaluate("(() => { const r = document.querySelector('section[data-shelf=\"mentions:Mil Beluir\"] .shelf-row'); return [r.scrollWidth, r.clientWidth]; })()")
+                    cols = page.evaluate("getComputedStyle(document.querySelector('#home-areas')).gridTemplateColumns.split(' ').length")
+                    check(cols == 1 and sr[0] > sr[1], f"{label}: on a phone the area cards stack and shelves swipe sideways ({cols}, {sr})")
                 audit(page, f"{label} home")
                 page.screenshot(path=str(SHOTS / f"home-{w}-{scheme}.png"), full_page=True)
                 page.fill("#search", "plumber")
@@ -555,6 +588,30 @@ def run():
                 page.wait_for_selector("#hits .hit:has-text('Lessons from the course')")
                 check(page.locator("#hits .hit .w", has_text="Work").count() == 1, f"{label}: search finds a page by its text, and says its area")
                 check(page.locator("#hits .hit .snip mark").count() >= 1, f"{label}: a hit found by its text shows the words around them, marked")
+                if w == 1280 and scheme == "light":
+                    page.fill("#search", "")
+                    page.wait_for_selector("section[data-shelf='mentions:Mil Beluir'] .shelf-keep")
+                    page.click("section[data-shelf='mentions:Mil Beluir'] .shelf-keep")
+                    page.wait_for_selector("section[data-shelf='mentions:Mil Beluir'].kept")
+                    check(any(c.get("action") == "shelf_answer" and c.get("state") == "kept" for c in page.evaluate("window.__HORD_CALLS__")), f"{label}: Keep keeps a suggested shelf")
+                    page.click("section[aria-label=Pinned] .shelf-more")
+                    page.wait_for_selector("main.shelf-all .shelf-grid .item-card")
+                    check(page.locator("h1", has_text="Pinned").count() == 1 and page.evaluate("location.pathname") == "/s/pinned", f"{label}: See all opens the whole shelf")
+                    page.goto(base + "/")
+                    page.click("#new-area")
+                    page.fill("#new-area-name", "Garden")
+                    page.click("#new-area-make")
+                    page.wait_for_url("**/a/garden")
+                    check(True, f"{label}: New area makes an area and opens it")
+                    page.wait_for_selector("#area-summary-btn")
+                    page.click("#area-summary-btn")
+                    page.fill("#area-summary", "Beds, seeds and the shed.")
+                    page.press("#area-summary", "Enter")
+                    page.wait_for_selector("#area-summary-btn:has-text('Beds, seeds and the shed.')")
+                    check(True, f"{label}: an area's line is written on its index card")
+                    page.goto(base + "/")
+                    page.fill("#search", "long reading")
+                    page.wait_for_selector("#hits .hit:has-text('Lessons from the course')")
                 page.locator("#hits .hit", has_text="Lessons from the course").click()
 
                 # Page: reading view in Newsreader.
