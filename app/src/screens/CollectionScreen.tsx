@@ -17,6 +17,7 @@ import { isMissing, Missing } from "@/screens/Missing";
 import { TemplateSheet } from "@/components/TemplateSheet";
 import { ViewSheet } from "@/components/ViewSheet";
 import { ViewTab } from "@/components/ViewTab";
+import { RowMenu } from "@/components/RowMenu";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
@@ -113,6 +114,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [closedNext, setClosedNext] = useState<number | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [find, setFind] = useState<string | null>(null); // null: the find box is shut
+  const [rowMenu, setRowMenu] = useState<string | null>(null); // the row whose menu is open (HORD-54)
   const findBtn = useRef<HTMLButtonElement>(null);
   const words = foldText(find ?? "").split(/\s+/).filter(Boolean);
   const seen = (list: Rec[] | null) => (list && words.length ? list.filter((r) => matches(r, words)) : list);
@@ -439,9 +441,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           <section key={g.name} className="grp" role="rowgroup" aria-label={g.name}>
             {groupHead(g, true)}
             {folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
-              <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}`} role="row">
+              <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}${rowMenu === rec.id ? " menu" : ""}`} role="row"
+                onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable]")) return; e.preventDefault(); setRowMenu(rec.id); }}>
                 <span className="td t" role="rowheader"><a className="tl" href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
                 {cols.map((p) => cell(rec, p))}
+                <span className="td more" role="cell"><RowMenu rec={rec} col={col} open={rowMenu === rec.id} onOpenChange={(o) => setRowMenu(o ? rec.id : null)} /></span>
               </div>
             )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
             {!folded.includes(g.name) && !words.length && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}

@@ -137,7 +137,8 @@ FAKE = r"""
     if (action === "outline") return outline();
     if (action === "fetch") {
       const pg = pages.find((x) => x.id === b.id); if (pg) return pageOut(pg);
-      const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found."); return out(r); }
+      const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found."); return { ...out(r), pinned: !!r.pinned }; }
+    if (action === "delete") { const i = recs.findIndex((x) => x.id === b.id); if (i >= 0) recs.splice(i, 1); return { deleted: b.id }; }
     if (action === "search") {
       const ws = b.query.toLowerCase().split(/\s+/).filter(Boolean);
       const hit = (t) => ws.every((w) => t.toLowerCase().includes(w));
@@ -247,7 +248,7 @@ FAKE = r"""
       else { pg.parent = null; if (b.area) pg.area = b.area; }
       return pageOut(pg);
     }
-    if (action === "pin") { const pg = pages.find((x) => x.id === b.id); if (pg) pg.pinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
+    if (action === "pin") { const pg = pages.find((x) => x.id === b.id); if (pg) pg.pinned = b.pinned; const r = recs.find((x) => x.id === b.id); if (r) r.pinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
     if (action === "query") {
       let rows = recs.filter((r) => (b.filter || []).every((f) =>
         f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value
@@ -1173,6 +1174,54 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#find-btn:focus")
             check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-54: a row's menu, from its ⋯ or a right-click: open, new tab, copy link, duplicate (with Undo), pin.
+        for w in (1280, 390):
+            label = f"{w} row menu"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500,
+                                      permissions=["clipboard-read", "clipboard-write"])
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            plumber = lambda: page.locator(".tr.row", has=page.locator("a.tl", has_text="Chase the plumber"))
+            count = lambda: page.locator(".tr.row a.tl", has_text="Chase the plumber").count()
+            if w > 500:
+                plumber().locator(".td").nth(1).click(button="right")
+            else:
+                plumber().locator(".row-more").scroll_into_view_if_needed()
+                plumber().locator(".row-more").click()
+            page.wait_for_selector("#row-menu #row-menu-copy")
+            check(True, f"{label}: {'a right-click' if w > 500 else 'the ⋯'} opens the row's menu")
+            check(page.locator("#row-menu [role=menuitem]", has_text="Delete").count() == 0, f"{label}: the menu offers no delete")
+            audit(page, label)
+            page.click("#row-menu-copy")
+            page.wait_for_function("document.querySelectorAll('.tr.row a.tl').length && [...document.querySelectorAll('.tr.row a.tl')].filter((a) => a.textContent.startsWith('Chase the plumber')).length === 2")
+            made = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'create').pop()")
+            check(made["records"][0]["title"].startswith("Chase the plumber") and made["records"][0]["properties"].get("Status") == "Waiting" and "Last touched" not in made["records"][0]["properties"],
+                  f"{label}: duplicate makes a copy with the row's values, not its times ({list(made['records'][0]['properties'])})")
+            page.click("#toast-undo")
+            page.wait_for_function("[...document.querySelectorAll('.tr.row a.tl')].filter((a) => a.textContent.startsWith('Chase the plumber')).length === 1")
+            check(count() == 1, f"{label}: Undo takes the copy away")
+            plumber().locator(".row-more").click()
+            page.click("#row-menu-link")
+            page.wait_for_selector("#toast:has-text('Copied a link')")
+            clip = page.evaluate("navigator.clipboard.readText()")
+            check(clip.endswith("/r/" + rid(9)), f"{label}: copy link gives the row's address ({clip})")
+            plumber().locator(".row-more").click()
+            page.wait_for_selector("#row-menu-pin:has-text('Pin to home')")
+            page.click("#row-menu-pin")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'pin' && c.pinned === true)")
+            check(True, f"{label}: pin keeps the row on home")
+            plumber().locator(".row-more").click()
+            page.wait_for_selector("#row-menu-pin:has-text('Unpin from home')")
+            page.click("#row-menu-open")
+            page.wait_for_url("**/r/" + rid(9))
+            check(True, f"{label}: Open opens the row")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-53: a column's description, set from its menu (computer) or sheet (phone), shows on the header and in the row.
