@@ -1,7 +1,7 @@
 // A column's menu under its header on a computer (HORD-29), as in Notion and shadcn's data table: rename on top,
 // change type, sort, move, insert and hide, without covering the column. A phone keeps the column sheet.
 // A type change that would clear values hands over to the sheet, which shows the count and waits for a yes.
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import type { Collection, PropDef, View } from "@/lib/types";
@@ -15,8 +15,8 @@ import {
 export const typeIcon = (p: PropDef) =>
   TYPES.find((t) => t.type === p.type)?.icon ?? ({ title: "text-aa", status: "circle-half", created_time: "clock", last_edited_time: "clock-clockwise", product: "function", unique_id: "hash" } as Record<string, string>)[p.type] ?? "text-t";
 
-export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDropOn, extra = "" }: {
-  col: Collection; view: View; prop: PropDef; order: string[]; extra?: string;
+export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDropOn, extra = "", handle }: {
+  col: Collection; view: View; prop: PropDef; order: string[]; extra?: string; handle?: ReactNode;
   onChanged: () => Promise<void>; openSheet: (t: ColumnTarget) => void; onDropOn?: (from: string, before: string) => void;
 }) {
   const [over, setOver] = useState(false);
@@ -27,6 +27,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   const saved = view.id !== "all";
   const at = order.indexOf(prop.key);
   const sorted = view.config?.sort?.[0]?.key === prop.key ? (view.config.sort[0].dir ?? "asc") : null;
+  const width: number | undefined = view.config?.widths?.[prop.key];
   const canRetype = TYPES.some((t) => t.type === prop.type);
 
   // Each change can be taken back from its toast (HORD-36): undo is the call that puts things as they were.
@@ -78,7 +79,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   return (
     // HORD-28: drag a header onto another to put it there (the title stays first).
     <span className={`td colh${extra}${over ? " over" : ""}`} role="columnheader" aria-sort={sorted === "desc" ? "descending" : sorted ? "ascending" : undefined}
-      draggable={movable} onDragStart={(e) => { e.dataTransfer.setData("text/hord-column", prop.key); e.dataTransfer.effectAllowed = "move"; }}
+      draggable={movable} onDragStart={(e) => { if ((e.target as Element).closest?.(".col-resize")) { e.preventDefault(); return; } e.dataTransfer.setData("text/hord-column", prop.key); e.dataTransfer.effectAllowed = "move"; }}
       onDragOver={(e) => { if (movable && e.dataTransfer.types.includes("text/hord-column")) { e.preventDefault(); setOver(true); } }}
       onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); const from = e.dataTransfer.getData("text/hord-column"); if (from && from !== prop.key) onDropOn?.(from, prop.key); }}>
@@ -122,6 +123,10 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
           </>}
           <DropdownMenuItem id="col-menu-left" onSelect={() => openSheet({ kind: "add", beside: prop.key, side: "left" })}><Icon name="arrow-line-left" />Insert left</DropdownMenuItem>
           <DropdownMenuItem id="col-menu-right" onSelect={() => openSheet({ kind: "add", beside: prop.key, side: "right" })}><Icon name="arrow-line-right" />Insert right</DropdownMenuItem>
+          {saved && width !== undefined && (
+            <DropdownMenuItem id="col-menu-width" onSelect={() => run({ op: "width", key: prop.key, view: view.id, width: null }, `${prop.name} is back to its usual width.`, "column", { op: "width", key: prop.key, view: view.id, width })}>
+              <Icon name="arrows-out-line-horizontal" />Reset width</DropdownMenuItem>
+          )}
           {saved && prop.type !== "title" && <>
             <DropdownMenuSeparator />
             <DropdownMenuItem id="col-menu-hide" onSelect={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view.`, "column", async () => {
@@ -132,6 +137,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
           </>}
         </DropdownMenuContent>
       </DropdownMenu>
+      {handle}
     </span>
   );
 }

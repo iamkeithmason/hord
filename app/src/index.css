@@ -181,7 +181,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 /* Table: a database grid, as in Notion. Title pinned at the left on a phone, the rest swipes across.
    Rows are parted by a hairline only; one gold rule sits under the head. */
 .grid-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap); overscroll-behavior-x: contain; }
-.grid { --tcol: 196px; --cols: var(--tcol) repeat(var(--nc, 3), 124px) var(--tap); width: max-content; min-width: 100%; }
+.grid { --tcol: 196px; --ccol: 124px; --cols: var(--tcol) repeat(var(--nc, 3), var(--ccol)) var(--tap); width: max-content; min-width: 100%; }
 .tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--row); border-bottom: 1px solid var(--hair); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .tr.row:hover, .tr.row:hover .td.t { background: var(--field); } }
 .td { padding: var(--sp-3) var(--sp-5); font: var(--t-body); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -205,7 +205,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .empty { color: var(--mute); padding: 8px 2px 12px; font: var(--t-body); margin: 0; }
 @media (min-width: 900px) {
   /* With room to spare, the other columns widen too (up to half again), so short values stop being cut (HORD-41). */
-  .grid { --tcol: minmax(280px, 2fr); --cols: var(--tcol) repeat(var(--nc, 3), minmax(124px, 1fr)) var(--tap); width: 100%; }
+  .grid { --tcol: minmax(280px, 2fr); --ccol: minmax(124px, 1fr); width: 100%; }
   .td.t { box-shadow: none; }
 }
 
@@ -513,6 +513,12 @@ button.hit:disabled { cursor: default; }
 .colh button .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .th .td.t.colh button { padding-left: var(--sp-1); }
 .th .plus { display: grid; place-items: center; padding: 0; }
+/* Column widths (HORD-40): a slim handle on each header's right edge; its line shows on hover and while dragging. */
+.col-resize { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; width: var(--sp-4); cursor: col-resize; touch-action: none; }
+.col-resize::after { content: ""; position: absolute; top: var(--sp-2); bottom: var(--sp-2); right: 0; width: 2px; border-radius: var(--r-xs); background: var(--focus); opacity: 0; transition: opacity var(--dur-state) var(--ease-state); }
+.col-resize.on::after { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .col-resize:hover::after { opacity: 1; } }
+:root:has(.col-resize.on) { cursor: col-resize; user-select: none; }
 .th .plus button { display: grid; place-items: center; width: 100%; min-height: var(--row); border: 0; background: none; color: var(--mute); cursor: pointer; }
 .th .plus .ic { width: var(--icon-sm); height: var(--icon-sm); }
 @media (hover: hover) and (pointer: fine) { .colh button:hover, .th .plus button:hover { background: var(--field); color: var(--ink); } }

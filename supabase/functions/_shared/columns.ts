@@ -1,6 +1,6 @@
 // Columns (HORD-4): Keith shapes a table's columns from its header in the app. Kept apart from store.ts so the store
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
-import { convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef } from "./model.ts";
+import { columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef } from "./model.ts";
 import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./store.ts";
 
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
@@ -10,7 +10,7 @@ export const NEW_COLUMN_TYPES = ["text", "number", "select", "date", "url"];
 
 export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
-  beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[];
+  beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -113,6 +113,19 @@ export async function editColumn(args: {
     return { collection: c.slug, view: v.id, columns: next };
   }
 
+  // Set how wide a column sits in one view (HORD-40), dragged from its header's edge; null puts it back to the default.
+  if (args.op === "width") {
+    const v = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to change.", "not_found");
+    const p = find(args.key);
+    const widths: Record<string, number> = { ...(v.config?.widths ?? {}) };
+    if (args.width === null || args.width === undefined) delete widths[p.key];
+    else widths[p.key] = columnWidth(args.width);
+    await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{widths}', ${sql.json(widths as any)}) where id = ${v.id}`;
+    await logEvent(who, "column_width", null, c.id, { view: v.id, key: p.key });
+    return { collection: c.slug, view: v.id, widths };
+  }
+
   // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
   if (args.op === "option") {
     const p = find(args.key);
@@ -162,7 +175,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, retype, move, order, option, hide or show.");
+  throw new HordError("op is add, rename, retype, move, order, width, option, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {

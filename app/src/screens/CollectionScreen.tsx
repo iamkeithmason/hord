@@ -150,6 +150,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   // One Tab stop for the whole table; arrows move between cells (HORD-34).
   const gridRef = useRef<HTMLDivElement>(null);
   useEffect(() => { roveGrid(gridRef.current); });
+  // A column being dragged wider or narrower (HORD-40): shown live, kept when the pointer lets go.
+  const [sizing, setSizing] = useState<{ key: string; w: number } | null>(null);
 
   if (!col || !view) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
 
@@ -175,8 +177,45 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       await columnsChanged();
     } catch (e) { fail(e); }
   }
+  // Column widths (HORD-40): a handle on each header's right edge, on a computer. Each view keeps its own; a double
+  // click, or Reset width in the column's menu, puts one back.
+  const widths: Record<string, number> = { ...(view.config?.widths ?? {}), ...(sizing ? { [sizing.key]: sizing.w } : {}) };
+  const canSize = wide && view.id !== "all";
+  const track = (k: string, usual: string) => widths[k] ? `${widths[k]}px` : usual;
+  const sized = canSize && Object.keys(widths).length > 0;
+  async function keepWidth(key: string, w: number | null) {
+    if (!col || !view) return;
+    const was = view.config?.widths?.[key] ?? null;
+    if (w === was) { setSizing(null); return; }
+    try {
+      const out: { widths: Record<string, number> } = await api("column", { collection: col.slug, view: view.id, op: "width", key, width: w });
+      const v = { ...view, config: { ...view.config, widths: out.widths } };
+      setView(v); setCol({ ...col, views: col.views.map((x) => x.id === v.id ? v : x) });
+    } catch (e) { fail(e, () => keepWidth(key, w)); }
+    setSizing(null);
+  }
+  const clampW = (w: number) => Math.min(640, Math.max(80, Math.round(w)));
+  const handle = (p: PropDef) => !canSize ? undefined : (
+    <span className={`col-resize${sizing?.key === p.key ? " on" : ""}`} aria-hidden="true" title="Drag to resize; double-click to reset"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation();
+        const el = e.currentTarget, head = el.parentElement!, x0 = e.clientX, w0 = head.getBoundingClientRect().width;
+        let w = clampW(w0);
+        el.setPointerCapture(e.pointerId);
+        setSizing({ key: p.key, w });
+        const move = (m: PointerEvent) => { w = clampW(w0 + m.clientX - x0); setSizing({ key: p.key, w }); };
+        const up = () => {
+          el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+          if (Math.abs(w - w0) < 2) setSizing(null); else keepWidth(p.key, w);
+        };
+        el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => { e.stopPropagation(); if (view.config?.widths?.[p.key]) keepWidth(p.key, null); }} />
+  );
   const colHead = (p: PropDef, extra = "") => wide ? (
-    <ColumnMenu key={p.key} col={col} view={view} prop={p} order={order} extra={extra} onChanged={columnsChanged} openSheet={editColumn} onDropOn={dropColumn} />
+    <ColumnMenu key={p.key} col={col} view={view} prop={p} order={order} extra={extra} onChanged={columnsChanged} openSheet={editColumn} onDropOn={dropColumn} handle={handle(p)} />
   ) : (
     <span key={p.key} className={`td colh${extra}`} role="columnheader">
       <button type="button" aria-label={`${p.name}, column options`} onClick={() => editColumn({ kind: "edit", prop: p })}><span className="lbl">{p.name}</span></button>
@@ -248,7 +287,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   const table = (
     <div className="grid-wrap">
-      <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length }} ref={gridRef} onKeyDown={gridKeys}>
+      <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length,
+        ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={gridKeys}>
         <div className="tr th" role="row">
           {titleProp ? colHead(titleProp, " t") : <span className="td t">Title</span>}
           {cols.map((p) => colHead(p))}
