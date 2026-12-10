@@ -14,7 +14,7 @@ const WITH_OPTIONS = ["select", "multi_select"];
 export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
-  to?: string; tint?: string | null; names?: string[]; description?: string | null;
+  to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -143,6 +143,18 @@ export async function editColumn(args: {
     return { collection: c.slug, view: v.id, widths };
   }
 
+  // Wrap a column's text in one view, so long text shows in full (HORD-55). on false sets it back to one line.
+  if (args.op === "wrap") {
+    const v = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to change.", "not_found");
+    const p = find(args.key);
+    const now: string[] = (v.config?.wrap ?? []).filter((k: string) => k !== p.key && schema.some((x) => x.key === k));
+    const next = args.on === false ? now : [...now, p.key];
+    await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{wrap}', ${sql.json(next as any)}) where id = ${v.id}`;
+    await logEvent(who, "column_wrap", null, c.id, { view: v.id, key: p.key, on: args.on !== false });
+    return { collection: c.slug, view: v.id, wrap: next };
+  }
+
   // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
   if (args.op === "option") {
     const p = find(args.key);
@@ -244,7 +256,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, describe, retype, move, order, width, option, option_rename, option_tint, option_order, hide or show.");
+  throw new HordError("op is add, rename, describe, retype, move, order, width, wrap, option, option_rename, option_tint, option_order, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {
