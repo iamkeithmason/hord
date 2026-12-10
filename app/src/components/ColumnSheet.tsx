@@ -172,6 +172,12 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                   onClick={() => run({ op: "move", key: prop.key, view: view.id, side: "right" }, `Moved ${prop.name} right.`)}>
                   <Icon name="arrow-right" /><span className="tx"><span className="t">Move right</span></span></button></li>
               </>}
+              {prop.type !== "title" && view.id !== "all" && (() => {
+                const wrap = !!view.config?.wrap?.includes(prop.key); // HORD-55
+                return <li><button type="button" className="hit" id="col-wrap" disabled={busy}
+                  onClick={() => run({ op: "wrap", key: prop.key, view: view.id, on: !wrap }, wrap ? `${prop.name} keeps to one line.` : `${prop.name} wraps in this view.`)}>
+                  <Icon name={wrap ? "text-align-justify" : "arrows-in-line-horizontal"} /><span className="tx"><span className="t">{wrap ? "Keep to one line" : "Wrap text"}</span></span></button></li>;
+              })()}
               {prop.type !== "title" && (
                 <li><button type="button" className="hit" id="col-hide" disabled={busy}
                   onClick={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from Properties.`)}>

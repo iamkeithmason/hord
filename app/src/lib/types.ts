@@ -9,6 +9,8 @@ export interface ViewConfig {
   open_as?: "centre" | "side";
   // Column widths in pixels for this view, dragged from a header's edge (HORD-40); a column not listed keeps the usual width.
   widths?: Record<string, number>;
+  // Columns whose text wraps in this view (HORD-55).
+  wrap?: string[];
 }
 export interface Clause { key: string; op: string; value?: unknown }
 export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[]; views?: { id: string; name: string; kind: string }[] }

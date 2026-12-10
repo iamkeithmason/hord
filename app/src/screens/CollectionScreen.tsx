@@ -418,8 +418,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     } catch (e) { fail(e); return false; }
   }
 
+  const wrapped: string[] = view.config?.wrap ?? [];
   const cell = (rec: Rec, p: PropDef) => {
-    const s = shown(rec, p);
+    const s0 = shown(rec, p);
+    const s = wrapped.includes(p.key) ? { ...s0, cls: `${s0.cls} wrap` } : s0; // HORD-55
     if (EDITABLE.includes(p.type)) {
       return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
         onSave={(v) => saveCell(rec, p, v)} onCreate={(name, picked) => createOption(rec, p, name, picked)}

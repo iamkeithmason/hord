@@ -159,6 +159,7 @@ FAKE = r"""
     }
     if (action === "column") {
       const p = schema.find((x) => x.key === b.key);
+      if (b.op === "wrap") { const v = views.find((x) => x.id === b.view); const now = (v.config.wrap || []).filter((k) => k !== b.key); v.config.wrap = b.on === false ? now : [...now, b.key]; return { wrap: v.config.wrap }; }
       if (b.op === "describe") { if (b.description) p.description = b.description; else delete p.description; return { column: p }; }
       if (b.op === "add") {
         const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: b.type, ...(b.options ? { options: b.options.map((o) => ({ name: o })) } : {}) };
@@ -881,6 +882,7 @@ def run():
             except Exception: back = False
             check(back, f"{label}: focus returns to the cell after Enter")
             # Escape puts it back.
+            row("Draft the opening").locator('button[data-cell^="Due for"]').evaluate("e => e.scrollIntoView({ block: 'center', inline: 'end' })")
             row("Draft the opening").locator('button[data-cell^="Due for"]').click()
             page.wait_for_selector("#cell-pick .day-in")
             page.fill("#cell-pick .day-in", "2027-01-01")
@@ -1174,6 +1176,36 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#find-btn:focus")
             check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-55: wrap a column in one view, from its menu (computer) or sheet (phone); the row grows to show it all.
+        for w in (1280, 390):
+            label = f"{w} wrap"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            row = page.locator(".tr.row", has=page.locator("a.tl", has_text="Chase the plumber"))
+            before = row.bounding_box()["height"]
+            page.click('.th button[aria-label="Project, column options"]')
+            page.click("#col-menu-wrap" if w > 500 else "#col-wrap")
+            page.wait_for_selector(".tr.row .td.wrap")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'wrap').pop()")
+            check(sent["key"] == "project" and sent["on"] is True and sent["view"] == "v-open", f"{label}: wrap is kept on the view ({sent})")
+            ws = page.eval_on_selector(".tr.row .td.wrap .cv", "e => getComputedStyle(e).whiteSpace")
+            check(ws == "normal", f"{label}: the wrapped column's text runs onto more lines ({ws})")
+            row.locator(".td.wrap .cv").evaluate("e => { e.textContent = 'A long piece of text that needs more than one line to show in full in this column' }")
+            after = row.bounding_box()["height"]
+            check(after > before + 8, f"{label}: the row grows to show it all ({before} to {after})")
+            audit(page, label)
+            page.click('.th button[aria-label="Project, column options"]')
+            page.click("#col-menu-wrap" if w > 500 else "#col-wrap")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.op === 'wrap').pop().on === false")
+            check(True, f"{label}: the same item sets it back to one line")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-54: a row's menu, from its ⋯ or a right-click: open, new tab, copy link, duplicate (with Undo), pin.
