@@ -167,6 +167,13 @@ FAKE = r"""
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
       if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name }); return { column: p, option: b.name }; }
+      if (b.op === "option_order") { p.options = b.names.map((n) => p.options.find((o) => o.name === n)); return { column: p }; }
+      if (b.op === "option_tint") { p.options.find((o) => o.name === b.name).tint = b.tint; return { column: p }; }
+      if (b.op === "option_rename") {
+        p.options.find((o) => o.name === b.name).name = b.to;
+        for (const r of recs) { const v = r.props[p.key]; if (v === b.name) r.props[p.key] = b.to; else if (Array.isArray(v)) r.props[p.key] = v.map((n) => (n === b.name ? b.to : n)); }
+        return { column: p, from: b.name, to: b.to };
+      }
       if (b.op === "order") { const v = views.find((x) => x.id === b.view); v.config.columns = [...b.columns]; return { columns: v.config.columns }; }
       if (b.op === "width") {
         const v = views.find((x) => x.id === b.view), w = { ...(v.config.widths ?? {}) };
@@ -1033,6 +1040,63 @@ def run():
             page.keyboard.press("Escape")
             audit(page, label)
             page.screenshot(path=str(SHOTS / f"tags-{w}.png"))
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-49: a select's options renamed, recoloured and reordered from the picker, in a cell and in the row panel.
+        for w in (1280,):
+            label = f"{w} option editor"
+            ctx = browser.new_context(viewport={"width": w, "height": 860}, color_scheme="light")
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            calls = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'column')")
+            row = lambda t: page.locator(".tr.row", has_text=t)
+            row("Chase the plumber").locator('button[data-cell^="Project for"]').click()
+            page.wait_for_selector("#cell-pick [data-edit]")
+            page.click("#cell-pick [data-edit]")
+            page.wait_for_selector("#opt-edit")
+            check(page.evaluate("document.activeElement?.id") == "opt-back", f"{label}: the editor opens with focus on its way back")
+            page.fill('#opt-edit input[aria-label="Name of Home & family"]', "Household")
+            page.keyboard.press("Enter")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'option_rename')")
+            c = [x for x in calls() if x.get("op") == "option_rename"][-1]
+            check(c.get("name") == "Home & family" and c.get("to") == "Household", f"{label}: Enter renames the option ({c.get('to')})")
+            page.wait_for_function("[...document.querySelectorAll('.tr.row')].filter((r) => r.textContent.includes('Household')).length === 2")
+            check(row("Sketch the lantern").locator(".pill", has_text="Household").count() == 1, f"{label}: every row holding it shows the new name")
+            page.click('#opt-edit button[aria-label^="Colour of Consultancy"]')
+            page.click('#opt-edit [role="radio"][aria-label="Pine"]')
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'option_tint')")
+            check([x for x in calls() if x.get("op") == "option_tint"][-1].get("tint") == "pine", f"{label}: a colour is kept")
+            page.wait_for_function("document.querySelector('.tr.row .pill.tint-pine') !== null")
+            check("tint-pine" in (row("Send the revised quote").locator(".pill").first.get_attribute("class") or ""), f"{label}: the table shows the new colour")
+            page.focus('#opt-edit button[aria-label="Move Job Search"]')
+            page.keyboard.press("Alt+ArrowUp")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'option_order')")
+            names = [x for x in calls() if x.get("op") == "option_order"][-1].get("names")
+            check(names[:2] == ["Job Search", "Consultancy"], f"{label}: Alt+Up moves an option up ({names[:2]})")
+            page.wait_for_function("document.activeElement?.getAttribute('aria-label') === 'Move Job Search'")
+            check(True, f"{label}: focus stays on the moved option")
+            audit(page, label)
+            page.screenshot(path=str(SHOTS / f"option-editor-{w}.png"))
+            page.click("#opt-back")
+            page.wait_for_selector("#cell-pick [cmdk-item]")
+            first = page.locator("#cell-pick [cmdk-item]").first.inner_text()
+            check(first.startswith("Job Search"), f"{label}: back in the list, in the new order ({first[:20]})")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#cell-pick", state="detached")
+            # The row panel's picker edits the same options; the table loads them again.
+            row("Chase the plumber").locator("a.tl").click()
+            page.wait_for_selector("aside#sheet #p-project")
+            page.click("#p-project")
+            page.click("#p-project-pick [data-edit]")
+            page.fill('#opt-edit input[aria-label="Name of Household"]', "Home")
+            page.locator('#opt-edit input[aria-label="Name of Household"]').blur()
+            page.wait_for_function("document.getElementById('p-project')?.dataset.value === 'Home'")
+            page.wait_for_function("[...document.querySelectorAll('main .tr.row')].filter((r) => r.querySelector('.pill')?.textContent === 'Home').length === 2")
+            check(True, f"{label}: a rename in the panel reaches the panel and the table")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.

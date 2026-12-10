@@ -1,24 +1,35 @@
 // The pickers a select, a status and a date open (HORD-35), shared by table cells and the record dialog.
 // OptionList is shadcn's Combobox body: type to narrow, arrows and Enter to pick, each option as its pill, and
 // "Create …" for a select. DayPicker takes a day in words (today, +7d, 31/12) or from a month grid, British style.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { api } from "@/lib/api";
+import { useApp } from "@/lib/app";
 import { dayNum, londonToday, longDate, parseDay, ymd } from "@/lib/dates";
-import { pillTone } from "@/lib/model";
+import { pillTone, TINTS } from "@/lib/model";
+import { moveBefore } from "@/lib/order";
 import type { Collection, PropDef } from "@/lib/types";
 import { Icon, Pill } from "./icons";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "./ui/command";
 
+// An option renamed in the editor: rows and views holding it follow on the server; callers swap what they show.
+export type Renamed = { from: string; to: string };
+export type OnColumn = (def: PropDef, renamed?: Renamed) => void;
+
 // For tags (HORD-48), pass picked: each option then toggles on or off, and the list stays open.
-export function OptionList({ p, col, value, onPick, onCreate, picked }: {
+// Pass onColumn to offer "Edit options" (HORD-49): rename, recolour and reorder a select's or tags column's options.
+export function OptionList({ p, col, value, onPick, onCreate, picked, onColumn }: {
   p: PropDef; col: Collection; value: string; onPick: (name: string | null) => void; onCreate?: (name: string) => void; picked?: string[];
+  onColumn?: OnColumn;
 }) {
   const [q, setQ] = useState("");
+  const [editing, setEditing] = useState(false);
   const opts = p.options ?? [];
   const typed = q.trim();
   const exact = opts.some((o) => o.name.toLowerCase() === typed.toLowerCase());
   const creates = p.type === "select" || p.type === "multi_select";
   const canCreate = creates && !!onCreate && !!typed && !exact && opts.length < 50;
   const on = (name: string) => (picked ? picked.includes(name) : name === value);
+  if (editing && onColumn) return <OptionEditor p={p} col={col} onColumn={onColumn} onBack={() => setEditing(false)} />;
   return (
     <Command className="opt-cmd" label={`${p.name} options`}>
       <CommandInput value={q} onValueChange={setQ} placeholder={creates && onCreate ? "Find or create an option" : "Find an option"} aria-label={`Find a ${p.name}`} />
@@ -38,8 +49,107 @@ export function OptionList({ p, col, value, onPick, onCreate, picked }: {
             <Icon name="plus" /><span className="lbl">Create “{typed}”</span>
           </CommandItem>
         )}
+        {creates && onColumn && !typed && opts.length > 0 && (
+          <CommandItem value="__edit" onSelect={() => setEditing(true)} data-edit="" className="opt-edit-item">
+            <Icon name="pencil-simple" /><span className="lbl">Edit options</span>
+          </CommandItem>
+        )}
       </CommandList>
     </Command>
+  );
+}
+
+const TINT_NAMES: Record<string, string> = { rose: "Rose", amber: "Amber", moss: "Moss", clay: "Clay", plum: "Plum", ochre: "Ochre", pine: "Pine", stone: "Stone" };
+
+// A select's or tags column's options, shaped where they're picked (HORD-49): each one renamed in place (Enter or
+// leaving keeps it, Escape puts it back), given one of the earth tints, or dragged to a new place (Alt with the
+// arrows from the handle). Every change is kept at once; a rename reaches the rows and views that hold the option.
+export function OptionEditor({ p, col, onColumn, onBack }: { p: PropDef; col: Collection; onColumn: OnColumn; onBack: () => void }) {
+  const { fail, toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [colour, setColour] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => { back.current?.focus(); }, []);
+  const opts = p.options ?? [];
+  const names = opts.map((o) => o.name);
+
+  async function call(body: Record<string, unknown>, done: string) {
+    setBusy(true);
+    try {
+      const out = await api<{ column: PropDef; from?: string; to?: string }>("column", { collection: col.slug, key: p.key, ...body });
+      onColumn(out.column, out.from && out.to ? { from: out.from, to: out.to } : undefined);
+      toast(done);
+      return true;
+    } catch (e) { fail(e); return false; } finally { setBusy(false); }
+  }
+  const order = async (next: string[], keep?: string) => {
+    if (next.join("\u0000") === names.join("\u0000")) return;
+    if (await call({ op: "option_order", names: next }, "Options reordered.") && keep)
+      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`#opt-edit [data-opt="${CSS.escape(keep)}"] .grip-btn`)?.focus());
+  };
+  const rename = (from: string, to: string) => {
+    const t = to.trim().slice(0, 60);
+    if (t && t !== from) call({ op: "option_rename", name: from, to: t }, `Renamed ${from} to ${t}.`);
+  };
+  const drop = (e: DragEvent, before: string | null) => {
+    e.preventDefault();
+    const name = dragging; setDragging(null); setOver(null);
+    if (name && name !== before) order(moveBefore(names, name, before));
+  };
+  const step = (e: KeyboardEvent, i: number) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    const j = i + (e.key === "ArrowUp" ? -1 : 1);
+    if (j < 0 || j >= names.length) return;
+    const next = [...names]; [next[i], next[j]] = [next[j], next[i]];
+    order(next, names[i]);
+  };
+
+  return (
+    <div className="opt-edit" id="opt-edit" aria-busy={busy || undefined}>
+      <div className="opt-edit-head">
+        <button ref={back} type="button" className="icon-btn" id="opt-back" aria-label="Back to the options" onClick={onBack}><Icon name="arrow-left" /></button>
+        <span className="k">{p.name} options</span>
+      </div>
+      <ul onDragOver={(e) => e.preventDefault()} onDrop={(e) => drop(e, null)}>
+        {opts.map((o, i) => {
+          const tone = pillTone(col, p, o.name);
+          return (
+            <li key={o.name} data-opt={o.name} draggable={!busy} className={`${dragging === o.name ? "dragging" : ""}${over === o.name ? " over" : ""}`}
+              onDragStart={(e) => { setDragging(o.name); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", o.name); }}
+              onDragEnd={() => { setDragging(null); setOver(null); }}
+              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOver(o.name); }}
+              onDrop={(e) => { e.stopPropagation(); drop(e, o.name); }}>
+              <div className="opt-row">
+                <button type="button" className="grip-btn" aria-label={`Move ${o.name}`} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                  onKeyDown={(e) => step(e, i)}><Icon name="dots-six-vertical" /></button>
+                <input className="opt-name" defaultValue={o.name} maxLength={60} aria-label={`Name of ${o.name}`} disabled={busy}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+                    else if (e.key === "Escape") e.currentTarget.value = o.name; // the popover closes; nothing is kept
+                  }}
+                  onBlur={(e) => rename(o.name, e.currentTarget.value)} />
+                <button type="button" className="swatch-btn" aria-label={`Colour of ${o.name}: ${TINT_NAMES[tone] ?? tone}`} aria-expanded={colour === o.name}
+                  onClick={() => setColour(colour === o.name ? null : o.name)}><span className={`swatch tint-${tone}`} /></button>
+              </div>
+              {colour === o.name && (
+                <div className="swatches" role="radiogroup" aria-label={`Colour of ${o.name}`}>
+                  {TINTS.map((t) => (
+                    <button key={t} type="button" role="radio" aria-checked={tone === t} aria-label={TINT_NAMES[t]} className="swatch-btn" disabled={busy}
+                      onClick={async () => { if (tone !== t) await call({ op: "option_tint", name: o.name, tint: t }, `${o.name} is ${TINT_NAMES[t].toLowerCase()} now.`); setColour(null); }}>
+                      <span className={`swatch tint-${t}`} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="w">Drag to reorder, or Alt with the arrow keys.</p>
+    </div>
   );
 }
 

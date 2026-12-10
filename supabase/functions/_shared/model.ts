@@ -5,7 +5,9 @@ export type PropType =
   | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "created_time" | "last_edited_time"
   | "product" | "unique_id" | "checkbox" | "multi_select";
 export type Group = "todo" | "in_progress" | "complete";
-export interface Option { name: string; group?: Group }
+// tint: the option's pill colour, one of TINTS (HORD-49); without one, the app colours options by their place.
+export interface Option { name: string; group?: Group; tint?: string }
+export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
 // product: a number worked out as the product of other number properties (of), e.g. ICE = Impact x Confidence x Ease.
 // unique_id: a short id per collection, shown as PREFIX-n, numbered in the order rows were kept.
 export interface PropDef { key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string }
@@ -298,4 +300,19 @@ export function columnWidth(w: unknown): number {
   const n = Number(w);
   if (!Number.isFinite(n)) throw new HordError("A column's width is a number of pixels.");
   return Math.min(640, Math.max(80, Math.round(n)));
+}
+
+// A view's settings with one option renamed (HORD-49): in its group order and in any filter on that column.
+// Returns null when nothing in the view names the option.
+export function renameInView(cfg: any, key: string, from: string, to: string): any | null {
+  if (!cfg) return null;
+  let changed = false;
+  const swap = (v: unknown) => (v === from ? (changed = true, to) : v);
+  const out = { ...cfg };
+  if (cfg.group_by === key && Array.isArray(cfg.group_order)) out.group_order = cfg.group_order.map(swap);
+  if (Array.isArray(cfg.filter)) {
+    out.filter = cfg.filter.map((f: any) => f?.key !== key ? f
+      : { ...f, ...(f.value !== undefined ? { value: Array.isArray(f.value) ? f.value.map(swap) : swap(f.value) } : {}) });
+  }
+  return changed ? out : null;
 }

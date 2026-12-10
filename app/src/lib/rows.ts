@@ -11,6 +11,11 @@ export function setRowOrder(slug: string, ids: string[]) {
 }
 export const rowOrder = (slug: string) => (order.slug === slug ? order.ids : []);
 
+// A select's options changed from the panel (HORD-49): the table loads its column and rows again.
+export function optionsChanged(slug: string) {
+  dispatchEvent(new CustomEvent("hord:options", { detail: { slug } }));
+}
+
 // A row kept from the panel: changed, or just made (made: the table loads its rows again to place it).
 export function rowChanged(rec: Rec, made = false) {
   dispatchEvent(new CustomEvent("hord:row", { detail: { rec, made } }));
