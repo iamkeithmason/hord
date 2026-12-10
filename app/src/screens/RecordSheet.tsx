@@ -188,7 +188,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       return <PickProp key={`${p.key}:${v ?? ""}`} p={p} col={col} v={v ?? ""} onPick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
     }
     if (p.type === "checkbox") return <TickProp key={p.key} p={p} v={v === true} onTick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
-    if (p.type === "relation") return <RelProp key={p.key} p={p} v={links(v)} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
+    if (p.type === "relation") return <RelProp key={p.key} p={p} self={rec.id} v={links(v)} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
     if (p.type === "rollup") return <div key={p.key} className="prop"><span className="k"><PropName p={p} /></span><span className="v" id={id}>{rollupText(p, v) || "–"}</span></div>;
     if (p.type === "multi_select") return <TagsProp key={p.key} p={p} col={col} v={Array.isArray(v) ? v : []} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
     if (p.type === "number") {
@@ -439,7 +439,7 @@ function TagsProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
 }
 
 // A relation in the open row (HORD-61): each linked row opens from its chip; Link… picks rows to link or unlink.
-function RelProp({ p, v, onPick }: { p: PropDef; v: Link[]; onPick: (v: Link[]) => void }) {
+function RelProp({ p, self, v, onPick }: { p: PropDef; self?: string; v: Link[]; onPick: (v: Link[]) => void }) {
   const [list, setList] = useState<Link[]>(v);
   const [open, setOpen] = useState(false);
   const id = `p-${p.key}`;
@@ -452,7 +452,7 @@ function RelProp({ p, v, onPick }: { p: PropDef; v: Link[]; onPick: (v: Link[]) 
             <button type="button" id={id} className="word-btn rel-add" aria-haspopup="dialog">{list.length ? "Change" : "Link a row"}</button>
           </PopoverTrigger>
           <PopoverContent className="opt-pop" id={`${id}-pick`}>
-            <RelationList p={p} picked={list} onToggle={(l) => { const next = toggled(list, l); setList(next); onPick(next); }} />
+            <RelationList p={p} picked={list} self={self} onToggle={(l) => { const next = toggled(list, l); setList(next); onPick(next); }} />
           </PopoverContent>
         </Popover>
       </div>

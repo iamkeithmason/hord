@@ -1389,6 +1389,7 @@ def run():
             page.wait_for_selector('button[data-cell="Blocked by for Chase the plumber for a date"]')
             page.click('button[data-cell="Blocked by for Chase the plumber for a date"]')
             page.wait_for_selector("#cell-pick [cmdk-item]")
+            check(page.locator("#cell-pick [cmdk-item]", has_text="Chase the plumber for a date").count() == 0, f"{label}: a row isn't offered as a link to itself")
             page.locator("#cell-pick [cmdk-item]", has_text="File the autumn receipts").click()
             check(page.locator("#cell-pick [cmdk-group-heading]", has_text="Linked").count() == 1, f"{label}: a picked row moves to Linked")
             audit(page, label)
