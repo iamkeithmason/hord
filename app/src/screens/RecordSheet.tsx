@@ -198,7 +198,11 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   // Short properties sit together as rows; each long one takes the full width below them.
   const lay = (list: PropDef[]) => {
     const rows = list.filter(short), longs = list.filter((p) => !short(p));
-    return <>{rows.length > 0 && <div className="props">{rows.map(propEl)}</div>}{longs.map(propEl)}</>;
+    // HORD-53: a described column says what it means under its value.
+    const withAbout = (p: PropDef) => p.description
+      ? <div key={p.key} className="prop-about">{propEl(p)}<p className="prop-d" id={`p-${p.key}-d`}>{p.description}</p></div>
+      : propEl(p);
+    return <>{rows.length > 0 && <div className="props">{rows.map(withAbout)}</div>}{longs.map(withAbout)}</>;
   };
   const madeAt = created && valueOf(rec, created), editedAt = edited && valueOf(rec, edited);
   const times = [created && `${created.name} ${madeAt ? stamp(madeAt) : "when kept"}`,

@@ -187,6 +187,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .menu-sep { height: 1px; margin: var(--sp-2) 0; background: var(--hair); }
 .menu-field { padding: var(--sp-2); }
 .menu-field input { min-height: var(--row); padding: var(--sp-2) var(--sp-4); font: var(--t-body); }
+.menu-field textarea { display: block; width: 100%; margin-top: var(--sp-2); min-height: var(--row); padding: var(--sp-2) var(--sp-4); font: var(--t-caption); color: var(--mute); resize: none; field-sizing: content; max-height: calc(4 * var(--row)); }
+.menu-field textarea:focus { color: var(--ink); }
+.colh button .about { color: var(--mute); }
 .col-menu { min-width: calc(6 * var(--sp-20)); }
 
 main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; padding: 4px var(--gap) calc(110px + env(safe-area-inset-bottom)); }
@@ -322,6 +325,11 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 input[type="search"]::-webkit-search-cancel-button { appearance: none; display: none; }
 .prop textarea { resize: none; overflow: hidden; min-height: var(--tap); }
 .prop .v { padding: var(--sp-6) 0; font: var(--t-body); color: var(--mute); }
+/* HORD-53: a described column's meaning, under its value. */
+.prop-about { display: grid; grid-template-columns: 112px 1fr; gap: 0 var(--sp-5); }
+.prop-about > .prop { grid-column: 1 / -1; }
+.prop-d { grid-column: 2; margin: 0 0 var(--sp-2); font: var(--t-caption); color: var(--mute); }
+@media (max-width: 420px) { .prop-about { grid-template-columns: 1fr; } .prop-d { grid-column: 1; } }
 .prop .with { display: flex; align-items: center; gap: 4px; }
 .prop .with .icon-btn { margin: 0; flex: none; }
 .props-more { display: grid; gap: 2px; }

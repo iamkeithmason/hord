@@ -1,6 +1,6 @@
 export type Group = "todo" | "in_progress" | "complete";
 export interface Option { name: string; group?: Group; mark?: string; tint?: string }
-export interface PropDef { key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string }
+export interface PropDef { key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string; description?: string }
 export interface View { id: string; name: string; kind: "table" | "board"; position?: number; config: ViewConfig }
 export interface ViewConfig {
   columns?: string[]; filter?: Clause[]; sort?: { key: string; dir?: string }[];

@@ -36,6 +36,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const [name, setName] = useState("");
   const [type, setType] = useState("text");
   const [options, setOptions] = useState("");
+  const [about, setAbout] = useState("");
   const [check, setCheck] = useState<{ type: string; keep: number; lose: number } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,6 +45,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     setMode(target);
     setName(target?.kind === "edit" ? target.prop.name : "");
     setType(target?.kind === "edit" ? target.prop.type : "text");
+    setAbout(target?.kind === "edit" ? target.prop.description ?? "" : "");
     setOptions(""); setCheck(target?.kind === "edit" ? target.retype ?? null : null); setBusy(false);
   }, [open, target]);
 
@@ -137,6 +139,11 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
               <label className="field"><span className="k">Name</span>
                 <input id="col-name-input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={() => rename()} /></label>
             </form>
+            {/* HORD-53: what the column means, kept on leaving the field. */}
+            <label className="field"><span className="k">Description</span>
+              <textarea id="col-about-input" rows={2} value={about} maxLength={280} placeholder="What this column means"
+                onChange={(e) => setAbout(e.target.value)}
+                onBlur={() => { const t = about.trim(); if (t !== (prop.description ?? "")) run({ op: "describe", key: prop.key, description: t }, t ? `Described ${prop.name}.` : `Cleared ${prop.name}'s description.`); }} /></label>
             <fieldset className="field"><legend className="k">Type</legend>
               {canRetype ? typePicker(check?.type ?? prop.type, retype, "edit-type") : <p className="w" id="col-auto">{AUTO[prop.type] ?? typeLabel(prop.type)}</p>}
             </fieldset>
