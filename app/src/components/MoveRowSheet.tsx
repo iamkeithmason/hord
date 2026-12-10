@@ -1,5 +1,6 @@
-// Move a row to another table (HORD-54). Values go to the column of the same name when they fit; Keith sees first which
-// won't, and they are dropped only after his yes (his rule: only lossy steps ask first). Undo puts the row back as it was.
+// Move a row, or several ticked rows (HORD-58), to another table (HORD-54). Values go to the column of the same name
+// when they fit; Keith sees first which won't, and they are dropped only after his yes (his rule: only lossy steps ask
+// first). Undo puts each row back as it was.
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { HIDDEN, useApp } from "@/lib/app";
@@ -7,14 +8,17 @@ import { rowChanged } from "@/lib/rows";
 import type { Collection, Rec } from "@/lib/types";
 import { Icon, Stone } from "./icons";
 import { Button } from "./ui/button";
+import { eachRow } from "./BulkSetSheet";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
-type Drop = { name: string; value: unknown };
+type Drop = { name: string; value: unknown; row?: string };
 const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === true ? "ticked" : String(v));
 
-export function MoveRowSheet({ rec, col, open, onOpenChange }: {
-  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void;
+export function MoveRowSheet({ rows, col, open, onOpenChange, onMoved }: {
+  rows: Rec[]; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onMoved?: () => void;
 }) {
+  const one = rows.length === 1 ? rows[0] : null;
+  const what = one ? one.title : `${rows.length} rows`;
   const { outline, toast, fail } = useApp();
   const [check, setCheck] = useState<{ to: string; name: string; drop: Drop[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,24 +31,37 @@ export function MoveRowSheet({ rec, col, open, onOpenChange }: {
 
   async function move(to: string, name: string) {
     setBusy(true);
+    const back: { rec: Rec; from: any }[] = [];
     try {
-      const out: any = await api("move_row", { id: rec.id, to, confirm: true });
+      await eachRow(rows, async (rec) => {
+        const out: any = await api("move_row", { id: rec.id, to, confirm: true });
+        back.push({ rec, from: out.from });
+      });
       close(false);
-      rowChanged({ ...rec, collection: col.slug }, true);
-      toast(`Moved ${rec.title} to ${name}.`, { undo: async () => {
-        await api("move_row", { id: rec.id, to: out.from.collection, props: out.from.props, num: out.from.num, confirm: true });
-        rowChanged({ ...rec, collection: col.slug }, true);
+      onMoved?.();
+      rowChanged({ ...rows[0], collection: col.slug }, true);
+      toast(`Moved ${what} to ${name}.`, { undo: async () => {
+        await eachRow(back, (b) => api("move_row", { id: b.rec.id, to: b.from.collection, props: b.from.props, num: b.from.num, confirm: true }));
+        rowChanged({ ...rows[0], collection: col.slug }, true);
       } });
-    } catch (e) { fail(e, () => move(to, name)); } finally { setBusy(false); }
+    } catch (e) {
+      if (back.length) rowChanged({ ...rows[0], collection: col.slug }, true);
+      fail(e, () => move(to, name));
+    } finally { setBusy(false); }
   }
 
+  // A dry run for each row first: what won't fit, counted by column.
   async function pick(to: string, name: string) {
     setBusy(true);
     try {
-      const out: any = await api("move_row", { id: rec.id, to });
+      const drop: Drop[] = [];
+      await eachRow(rows, async (rec) => {
+        const out: any = await api("move_row", { id: rec.id, to });
+        drop.push(...out.drop.map((d: Drop) => (one ? d : { ...d, row: rec.title })));
+      });
       setBusy(false);
-      if (!out.drop.length) await move(to, name);
-      else setCheck({ to, name, drop: out.drop });
+      if (!drop.length) await move(to, name);
+      else setCheck({ to, name, drop });
     } catch (e) { setBusy(false); fail(e, () => pick(to, name)); }
   }
 
@@ -53,13 +70,13 @@ export function MoveRowSheet({ rec, col, open, onOpenChange }: {
       <SheetContent side="right" id="move-row" aria-describedby={undefined}>
         <div className="sheet-bar">
           <SheetClose className="icon-btn" aria-label="Close"><Icon name="x" /></SheetClose>
-          <SheetTitle className="crumb">Move {rec.title} to</SheetTitle>
+          <SheetTitle className="crumb">Move {what} to</SheetTitle>
         </div>
         <div className="sheet-body col-form">
           {check ? (
             <div className="col-check" id="move-check" role="alert">
               <p>{check.drop.length === 1 ? "1 value won't fit" : `${check.drop.length} values won't fit`} in {check.name} and will be dropped:</p>
-              <ul className="drop-list">{check.drop.map((d) => <li key={d.name}><strong>{d.name}</strong>: {shown(d.value)}</li>)}</ul>
+              <ul className="drop-list">{check.drop.map((d, i) => <li key={i}>{d.row && <>{d.row}, </>}<strong>{d.name}</strong>: {shown(d.value)}</li>)}</ul>
               <div className="actions">
                 <Button type="button" id="move-row-go" disabled={busy} onClick={() => move(check.to, check.name)}>
                   Move and drop {check.drop.length}</Button>

@@ -1,5 +1,5 @@
 // A row's menu (HORD-54): from the ⋯ at the row's end, or a right-click anywhere on the row, as in Notion. Open, open
-// in a new tab, copy link, duplicate, pin and move to another table. No delete: a row is closed by its status. A duplicate can be taken back.
+// in a new tab, select (to edit several rows at once, HORD-58), copy link, duplicate, pin and move to another table. No delete: a row is closed by its status. A duplicate can be taken back.
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -13,8 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 // Values a copy can carry: everything Keith sets by hand. Times, short ids and worked-out numbers come anew.
 const CARRIED = ["text", "number", "select", "status", "date", "url", "checkbox", "multi_select"];
 
-export function RowMenu({ rec, col, open, onOpenChange }: {
-  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void;
+export function RowMenu({ rec, col, open, onOpenChange, onSelect }: {
+  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onSelect?: () => void;
 }) {
   const { toast, fail, refreshOutline } = useApp();
   const { go } = useNav();
@@ -66,6 +66,7 @@ export function RowMenu({ rec, col, open, onOpenChange }: {
       <DropdownMenuContent className="col-menu" id="row-menu" align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuItem id="row-menu-open" onSelect={() => go(`/r/${rec.id}`, { keep: true })}><Icon name="arrow-square-in" />Open</DropdownMenuItem>
         <DropdownMenuItem id="row-menu-tab" onSelect={() => window.open(`/r/${rec.id}`, "_blank", "noopener")}><Icon name="arrow-square-out" />Open in a new tab</DropdownMenuItem>
+        {onSelect && <DropdownMenuItem id="row-menu-select" onSelect={() => onSelect()}><Icon name="check-square" />Select</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem id="row-menu-link" onSelect={copyLink}><Icon name="link" />Copy link</DropdownMenuItem>
         <DropdownMenuItem id="row-menu-copy" onSelect={duplicate}><Icon name="copy" />Duplicate</DropdownMenuItem>
@@ -74,6 +75,6 @@ export function RowMenu({ rec, col, open, onOpenChange }: {
         <DropdownMenuItem id="row-menu-move" onSelect={() => setMoving(true)}><Icon name="arrow-bend-up-right" />Move to another table</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    {moving && <MoveRowSheet rec={rec} col={col} open={moving} onOpenChange={setMoving} />}
+    {moving && <MoveRowSheet rows={[rec]} col={col} open={moving} onOpenChange={setMoving} />}
   </>);
 }

@@ -18,6 +18,8 @@ import { TemplateSheet } from "@/components/TemplateSheet";
 import { ViewSheet } from "@/components/ViewSheet";
 import { ViewTab } from "@/components/ViewTab";
 import { RowMenu } from "@/components/RowMenu";
+import { BulkSetSheet, eachRow } from "@/components/BulkSetSheet";
+import { MoveRowSheet } from "@/components/MoveRowSheet";
 import { CalcCell } from "@/components/CalcCell";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
@@ -133,6 +135,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [showClosed, setShowClosed] = useState(false);
   const [find, setFind] = useState<string | null>(null); // null: the find box is shut
   const [rowMenu, setRowMenu] = useState<string | null>(null); // the row whose menu is open (HORD-54)
+  // Ticked rows (HORD-58): while any are ticked, the bulk bar takes the view toolbar's place.
+  const [picked, setPicked] = useState<string[]>([]);
+  const anchor = useRef<string | null>(null);
+  const [bulk, setBulk] = useState<"set" | "move" | null>(null);
   const findBtn = useRef<HTMLButtonElement>(null);
   const words = foldText(find ?? "").split(/\s+/).filter(Boolean);
   const seen = (list: Rec[] | null) => (list && words.length ? list.filter((r) => matches(r, words)) : list);
@@ -193,6 +199,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   // A kept change in the sheet: reload the rows in place.
   useEffect(() => { if (version && col && view) loadRows(col, view).catch(fail); }, [version]);
 
+  useEffect(() => { setPicked([]); anchor.current = null; }, [slug, view?.id]);
   const pickView = (v: View) => {
     if (!col || v === view) return;
     local.set(`view.${col.slug}`, v.id);
@@ -344,6 +351,44 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const gs: RowGroup[] = rows ? [...groups(col, view, seen(rows)!), ...(showClosed && closed ? closedGroups(col, seen(closed)!) : [])]
     .filter((g) => !words.length || g.rows.length) : [];
   const found = words.length ? gs.reduce((n, g) => n + g.rows.length, 0) : null;
+  // Tick a row; Shift ticks every row between it and the last one ticked, in the order shown (HORD-58).
+  const shownIds = () => gs.filter((g) => !folded.includes(g.name)).flatMap((g) => g.rows.map((r) => r.id));
+  function tickRow(id: string, range: boolean, on?: boolean) {
+    const from = anchor.current; // read now: the updater below runs later, after the anchor has moved
+    const list = shownIds();
+    setPicked((p) => {
+      if (range && from && list.includes(from)) {
+        const [a, b] = [list.indexOf(from), list.indexOf(id)].sort((x, y) => x - y);
+        return [...new Set([...p, ...list.slice(a, b + 1)])];
+      }
+      const next = on ?? !p.includes(id);
+      return next ? [...p.filter((x) => x !== id), id] : p.filter((x) => x !== id);
+    });
+    anchor.current = id;
+  }
+  // X on a row's title ticks it, as the tickbox would (Shift for a range); Escape lets every row go.
+  function tableKeys(e: React.KeyboardEvent<HTMLElement>) {
+    const t = e.target as HTMLElement;
+    if (t.matches(".tr.row a.tl") && (e.key === "x" || e.key === "X") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      const id = t.getAttribute("href")?.slice(3);
+      if (id) tickRow(id, e.shiftKey);
+      return;
+    }
+    if (e.key === "Escape" && picked.length && !t.closest("input, textarea, [role=dialog], [role=menu]")) { e.preventDefault(); setPicked([]); return; }
+    gridKeys(e);
+  }
+  const pickedRows = (rows ?? []).filter((r) => picked.includes(r.id)).concat((closed ?? []).filter((r) => picked.includes(r.id)));
+  async function pinPicked() {
+    const list = pickedRows;
+    const run = async (on: boolean) => { await eachRow(list, (r) => api("pin", { id: r.id, pinned: on })); refreshOutline().catch(() => {}); };
+    try {
+      await run(true);
+      toast(`Pinned ${list.length === 1 ? list[0].title : `${list.length} rows`} to home.`, { undo: () => run(false) });
+    } catch (e) { fail(e, () => run(true)); }
+  }
+  const bulkDone = async () => { if (col && view) await loadRows(col, view); };
+
   // Download the view (HORD-56): its rows in the order shown, its columns as shown, title first.
   function exportView() {
     if (!col || !view || !rows) return;
@@ -468,8 +513,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   const table = (
     <div className="grid-wrap" ref={wrapRef} onScroll={edge}>
-      <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length,
-        ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={gridKeys}>
+      <div className="grid" role="table" aria-label={col.name} data-picking={picked.length ? "" : undefined} style={{ ["--nc" as string]: cols.length,
+        ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={tableKeys}>
         <div className="tr th" role="row">
           {titleProp ? colHead(titleProp, " t") : <span className="td t" role="columnheader">Title</span>}
           {cols.map((p) => colHead(p))}
@@ -479,11 +524,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           <section key={g.name} className="grp" role="rowgroup" aria-label={g.name}>
             {groupHead(g, true)}
             {folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
-              <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}${rowMenu === rec.id ? " menu" : ""}`} role="row"
+              <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}${rowMenu === rec.id ? " menu" : ""}${picked.includes(rec.id) ? " picked" : ""}`} role="row"
+                aria-selected={picked.length ? picked.includes(rec.id) : undefined}
                 onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable]")) return; e.preventDefault(); setRowMenu(rec.id); }}>
-                <span className="td t" role="rowheader"><a className="tl" href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
+                <span className="td t" role="rowheader"><label className="row-tick"><input type="checkbox" tabIndex={-1} checked={picked.includes(rec.id)}
+                  aria-label={`Select ${rec.title}`} onChange={() => {}} onClick={(e) => tickRow(rec.id, e.shiftKey)} /></label><a className="tl" href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
                 {cols.map((p) => cell(rec, p))}
-                <span className="td more" role="cell"><RowMenu rec={rec} col={col} open={rowMenu === rec.id} onOpenChange={(o) => setRowMenu(o ? rec.id : null)} /></span>
+                <span className="td more" role="cell"><RowMenu rec={rec} col={col} open={rowMenu === rec.id} onOpenChange={(o) => setRowMenu(o ? rec.id : null)}
+                  onSelect={view.kind === "board" ? undefined : () => tickRow(rec.id, false, true)} /></span>
               </div>
             )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
             {!folded.includes(g.name) && !words.length && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
@@ -531,6 +579,15 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         more={[...(home ? [{ id: "add-page", label: `New page in ${home.name}`, icon: "file-plus", run: () => go(`/new-page?area=${home.slug}`) },
           { id: "add-table", label: `New table in ${home.name}`, icon: "table", run: () => go(`/a/${home.slug}?new=table`) }] : []),
           { id: "row-template", label: col.template ? "Row template (set)" : "Row template", icon: "file-text", run: () => setTemplating(true) }]} after={
+        picked.length && view.kind !== "board" ? (
+          <div id="bulk-bar" className="views bulk-bar" role="toolbar" aria-label="Ticked rows">
+            <span className="bulk-n" role="status">{picked.length} selected</span>
+            <button type="button" id="bulk-set-btn" onClick={() => setBulk("set")}><Icon name="pencil-simple" />Set…</button>
+            <button type="button" id="bulk-move-btn" onClick={() => setBulk("move")}><Icon name="arrow-bend-up-right" />Move…</button>
+            <button type="button" id="bulk-pin-btn" onClick={pinPicked}><Icon name="push-pin" />Pin</button>
+            <span className="view-tools"><button type="button" id="bulk-clear" onClick={() => setPicked([])}><Icon name="x" />Clear</button></span>
+          </div>
+        ) :
         <><nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
             <ViewTab key={v.id} col={col} view={v} current={v.id === view.id} onPick={() => pickView(v)} onChanged={columnsChanged} onSettings={() => setViewOpen("edit")} onExport={exportView} />
@@ -576,6 +633,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {showClosed && closedNext !== null && <button type="button" className="quiet more" onClick={() => loadClosed(col, closed).catch(fail)}>Show more closed</button>}
         </>}
       </main>
+      <BulkSetSheet open={bulk === "set"} onOpenChange={(o) => !o && setBulk(null)} col={col} rows={pickedRows} onDone={bulkDone} />
+      {bulk === "move" && <MoveRowSheet rows={pickedRows} col={col} open onOpenChange={(o) => !o && setBulk(null)} onMoved={() => setPicked([])} />}
       <TemplateSheet open={templating} onOpenChange={setTemplating} col={col} onSaved={(t) => setCol((c) => c && { ...c, template: t })} />
     </>
   );
