@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -221,4 +221,13 @@ Deno.test("an option renamed in a view's group order and filters (HORD-49)", () 
   assertEquals(renameInView({ filter: [{ key: "tags", op: "has_any", value: "Shed" }] }, "tags", "Shed", "Hut").filter[0].value, "Hut");
   assertEquals(renameInView({ sort: [] }, "project", "Garden", "Allotment"), null);
   assertEquals(renameInView({ group_by: "status", group_order: ["Garden"] }, "project", "Garden", "Allotment"), null);
+});
+
+Deno.test("calcs: counts fit every column; sums only numbers; earliest and latest only dates", () => {
+  assertEquals(calcsFor("text").includes("count_unique"), true);
+  assertEquals(calcsFor("text").includes("sum"), false);
+  assertEquals(calcsFor("product").includes("median"), true);
+  assertEquals(calcsFor("date").includes("earliest"), true);
+  assertEquals(calcsFor("date").includes("sum"), false);
+  assertEquals(calcsFor("checkbox").includes("percent_not_empty"), true);
 });

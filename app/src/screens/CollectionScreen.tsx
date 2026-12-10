@@ -18,6 +18,7 @@ import { TemplateSheet } from "@/components/TemplateSheet";
 import { ViewSheet } from "@/components/ViewSheet";
 import { ViewTab } from "@/components/ViewTab";
 import { RowMenu } from "@/components/RowMenu";
+import { CalcCell } from "@/components/CalcCell";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
@@ -418,6 +419,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     } catch (e) { fail(e); return false; }
   }
 
+  const keepCalc = (calc: Record<string, string>) => {
+    const v = { ...view, config: { ...view.config, calc } };
+    setView(v); setCol({ ...col, views: col.views.map((x) => (x.id === v.id ? v : x)) });
+  };
   const wrapped: string[] = view.config?.wrap ?? [];
   const cell = (rec: Rec, p: PropDef) => {
     const s0 = shown(rec, p);
@@ -453,6 +458,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             {!folded.includes(g.name) && !words.length && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
           </section>
         ))}
+        {/* HORD-57: a footer of calculations, one per column, worked out from the rows this view shows. */}
+        {view.id !== "all" && rows && rows.length > 0 && (
+          <div className="tr calc-row" role="row" aria-label="Calculations">
+            {titleProp ? <CalcCell col={col} view={view} prop={titleProp} rows={seen(rows)!} extra=" t" onSaved={keepCalc} /> : <span className="td t" role="cell" />}
+            {cols.map((p) => <CalcCell key={p.key} col={col} view={view} prop={p} rows={seen(rows)!} onSaved={keepCalc} />)}
+            <span className="td" role="cell" />
+          </div>
+        )}
       </div>
     </div>
   );

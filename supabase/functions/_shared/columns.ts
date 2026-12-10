@@ -1,7 +1,7 @@
 // Columns (HORD-4): Keith shapes a table's columns from its header in the app. Kept apart from store.ts so the store
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
 import {
-  columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
+  calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
 } from "./model.ts";
 import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./store.ts";
 
@@ -14,7 +14,7 @@ const WITH_OPTIONS = ["select", "multi_select"];
 export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
-  to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean;
+  to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -155,6 +155,23 @@ export async function editColumn(args: {
     return { collection: c.slug, view: v.id, wrap: next };
   }
 
+  // A column's footer calculation in one view (HORD-57, 64, 65); null clears it.
+  if (args.op === "calc") {
+    const v = views.find((x: any) => x.id === args.view);
+    if (!v) throw new HordError("Say which view to change.", "not_found");
+    const p = find(args.key);
+    const calc: Record<string, string> = {};
+    for (const [k, fn] of Object.entries(v.config?.calc ?? {})) if (k !== p.key && schema.some((x) => x.key === k)) calc[k] = String(fn);
+    if (args.calc !== null && args.calc !== undefined) {
+      const fits = calcsFor(p.type);
+      if (!fits.includes(String(args.calc))) throw new HordError(`${p.name} can be calculated as: ${fits.join(", ")}.`);
+      calc[p.key] = String(args.calc);
+    }
+    await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{calc}', ${sql.json(calc as any)}) where id = ${v.id}`;
+    await logEvent(who, "column_calc", null, c.id, { view: v.id, key: p.key, calc: args.calc ?? null });
+    return { collection: c.slug, view: v.id, calc };
+  }
+
   // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
   if (args.op === "option") {
     const p = find(args.key);
@@ -256,7 +273,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, describe, retype, move, order, width, wrap, option, option_rename, option_tint, option_order, hide or show.");
+  throw new HordError("op is add, rename, describe, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {
