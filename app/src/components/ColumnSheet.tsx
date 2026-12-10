@@ -13,9 +13,12 @@ export const TYPES: { type: string; label: string; icon: string }[] = [
   { type: "text", label: "Text", icon: "text-t" },
   { type: "number", label: "Number", icon: "hash" },
   { type: "select", label: "Select", icon: "caret-circle-down" },
+  { type: "multi_select", label: "Tags", icon: "tag" },
+  { type: "checkbox", label: "Tickbox", icon: "check-square" },
   { type: "date", label: "Date", icon: "calendar-blank" },
   { type: "url", label: "Link", icon: "link" },
 ];
+const WITH_OPTIONS = ["select", "multi_select"];
 const AUTO: Record<string, string> = {
   title: "The row's title", status: "Status", created_time: "Set when kept", last_edited_time: "Set when changed",
   product: "Worked out from other columns", unique_id: "Numbered automatically",
@@ -66,7 +69,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     if (mode?.kind !== "add") return;
     const n = name.trim();
     if (!n) return;
-    run({ op: "add", name: n, type, ...(type === "select" ? { options: optionList() } : {}),
+    run({ op: "add", name: n, type, ...(WITH_OPTIONS.includes(type) ? { options: optionList() } : {}),
       ...(mode.beside ? { beside: mode.beside, side: mode.side } : {}), view: view.id }, `Added ${n}.`);
   }
 
@@ -109,11 +112,11 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
             <label className="field"><span className="k">Name</span>
               <input id="col-new-name" value={name} autoFocus maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Due date" /></label>
             <fieldset className="field"><legend className="k">Type</legend>{typePicker(type, setType, "new-type")}</fieldset>
-            {type === "select" && (
+            {WITH_OPTIONS.includes(type) && (
               <label className="field"><span className="k">Options, one a line</span>
                 <textarea id="col-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder={"Small\nMedium\nLarge"} /></label>
             )}
-            <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim() || (type === "select" && !optionList().length)}>Add column</Button></div>
+            <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim() || (WITH_OPTIONS.includes(type) && !optionList().length)}>Add column</Button></div>
             {!mode.beside && hidden.length > 0 && (
               <section aria-label="Hidden in this view">
                 <h2 className="k">Hidden in this view</h2>

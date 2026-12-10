@@ -185,6 +185,8 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     if (p.type === "select" || p.type === "status" || p.type === "date") {
       return <PickProp key={`${p.key}:${v ?? ""}`} p={p} col={col} v={v ?? ""} onPick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
     }
+    if (p.type === "checkbox") return <TickProp key={p.key} p={p} v={v === true} onTick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
+    if (p.type === "multi_select") return <TagsProp key={p.key} p={p} col={col} v={Array.isArray(v) ? v : []} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
     if (p.type === "number") {
       return <div key={p.key} className="prop">{lab}<input id={id} type="number" inputMode="decimal" step="any" defaultValue={v ?? ""} placeholder="Empty"
         onInput={(e) => { const t = e.currentTarget.value; saver.change(`p.${p.key}`, t === "" ? null : Number(t), 1200); }} onBlur={() => saver.flush()} /></div>;
@@ -374,6 +376,53 @@ function PickProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
   );
 }
 
+// A tickbox (HORD-47): one press ticks it and keeps it.
+function TickProp({ p, v, onTick }: { p: PropDef; v: boolean; onTick: (v: boolean) => void }) {
+  const [on, setOn] = useState(v);
+  const id = `p-${p.key}`;
+  return (
+    <div className="prop"><span className="k" id={`${id}-k`}>{p.name}</span>
+      <button type="button" id={id} className="tick-btn" role="checkbox" aria-checked={on} aria-labelledby={`${id}-k`}
+        onClick={() => { setOn(!on); onTick(!on); }}><Icon name={on ? "check-square" : "square"} solid={on} className={on ? "on" : ""} /></button>
+    </div>
+  );
+}
+
+// Tags (HORD-48): the picked options as pills; each option in the list toggles and is kept at once.
+function TagsProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v: string[]; onPick: (v: string[]) => void }) {
+  const { fail, toast } = useApp();
+  const [p, setP] = useState(first);
+  const [tags, setTags] = useState<string[]>(v);
+  const [open, setOpen] = useState(false);
+  const id = `p-${p.key}`;
+  const toggle = (name: string | null) => {
+    if (!name) return;
+    const next = tags.includes(name) ? tags.filter((x) => x !== name) : [...tags, name];
+    setTags(next); onPick(next);
+  };
+  const create = async (name: string) => {
+    try {
+      const out = await api<{ column: PropDef; option: string }>("column", { collection: col.slug, op: "option", key: p.key, name });
+      setP(out.column); toggle(out.option); toast(`Added ${out.option} to ${p.name}.`);
+    } catch (e) { fail(e); }
+  };
+  return (
+    <div className="prop"><label htmlFor={id}>{p.name}</label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" id={id} className="pick-btn" data-value={tags.join(", ")} aria-haspopup="dialog">
+            <span className={tags.length ? "lbl tags" : "lbl empty"}>{tags.length ? tags.map((t) => <Pill key={t} tone={pillTone(col, p, t)}>{t}</Pill>) : "Empty"}</span>
+            <Icon name="caret-down" className="caret" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="opt-pop" id={`${id}-pick`}>
+          <OptionList p={p} col={col} value="" picked={tags} onPick={toggle} onCreate={create} />
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
 function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Saver }) {
   const [url, setUrl] = useState(v ?? "");
   return (
@@ -387,5 +436,5 @@ function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Sa
   );
 }
 
-const EDITABLE = ["text", "number", "select", "status", "date", "url"];
-const isEmpty = (v: unknown) => v === undefined || v === null || v === "";
+const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url"];
+const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);

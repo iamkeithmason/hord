@@ -169,3 +169,45 @@ Deno.test("a column's width is whole pixels between 80 and 640", () => {
   assertEquals(columnWidth(5000), 640);
   assertThrows(() => columnWidth("wide"), HordError);
 });
+
+const tagged: PropDef[] = [
+  { key: "title", name: "Name", type: "title" },
+  { key: "read", name: "Read", type: "checkbox" },
+  { key: "tags", name: "Tags", type: "multi_select", options: [{ name: "Design" }, { name: "Lurûn" }, { name: "Work" }] },
+];
+
+Deno.test("tickbox (HORD-47): true keeps a tick, false clears it, anything else is refused", () => {
+  assertEquals(validateProps(tagged, { read: true }, { partial: true }), { read: true });
+  assertEquals(validateProps(tagged, { read: false }, { partial: true }), { read: null });
+  assertThrows(() => validateProps(tagged, { read: "yes" }, { partial: true }), HordError, "true or false");
+});
+
+Deno.test("tickbox: is true and is false read as ticked and unticked", () => {
+  const today = new Date("2026-12-10T00:00:00Z");
+  assertEquals(normaliseFilter(tagged, [{ key: "read", op: "is", value: true }], today)[0].op, "is_not_empty");
+  assertEquals(normaliseFilter(tagged, [{ key: "read", op: "is", value: false }], today)[0].op, "is_empty");
+  assertEquals(normaliseFilter(tagged, [{ key: "read", op: "is_not", value: true }], today)[0].op, "is_empty");
+});
+
+Deno.test("tags (HORD-48): options checked and made canonical, each once; none clears", () => {
+  assertEquals(validateProps(tagged, { tags: ["lurun", "Design", "Lurûn"] }, { partial: true }), { tags: ["Lurûn", "Design"] });
+  assertEquals(validateProps(tagged, { tags: "work" }, { partial: true }), { tags: ["Work"] });
+  assertEquals(validateProps(tagged, { tags: [] }, { partial: true }), { tags: null });
+  assertThrows(() => validateProps(tagged, { tags: ["Gardening"] }, { partial: true }), HordError, "isn't an option");
+});
+
+Deno.test("tags: has any, has all and has none take one tag or several", () => {
+  const today = new Date("2026-12-10T00:00:00Z");
+  assertEquals(normaliseFilter(tagged, [{ key: "tags", op: "has_any", value: "design" }], today)[0].values, ["Design"]);
+  assertEquals(normaliseFilter(tagged, [{ key: "tags", op: "has_all", value: ["Work", "lurun"] }], today)[0].values, ["Work", "Lurûn"]);
+  assertThrows(() => normaliseFilter(tagged, [{ key: "tags", op: "contains", value: "x" }], today), HordError);
+});
+
+Deno.test("convertValue: into and out of tags and tickboxes", () => {
+  assertEquals(convertValue("Design, Work", "multi_select"), ["Design", "Work"]);
+  assertEquals(convertValue(["Design", "Work"], "text"), "Design, Work");
+  assertEquals(convertValue(["Design"], "select"), "Design");
+  assertEquals(convertValue(["Design", "Work"], "select"), undefined);
+  assertEquals(convertValue("yes", "checkbox"), true);
+  assertEquals(convertValue("maybe", "checkbox"), undefined);
+});

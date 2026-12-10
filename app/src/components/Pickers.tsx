@@ -8,23 +8,26 @@ import type { Collection, PropDef } from "@/lib/types";
 import { Icon, Pill } from "./icons";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "./ui/command";
 
-export function OptionList({ p, col, value, onPick, onCreate }: {
-  p: PropDef; col: Collection; value: string; onPick: (name: string | null) => void; onCreate?: (name: string) => void;
+// For tags (HORD-48), pass picked: each option then toggles on or off, and the list stays open.
+export function OptionList({ p, col, value, onPick, onCreate, picked }: {
+  p: PropDef; col: Collection; value: string; onPick: (name: string | null) => void; onCreate?: (name: string) => void; picked?: string[];
 }) {
   const [q, setQ] = useState("");
   const opts = p.options ?? [];
   const typed = q.trim();
   const exact = opts.some((o) => o.name.toLowerCase() === typed.toLowerCase());
-  const canCreate = p.type === "select" && !!onCreate && !!typed && !exact && opts.length < 50;
+  const creates = p.type === "select" || p.type === "multi_select";
+  const canCreate = creates && !!onCreate && !!typed && !exact && opts.length < 50;
+  const on = (name: string) => (picked ? picked.includes(name) : name === value);
   return (
     <Command className="opt-cmd" label={`${p.name} options`}>
-      <CommandInput value={q} onValueChange={setQ} placeholder={p.type === "select" && onCreate ? "Find or create an option" : "Find an option"} aria-label={`Find a ${p.name}`} />
-      <CommandList>
+      <CommandInput value={q} onValueChange={setQ} placeholder={creates && onCreate ? "Find or create an option" : "Find an option"} aria-label={`Find a ${p.name}`} />
+      <CommandList aria-multiselectable={picked ? true : undefined}>
         {!canCreate && <CommandEmpty>No option matches.</CommandEmpty>}
         {opts.map((o) => (
-          <CommandItem key={o.name} value={o.name} onSelect={() => onPick(o.name)} data-current={o.name === value || undefined}>
-            <span className="lbl"><Pill tone={pillTone(col, p, o.name)}>{o.name}</Pill></span>
-            {o.name === value && <Icon name="check" className="tick" />}
+          <CommandItem key={o.name} value={o.name} onSelect={() => { onPick(o.name); if (picked) setQ(""); }} data-current={on(o.name) || undefined}>
+            <span className="lbl"><Pill tone={pillTone(col, p, o.name)}>{o.name}</Pill>{picked && on(o.name) && <span className="sr-only">, picked</span>}</span>
+            {on(o.name) && <Icon name="check" className="tick" />}
           </CommandItem>
         ))}
         {p.type === "select" && value && !typed && (

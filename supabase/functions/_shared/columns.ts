@@ -6,7 +6,8 @@ import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./sto
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
 // Hiding belongs to one view, as in Notion; the column and its values stay. A new column joins every view that lists its columns.
 
-export const NEW_COLUMN_TYPES = ["text", "number", "select", "date", "url"];
+export const NEW_COLUMN_TYPES = ["text", "number", "select", "multi_select", "checkbox", "date", "url"];
+const WITH_OPTIONS = ["select", "multi_select"];
 
 export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
@@ -33,9 +34,9 @@ export async function editColumn(args: {
     const type = String(args.type ?? "text");
     if (!NEW_COLUMN_TYPES.includes(type)) throw new HordError(`A new column is one of: ${NEW_COLUMN_TYPES.join(", ")}.`);
     const def: PropDef = { key: newKey(name, schema), name, type: type as PropDef["type"] };
-    if (type === "select") {
+    if (WITH_OPTIONS.includes(type)) {
       const names = [...new Set((args.options ?? []).map((o) => String(o).trim()).filter(Boolean))];
-      if (!names.length) throw new HordError("A select column needs at least one option.");
+      if (!names.length) throw new HordError("A select or tags column needs at least one option.");
       if (names.length > 50) throw new HordError("A select column takes 50 options at most.");
       def.options = names.map((n) => ({ name: n.slice(0, 60) }));
     }
@@ -129,7 +130,7 @@ export async function editColumn(args: {
   // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
   if (args.op === "option") {
     const p = find(args.key);
-    if (p.type !== "select") throw new HordError(`Only a select column takes new options here; ${p.name} is a ${p.type}.`);
+    if (!WITH_OPTIONS.includes(p.type)) throw new HordError(`Only a select or tags column takes new options here; ${p.name} is a ${p.type}.`);
     const name = String(args.name ?? "").trim().slice(0, 60);
     if (!name) throw new HordError("An option needs a name.");
     const opts = p.options ?? [];
@@ -155,8 +156,8 @@ export async function editColumn(args: {
     const plan = recs.map((r: any) => ({ id: r.id, v: convertValue(r.v, type) }));
     const lost = plan.filter((x) => x.v === undefined).length;
     const def: PropDef = { key: p.key, name: p.name, type: type as PropDef["type"] };
-    if (type === "select") {
-      const names = [...new Set([...(args.options ?? []), ...plan.map((x) => x.v)].filter((x) => x !== undefined).map((x) => String(x).trim()).filter(Boolean))];
+    if (WITH_OPTIONS.includes(type)) {
+      const names = [...new Set([...(args.options ?? []), ...plan.flatMap((x) => (Array.isArray(x.v) ? x.v : [x.v]))].filter((x) => x !== undefined).map((x) => String(x).trim()).filter(Boolean))];
       if (names.length > 50) throw new HordError(`${p.name} holds ${names.length} different values; a select takes 50 options at most.`);
       if (!names.length) throw new HordError("A select column needs at least one option.");
       def.options = names.map((n) => ({ name: n.slice(0, 60) }));
@@ -236,6 +237,7 @@ export async function createCollection(args: { name?: string; area?: string | nu
 
 // A table groups by any column but the title and short id (HORD-43); a board only by one with options, since moving a card writes it.
 const UNGROUPABLE = ["title", "unique_id"];
+const NOT_YET_GROUPABLE = ["multi_select", "checkbox"]; // a row with several tags would sit in several groups
 const BOARDABLE = ["status", "select"];
 
 function viewShape(schema: PropDef[], args: any, current: any) {
@@ -259,6 +261,7 @@ function viewShape(schema: PropDef[], args: any, current: any) {
     else {
       const g = findProp(schema, args.group_by);
       if (UNGROUPABLE.includes(g.type)) throw new HordError(`Every row has its own ${g.name}, so it can't group them. Pick another column.`);
+      if (NOT_YET_GROUPABLE.includes(g.type)) throw new HordError(`${g.name} can't group rows yet. Pick another column.`);
       if (cfg.group_by !== g.key) delete cfg.group_order;
       cfg.group_by = g.key;
     }

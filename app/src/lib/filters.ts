@@ -8,6 +8,10 @@ const OPS: Record<string, Op[]> = {
     { op: "is", label: "is", value: "option" }, { op: "is_not", label: "is not", value: "option" }],
   select: [{ op: "is", label: "is", value: "option" }, { op: "is_not", label: "is not", value: "option" },
     { op: "is_empty", label: "is empty" }, { op: "is_not_empty", label: "is not empty" }],
+  // Tags (HORD-48): has one, or hasn't; a tickbox (HORD-47) is ticked or not.
+  multi_select: [{ op: "has_any", label: "has", value: "option" }, { op: "has_none", label: "doesn't have", value: "option" },
+    { op: "is_empty", label: "is empty" }, { op: "is_not_empty", label: "is not empty" }],
+  checkbox: [{ op: "is_not_empty", label: "is ticked" }, { op: "is_empty", label: "isn't ticked" }],
   text: [{ op: "contains", label: "contains", value: "text" }, { op: "is_empty", label: "is empty" }, { op: "is_not_empty", label: "is not empty" }],
   title: [{ op: "contains", label: "contains", value: "text" }],
   url: [{ op: "contains", label: "contains", value: "text" }, { op: "is_empty", label: "is empty" }, { op: "is_not_empty", label: "is not empty" }],

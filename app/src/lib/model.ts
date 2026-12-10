@@ -49,7 +49,7 @@ export interface RowGroup { name: string; rows: Rec[]; mark?: string }
 // What a view can group by (HORD-43). A board moves cards between groups by writing the value, so it takes only
 // columns with options; a table can group by any column with values worth gathering (not the title or the short id).
 export const canGroup = (p: PropDef, kind: string) => kind === "board" ? p.type === "status" || p.type === "select"
-  : !["title", "unique_id"].includes(p.type);
+  : !["title", "unique_id", "multi_select", "checkbox"].includes(p.type); // several tags would put a row in several groups
 
 // Dates gather into days relative to today, in time order.
 const DAY_BUCKETS = ["Earlier", "Last 7 days", "Yesterday", "Today", "Tomorrow", "Next 7 days", "Later"];
