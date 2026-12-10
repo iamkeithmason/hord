@@ -7,8 +7,11 @@
 #   - a branch whose name starts with preview/
 #   - a commit whose first line (subject) contains [preview]; only the subject
 #     counts, so a body that merely mentions the flag doesn't trigger a build
-# Everything else (Claude's working branches, PR pushes) is skipped, so each
-# skipped push leaves a Canceled entry and no stored build.
+# Everything else is skipped, so each skipped push leaves a Canceled entry and no stored build.
+# Claude's working branches (claude/...) never reach this script: vercel.json's
+# git.deploymentEnabled turns their deployments off, so they don't count towards
+# the Hobby plan's 100 deployments a day (hit on 9 and 10 Dec 2026). To preview
+# Claude's work, push it to a preview/... branch.
 
 env="${VERCEL_ENV:-}"
 branch="${VERCEL_GIT_COMMIT_REF:-}"
