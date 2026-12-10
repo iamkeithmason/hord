@@ -644,6 +644,11 @@ def run():
                       f"{label}: Recent's cards wear their area's gem, name and colour ({rcs[:3]})")
                 order = page.evaluate("[...document.querySelectorAll('#home-areas, #recent, section[aria-label=Pinned]')].map((e) => e.id || 'pinned')")
                 check(order[:2] == ["home-areas", "recent"], f"{label}: Recent across the Hord sits right under the areas ({order})")
+                pk = page.locator("#parked")
+                check(pk.locator(".shelf-k").inner_text() == "10 open · 2 doing · 3 waiting" and pk.locator(".item-card").count() == 8
+                      and pk.locator(".item-card .t").first.inner_text() in ("Build the table view", "Rewrite the onboarding screen copy with a much longer title that has to wrap over several lines on a small phone")
+                      and pk.locator(".shelf-more[href='/c/parked-actions']").count() == 1,
+                      f"{label}: Parked actions shows its open actions under the areas, Doing first, with counts and a way into the table")
                 check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and page.locator("#recent .rc", has_text="Row in Parked actions").count() == 1,
                       f"{label}: Recent says what changed, and shows a row as a row")
                 check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
@@ -719,6 +724,7 @@ def run():
                         const t = await (await fetch(file)).text(); if (!t.includes(`id="${id}"`)) out.push(u.getAttribute('href')); }
                       return out; })()""")
                     check(not missing and page.locator("#rail use").count() >= 1 and page.locator("#rail .gem path").count() >= 3, f"{label}: every rail icon and gem draws ({missing})")
+                    check(page.locator("#rail #rail-parked[href='/c/parked-actions']").count() == 1, f"{label}: Parked actions sits in the rail beside Home")
                     hb = page.locator("#top").bounding_box(); rb = page.locator("#rail").bounding_box()
                     check(hb["x"] == 0 and hb["width"] >= w - 1 and rb["y"] >= hb["y"] + hb["height"] - 1, f"{label}: the header runs the full width, the rail beneath it")
                 else:

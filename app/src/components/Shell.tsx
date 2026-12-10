@@ -109,9 +109,12 @@ export function Rail({ here, treeOpen, onToggle }: { here: Here; treeOpen: boole
   const { outline } = useApp();
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
   const slugs = areas.map((a) => a.slug);
+  const parked = outline?.loose.find((c) => c.slug === "parked-actions");
   return (
     <aside className="rail" id="rail" aria-label="Areas">
       <Tip label="Home" side="right"><A href="/" className="rail-btn" aria-label="Home"><Icon name="house" /></A></Tip>
+      {/* Parked actions sits outside the areas, pinned to the top (Keith, 9 Dec): next to Home, above the gems. */}
+      {parked && <Tip label={parked.name} side="right"><A href={`/c/${parked.slug}`} className="rail-btn" id="rail-parked" aria-label={parked.name} aria-current={here.collection === parked.slug ? "true" : undefined}><Icon name={parked.icon || "push-pin"} /></A></Tip>}
       <span className="rail-rule" />
       {areas.map((a) => (
         <Tip key={a.slug} label={a.name} side="right"><A href={`/a/${a.slug}`} className="rail-btn" data-tint={tintOf(slugs, a.slug)} aria-label={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Gem slugs={slugs} slug={a.slug} /></A></Tip>
