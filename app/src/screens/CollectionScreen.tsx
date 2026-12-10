@@ -152,6 +152,22 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   // One Tab stop for the whole table; arrows move between cells (HORD-34).
   const gridRef = useRef<HTMLDivElement>(null);
   useEffect(() => { roveGrid(gridRef.current); });
+  // A table wider than its screen fades at the right edge until the last column is in view (jury, 10 Dec).
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const edge = () => {
+    const w = wrapRef.current;
+    if (!w) return;
+    w.toggleAttribute("data-more", w.scrollLeft + w.clientWidth < w.scrollWidth - 2);
+  };
+  useEffect(() => {
+    edge();
+    const w = wrapRef.current;
+    if (!w) return;
+    const ro = new ResizeObserver(edge);
+    ro.observe(w);
+    if (gridRef.current) ro.observe(gridRef.current);
+    return () => ro.disconnect();
+  });
   // A column being dragged wider or narrower (HORD-40): shown live, kept when the pointer lets go.
   const [sizing, setSizing] = useState<{ key: string; w: number } | null>(null);
 
@@ -289,7 +305,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   };
 
   const table = (
-    <div className="grid-wrap">
+    <div className="grid-wrap" ref={wrapRef} onScroll={edge}>
       <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length,
         ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={gridKeys}>
         <div className="tr th" role="row">
