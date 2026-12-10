@@ -10,6 +10,9 @@ import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Shelf } from "@/lib/types";
 import { Icon, PageMark, Stone } from "@/components/icons";
 import { CutMark } from "@/components/Cuts";
+
+// Each area's gem on its own earth tint, in the order areas were made (Keith, 10 Dec).
+const GEM_TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
 import { TopBar } from "@/components/TopBar";
 
 export function Home() {
@@ -88,7 +91,7 @@ export function Home() {
                         <span className="grow" aria-hidden="true" />
                         <span className="ac-meta">{String(i + 1).padStart(2, "0")} · {count(pages, "page")}{tables ? ` · ${count(tables, "table")}` : ""}</span>
                       </span>
-                      <CutMark index={i} className="ac-cut" />
+                      <CutMark index={i} className="ac-cut" tint={GEM_TINTS[i % GEM_TINTS.length]} />
                     </A></li>
                   );
                 })}

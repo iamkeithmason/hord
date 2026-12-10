@@ -603,6 +603,8 @@ def run():
                 cards = page.eval_on_selector_all("#home-areas .area-card .ac-name", "els => els.map((e) => e.textContent)")
                 check(cards == ["Work", "Lurûn", "Hord"], f"{label}: home shows each area as a card, Scratch left out ({cards})")
                 check(page.locator("#home-areas .area-card .cut").count() == 3, f"{label}: each area card carries its cut")
+                tints = page.eval_on_selector_all("#home-areas .area-card .cut", "els => els.map(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).stroke])")
+                check(len({t[0] for t in tints}) == 3 and len({t[1] for t in tints}) == 3 and all(t[0] != "rgba(0, 0, 0, 0)" and t[1] != t[0] for t in tints), f"{label}: each area's gem sits on its own tint, engraved in a deeper tone ({tints})")
                 check(page.locator("#home-areas .area-card", has_text="Lessons, reviews and the roles in play.").count() == 1
                       and page.locator("#home-areas .area-card", has_text="01 · 2 pages").count() == 1, f"{label}: an area card shows its line and its counts")
                 check(page.locator("#new-area").count() == 1 and page.locator(".head-add").is_hidden(), f"{label}: home's only way to make something is the New area card")
