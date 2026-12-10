@@ -225,10 +225,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const gs: RowGroup[] = rows ? [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])] : [];
 
   const groupHead = (g: RowGroup, canFold = false) => (
-    <div className="gh">{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
+    <div className="gh" role={canFold ? "row" : undefined}><span className="gh-c" role={canFold ? "cell" : undefined}>{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
       aria-label={folded.includes(g.name) ? `Show ${g.name}` : `Fold ${g.name} away`} onClick={() => fold(g.name)}>
       <Icon name={folded.includes(g.name) ? "caret-right" : "caret-down"} solid /></button>}
-<h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></div>
+<h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></span></div>
   );
   // A group of options wears the same pill as its cells, so the heading and the column read as one (Keith, 9 Dec).
   const headPill = (g: RowGroup): PropDef | null => g.mark !== undefined ? statusProp(col) ?? null
@@ -290,19 +290,19 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length,
         ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={gridKeys}>
         <div className="tr th" role="row">
-          {titleProp ? colHead(titleProp, " t") : <span className="td t">Title</span>}
+          {titleProp ? colHead(titleProp, " t") : <span className="td t" role="columnheader">Title</span>}
           {cols.map((p) => colHead(p))}
-          <span className="td plus"><button type="button" id="col-plus" aria-label="Add a column" onClick={() => editColumn({ kind: "add" })}><Icon name="plus" /></button></span>
+          <span className="td plus" role="cell"><button type="button" id="col-plus" aria-label="Add a column" onClick={() => editColumn({ kind: "add" })}><Icon name="plus" /></button></span>
         </div>
         {gs.map((g) => (
-          <section key={g.name} className="grp" aria-label={g.name}>
+          <section key={g.name} className="grp" role="rowgroup" aria-label={g.name}>
             {groupHead(g, true)}
             {folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
               <div key={rec.id} className="tr row" role="row">
                 <span className="td t" role="rowheader"><a className="tl" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
                 {cols.map((p) => cell(rec, p))}
               </div>
-            )) : <p className="empty">Nothing here.</p>}
+            )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
           </section>
         ))}
       </div>

@@ -581,6 +581,8 @@ def run():
                 check(page.get_attribute("#reading .embed-open", "href").startswith("/c/parked-actions?view="), f"{label}: the embed opens the table in full")
                 back = page.eval_on_selector_all("#linked-from a", "els => els.map((e) => [e.getAttribute('href'), e.querySelector('.t').textContent])")
                 check(back == [["/r/" + PAGE1, "Lessons from the course"]], f"{label}: Linked from lists the page that links here ({back})")
+                first = page.evaluate("(() => { const a = document.querySelector('a[href], button, input, [tabindex]:not([tabindex=\"-1\"])'); return [a.className, a.getAttribute('href')]; })()")
+                check(first == ["skip", "#main"] and page.locator("main#main").count() == 1, f"{label}: the first focus stop skips to the content ({first})")
                 page.click("#reading .embed-tabs button:has-text('Board')")
                 page.wait_for_selector("#reading .embed-tabs button[aria-pressed=true]:has-text('Board')")
                 check(True, f"{label}: the embed switches between the table's views")
@@ -736,7 +738,7 @@ def run():
             updates = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'update')")
             row = lambda t: page.locator(".tr.row", has_text=t)
             # A select keeps its pick at once.
-            row("Chase the plumber").locator('button[aria-label^="Project for"]').click()
+            row("Chase the plumber").locator('button[data-cell^="Project for"]').click()
             page.wait_for_selector("#cell-pick [cmdk-input]")
             page.wait_for_function("document.getElementById('cell-pick').getAnimations().length === 0")
             audit(page, f"{label} select open")
@@ -745,9 +747,9 @@ def run():
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update')")
             u = updates()[-1]
             check(u.get("properties") == {"project": "Hord"}, f"{label}: a select cell keeps its pick ({u.get('properties')})")
-            check(row("Chase the plumber").locator('button[aria-label^="Project for"]').inner_text() == "Hord", f"{label}: the cell shows the new value")
+            check(row("Chase the plumber").locator('button[data-cell^="Project for"] .cv').inner_text() == "Hord", f"{label}: the cell shows the new value")
             # A date: type, Enter keeps it.
-            row("Sketch the lantern").locator('button[aria-label^="Due for"]').click()
+            row("Sketch the lantern").locator('button[data-cell^="Due for"]').click()
             page.wait_for_selector("#cell-pick .day-in")
             page.fill("#cell-pick .day-in", "+7d")
             check(page.locator("#cell-pick .day-hint").inner_text() != "Not a day yet", f"{label}: a date takes words such as +7d")
@@ -759,11 +761,11 @@ def run():
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 2")
             check(updates()[-1].get("properties") == {"due": "2026-12-20"}, f"{label}: Enter keeps a date ({updates()[-1].get('properties')})")
             try:
-                page.wait_for_function("(document.activeElement?.getAttribute('aria-label') || '').startsWith('Due for Sketch')", timeout=2000); back = True
+                page.wait_for_function("(document.activeElement?.getAttribute('data-cell') || '').startsWith('Due for Sketch')", timeout=2000); back = True
             except Exception: back = False
             check(back, f"{label}: focus returns to the cell after Enter")
             # Escape puts it back.
-            row("Draft the opening").locator('button[aria-label^="Due for"]').click()
+            row("Draft the opening").locator('button[data-cell^="Due for"]').click()
             page.wait_for_selector("#cell-pick .day-in")
             page.fill("#cell-pick .day-in", "2027-01-01")
             page.press("#cell-pick .day-in", "Escape")
@@ -771,14 +773,14 @@ def run():
             check(len(updates()) == 2 and page.locator(".td.ec.editing").count() == 0, f"{label}: Escape changes nothing")
             check(page.locator("#sheet").count() == 0, f"{label}: Escape closes only the editor")
             # A status change moves the row to its new group.
-            row("Build the table view").locator('button[aria-label^="Status for"]').click()
+            row("Build the table view").locator('button[data-cell^="Status for"]').click()
             check(page.locator("#cell-pick .pill").count() >= 3, f"{label}: each status shows its pill in the picker")
             page.locator("#cell-pick").get_by_role("option", name="Waiting").click()
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 3")
             page.wait_for_selector("section.grp[aria-label=Waiting] .tr.row:has-text('Build the table view')")
             check(True, f"{label}: a status change moves the row to its group")
             # A select takes a new option from what's typed (HORD-35).
-            row("Chase the plumber").locator('button[aria-label^="Project for"]').press("Enter")  # the row may sit under the phone's bottom bar
+            row("Chase the plumber").locator('button[data-cell^="Project for"]').press("Enter")  # the row may sit under the phone's bottom bar
             page.fill("#cell-pick [cmdk-input]", "Garden")
             page.click("#cell-pick [data-create]")
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 4")
@@ -786,7 +788,7 @@ def run():
             check(opt.get("op") == "option" and opt.get("name") == "Garden" and updates()[-1].get("properties") == {"project": "Garden"},
                   f"{label}: 'Create' adds the option and picks it")
             # Worked-out cells stay read-only; the title opens the row.
-            check(row("Chase the plumber").locator('button[aria-label^="Last touched for"]').count() == 0, f"{label}: a worked-out cell is read-only")
+            check(row("Chase the plumber").locator('button[data-cell^="Last touched for"]').count() == 0, f"{label}: a worked-out cell is read-only")
             row("Chase the plumber").locator("a.tl").click()
             page.wait_for_selector("#sheet")
             check(True, f"{label}: the title still opens the row")

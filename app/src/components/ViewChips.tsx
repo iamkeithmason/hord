@@ -111,7 +111,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
       })}
       {chip("add-filter", <><Icon name="plus" /><span>Filter</span></>, "Add a filter",
         pickList((p) => { const f = [...filter, fresh(p)]; putFilter(f); setOpen(`f${f.length - 1}`); }, filterable), "chip add")}
-      {chip("add-sort", <><Icon name="plus" /><span>Sort</span></>, "Add an order",
+      {chip("add-sort", <><Icon name="plus" /><span>Sort</span></>, "Sort: add an order",
         pickList((p) => { setOpen(null); putSort([...sort, { key: p.key, dir: "asc" }]); }, col.schema.filter((p) => !sort.some((s) => s.key === p.key))), "chip add")}
     </div>
   );

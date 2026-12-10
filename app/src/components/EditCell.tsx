@@ -63,7 +63,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
   if (!editing) {
     return (
       <span className={`td ec ${className}`} role="cell">
-        <button ref={btn} type="button" aria-label={`${label}: ${raw || "empty"}. Change`} onClick={() => setEditing(true)}>{children}</button>
+        <button ref={btn} type="button" data-cell={label} onClick={() => setEditing(true)}>{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}. Change</span></button>
       </span>
     );
   }
@@ -80,7 +80,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
       <Popover open onOpenChange={(o) => { if (!o) cancel(); }}>
         <PopoverAnchor asChild>
           <span className={`td ec editing ${className}`} role="cell">
-            <button ref={btn} type="button" aria-label={`${label}: ${raw || "empty"}`} aria-expanded="true">{children}</button>
+            <button ref={btn} type="button" data-cell={label} aria-expanded="true">{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}</span></button>
           </span>
         </PopoverAnchor>
         <PopoverContent className={p.type === "date" ? "day-pop" : "opt-pop"} id="cell-pick" aria-label={label}
