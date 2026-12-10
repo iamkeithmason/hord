@@ -14,6 +14,7 @@ import { MoveSheet } from "@/components/MoveSheet";
 import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
 import { EDITABLE, EditCell } from "@/components/EditCell";
 import { isMissing, Missing } from "@/screens/Missing";
+import { TemplateSheet } from "@/components/TemplateSheet";
 import { ViewSheet } from "@/components/ViewSheet";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
@@ -56,6 +57,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   }
   const [col, setCol] = useState<Collection | null>(null);
   const [missing, setMissing] = useState(false);
+  const [templating, setTemplating] = useState(false);
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Rec[] | null>(null);
   const [closedTotal, setClosedTotal] = useState(0);
@@ -355,8 +357,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     <>
       <TopBar trail={home ? [{ href: `/a/${home.slug}`, label: home.name, icon: home.icon }] : []} title={col.name}
         add={{ label: `New row in ${col.name}`, icon: "rows-plus-bottom", run: () => onNew(col) }}
-        more={home ? [{ id: "add-page", label: `New page in ${home.name}`, icon: "file-plus", run: () => go(`/new-page?area=${home.slug}`) },
-          { id: "add-table", label: `New table in ${home.name}`, icon: "table", run: () => go(`/a/${home.slug}?new=table`) }] : undefined} after={
+        more={[...(home ? [{ id: "add-page", label: `New page in ${home.name}`, icon: "file-plus", run: () => go(`/new-page?area=${home.slug}`) },
+          { id: "add-table", label: `New table in ${home.name}`, icon: "table", run: () => go(`/a/${home.slug}?new=table`) }] : []),
+          { id: "row-template", label: col.template ? "Row template (set)" : "Row template", icon: "file-text", run: () => setTemplating(true) }]} after={
         <><nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
             <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>
@@ -396,6 +399,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {showClosed && closedNext !== null && <button type="button" className="quiet more" onClick={() => loadClosed(col, closed).catch(fail)}>Show more closed</button>}
         </>}
       </main>
+      <TemplateSheet open={templating} onOpenChange={setTemplating} col={col} onSaved={(t) => setCol((c) => c && { ...c, template: t })} />
     </>
   );
 }

@@ -12,7 +12,7 @@ export interface ViewConfig {
 }
 export interface Clause { key: string; op: string; value?: unknown }
 export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[]; views?: { id: string; name: string; kind: string }[] }
-export interface Collection extends CollectionSummary { schema: PropDef[]; views: View[] }
+export interface Collection extends CollectionSummary { schema: PropDef[]; views: View[]; template?: string }
 export interface Rec {
   id: string; collection: string | null; title: string; properties: Record<string, any>; body?: string; link?: string;
   created_at?: string; updated_at?: string;
@@ -25,3 +25,11 @@ export interface Area { slug: string; name: string; icon: string; collections: C
 export interface Pin { kind: "collection" | "page" | "record"; id: string; title: string; icon?: string | null; where?: string }
 export interface Outline { areas: Area[]; loose: CollectionSummary[]; pinned: Pin[] }
 export interface Hit { id: string; title: string; collection: string | null; area?: string | null; where?: string; icon?: string; snippet?: string }
+
+// Home (HORD-26 step 3): area counts and summaries, shelves, and everything by recent change.
+export interface Item {
+  kind: "page" | "row" | "table"; id: string; title: string; excerpt: string; where: string | null; icon: string | null; updated_at: string;
+  rows?: number; new_today?: number; row_titles?: string[];
+}
+export interface Shelf { key: string; title: string; kind: "kept" | "suggested"; items: Item[]; total: number; state?: string | null }
+export interface HomeData { areas: { slug: string; summary: string; pages: number; tables: number }[]; shelves: Shelf[]; recent: Item[] }

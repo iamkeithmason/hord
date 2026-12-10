@@ -97,6 +97,11 @@ COLLECT = r"""() => {
         : `${fam} ${s.fontWeight} ${parseFloat(s.fontSize)}/${lh}${ls}${tt}${s.fontStyle === "italic" ? " italic" : ""}`, el);
       const c = colour(s.color); if (c) add("colour", "text " + c, el);
     }
+    // An area's cut (HORD-26) is an engraved drawing that fills its half of the card, not an icon: only its line colour is checked.
+    if (el.tagName.toLowerCase() === "svg" && el.classList.contains("cut")) {
+      const c = colour(s.stroke); if (c) add("colour", "stroke " + c, el);
+      continue;
+    }
     if (el.tagName.toLowerCase() === "svg" && !el.closest("svg svg")) {
       const r = el.getBoundingClientRect(), box = el.parentElement.getBoundingClientRect();
       let ink = "";

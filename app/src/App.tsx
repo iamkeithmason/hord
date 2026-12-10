@@ -19,6 +19,7 @@ import { SignIn } from "@/screens/SignIn";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Icon } from "@/components/icons";
 import { isMissing, Missing } from "@/screens/Missing";
+import { ShelfScreen } from "@/screens/ShelfScreen";
 import { Palette, Shortcuts } from "@/components/Palette";
 
 type Base =
@@ -26,7 +27,8 @@ type Base =
   | { kind: "collection"; slug: string }
   | { kind: "area"; slug: string }
   | { kind: "page"; page: Rec; isNew?: boolean; key: string }
-  | { kind: "missing"; what?: string };
+  | { kind: "missing"; what?: string }
+  | { kind: "shelf"; key: string };
 
 const here = () => location.pathname + location.search;
 
@@ -158,6 +160,7 @@ export default function App() {
       if (p === "/") { setSheet(null); setBase({ kind: "home" }); return; }
       if ((m = p.match(/^\/c\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "collection", slug: m[1] }); return; }
       if ((m = p.match(/^\/a\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "area", slug: m[1] }); return; }
+      if ((m = p.match(/^\/s\/(.+)$/))) { setSheet(null); setBase({ kind: "shelf", key: decodeURIComponent(m[1]) }); return; }
       if (p === "/new-page") {
         const parent = url.searchParams.get("parent");
         setSheet(null);
@@ -173,7 +176,7 @@ export default function App() {
         const sp = col.schema.find((x) => x.type === "status");
         const first = sp?.options?.find((o) => o.group === "todo") ?? sp?.options?.[0];
         if (base?.kind !== "collection" || base.slug !== slug) setBase({ kind: "collection", slug });
-        setSheet({ col, rec: { id: null as unknown as string, collection: slug, title: "", properties: first && sp ? { [sp.name]: first.name } : {}, body: "" } });
+        setSheet({ col, rec: { id: null as unknown as string, collection: slug, title: "", properties: first && sp ? { [sp.name]: first.name } : {}, body: col.template ?? "" } });
         return;
       }
       if ((m = p.match(/^\/r\/([0-9a-f-]{36})$/i))) {
@@ -218,6 +221,7 @@ export default function App() {
   if (base?.kind === "home") screen = <Home key={path} />;
   else if (base?.kind === "collection") screen = <CollectionScreen key={base.slug} slug={base.slug} version={version} onNew={() => go("/r/new")} />;
   else if (base?.kind === "area") screen = <AreaScreen key={base.slug} slug={base.slug} />;
+  else if (base?.kind === "shelf") screen = <ShelfScreen key={base.key} shelfKey={base.key} />;
   else if (base?.kind === "missing") screen = <Missing key={path} what={base.what} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;
 
