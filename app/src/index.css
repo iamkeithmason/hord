@@ -345,7 +345,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 }
 
 /* ---------- Shell (HORD-26): one full-width header; off home, a rail and the area's tree beneath it ---------- */
-:root { --head: 56px; --tree: 264px; }
+:root { --head: 56px; --tree: 264px; --panel: min(520px, 40vw); }
 @media (min-width: 900px) and (pointer: fine) { :root { --row-nav: 32px; --row: 36px; --row-list: 36px; } }
 .apphead { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: var(--sp-4); min-height: var(--head); padding: env(safe-area-inset-top) var(--gap) 0; background: var(--ground); border-bottom: 1px solid var(--edge); }
 .apphead .spacer { flex: 1; }
@@ -808,3 +808,65 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .embed-rows a:hover, .embed-tabs button:hover, .embed-open:hover { background: var(--field); color: var(--ink); }
 }
 @media (max-width: 600px) { .embed-rows a { grid-template-columns: minmax(0, 1fr) auto; } .embed-rows .c:nth-of-type(n+3) { display: none; } }
+
+/* A row beside its table (HORD-46, frame A): a column of the page, not a dialog. The table narrows and stays live. */
+@media (min-width: 900px) {
+  .shell.panel-open { grid-template-columns: var(--head) minmax(0, 1fr) var(--panel); }
+  .shell.tree-open.panel-open { grid-template-columns: var(--head) var(--tree) minmax(0, 1fr) var(--panel); }
+  .row-panel { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); overflow-y: auto; overscroll-behavior: contain;
+    border-left: 1px solid var(--edge); background: var(--ground); padding-bottom: var(--sp-20); }
+  .row-panel .sheet-bar { min-height: var(--sp-20); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--hair); }
+  .row-panel .sheet-body { padding: var(--sp-8) var(--sp-10) 0; }
+}
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .row-panel { animation: arrive var(--dur-enter) var(--ease-enter); }
+}
+.tr.row.open, .tr.row.open .td.t { background: var(--field-strong); }
+.tr.row.open .td.t { box-shadow: inset 2px 0 0 var(--ink); }
+.card.open { background: var(--field-strong); box-shadow: inset 2px 0 0 var(--ink); }
+.row-step { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.row-step .icon-btn:disabled { color: var(--hair); }
+.row-at { padding: 0 var(--sp-2); font: var(--t-caption); color: var(--mute); font-variant-numeric: tabular-nums; }
+.sheet-bar #open-as { font: var(--t-label); }
+.row-crumb { display: flex; align-items: center; gap: var(--sp-3); margin: 0; font: var(--t-caption); color: var(--mute); }
+.row-crumb .stone { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.sheet-body .title-in { overflow-wrap: break-word; }
+.row-times { margin: 0; font: var(--t-caption); color: var(--mute); }
+.row-rule { margin: 0; border: 0; border-top: 1px solid var(--hair); }
+.props-fold { display: grid; gap: var(--sp-4); }
+.props-fold .props-more { gap: var(--sp-8); }
+/* ICE on one line: 224 = 8 impact × 7 confidence × 4 ease, each factor editable where it sits. */
+.prop.ice .k { padding-top: var(--sp-6); font: var(--t-label); color: var(--mute); }
+.ice-v { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) 0; }
+.ice-n { font: var(--t-body-strong); }
+.ice-f, .ice-x { display: inline-flex; align-items: baseline; gap: var(--sp-3); font: var(--t-caption); color: var(--mute); }
+.ice-fac { display: inline-flex; align-items: baseline; gap: var(--sp-2); }
+.ice-fac input { min-width: 0; min-height: var(--sp-16); padding: 0 var(--sp-1); margin: 0; border-radius: var(--r-xs); background: var(--field-strong); font: var(--t-body); color: var(--ink); text-align: center; -moz-appearance: textfield; }
+.ice-fac input::-webkit-inner-spin-button, .ice-fac input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* Long text: its name above, the text in full below, as markdown; a press opens a box that grows. */
+.long { display: grid; gap: var(--sp-2); }
+.long-k { display: inline-flex; align-items: center; gap: var(--sp-2); justify-self: start; min-height: var(--row-nav); margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2);
+  border: 0; border-radius: var(--r-sm); background: none; font: var(--t-label); color: var(--mute); }
+.long-k .ic { width: var(--icon-sm); height: var(--icon-sm); opacity: 0; }
+.long-k:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.long-k:focus-visible .ic, .long-k[aria-expanded="true"] .ic { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .long-k:hover { color: var(--ink); } .long-k:hover .ic, .long:hover .long-k .ic { opacity: 1; } }
+.long-v { font: var(--t-body); overflow-wrap: break-word; cursor: text; }
+.long-v > div > :first-child { margin-top: 0; }
+.long-v > div > :last-child { margin-bottom: 0; }
+.long-v p, .long-v ul, .long-v ol { margin: 0 0 var(--sp-4); }
+.long-v ul, .long-v ol { padding-left: var(--sp-10); }
+.long-v ul { list-style: disc; } .long-v ol { list-style: decimal; }
+.long-v a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.long-v.reading { font: var(--t-reading); }
+.long-v.reading p, .long-v.reading ul, .long-v.reading ol { margin: 0 0 1em; }
+.long-v.reading h1, .long-v.reading h2, .long-v.reading h3 { margin: 1.2em 0 .5em; }
+.long-v.reading > div > :first-child { margin-top: 0; }
+.long-v.reading h1 { font: var(--t-title); } .long-v.reading h2 { font: var(--t-heading); } .long-v.reading h3 { font: var(--t-subtitle); }
+.long-in { min-height: var(--row); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--ink); border-radius: var(--r-sm); background: var(--ground); font: var(--t-body); resize: none; overflow: hidden; }
+.long-body .body-in { padding: var(--sp-4) var(--sp-5); border: 1px solid var(--ink); border-radius: var(--r-sm); font: var(--t-body); }
+.long-in:focus, .long-body .body-in:focus { outline: none; box-shadow: 0 0 0 1px var(--ink); }
+.long-hint { font: var(--t-caption); color: var(--mute); }
+.long-empty { justify-self: start; min-height: var(--row-nav); margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-body); color: var(--mute); text-align: left; }
+@media (hover: hover) and (pointer: fine) { .long-empty:hover { background: var(--field); color: var(--ink); } }
+.long-edit { margin-top: var(--sp-4); font: var(--t-label); }

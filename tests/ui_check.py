@@ -199,7 +199,8 @@ FAKE = r"""
     }
     if (action === "view") {
       if (b.op === "create" && (!b.name || !b.name.trim())) throw new Error("A view needs a name.");
-      const cfg = { ...(b.filter !== undefined ? { filter: b.filter } : {}), ...(b.sort !== undefined ? { sort: b.sort } : {}), ...(b.group_by ? { group_by: b.group_by } : {}) };
+      const cfg = { ...(b.filter !== undefined ? { filter: b.filter } : {}), ...(b.sort !== undefined ? { sort: b.sort } : {}), ...(b.group_by ? { group_by: b.group_by } : {}),
+        ...(b.open_as === "centre" ? { open_as: "centre" } : {}) };
       if (b.op === "create") {
         const v = { id: "v-" + (views.length + 1), name: b.name, kind: b.kind, position: views.length, config: cfg };
         views.push(v); return v;
@@ -208,6 +209,7 @@ FAKE = r"""
       const keep = v.config.group_by === b.group_by ? { group_order: v.config.group_order } : {};
       Object.assign(v, { name: b.name ?? v.name, kind: b.kind ?? v.kind, config: { ...v.config, ...cfg, ...(b.group_by !== undefined ? keep : {}) } });
       if (b.group_by === null || b.group_by === "") delete v.config.group_by;
+      if (b.open_as === "side" || b.open_as === null) delete v.config.open_as;
       return v;
     }
     if (action === "set_icon") {
@@ -287,9 +289,9 @@ FAKE = r"""
 })();
 """
 
-def fake_js():
+def fake_js(schema=None):
     rows = [[rid(i + 1), t, s, p, d, u, x] for i, (t, s, p, d, u, x) in enumerate(ROWS)]
-    return FAKE % {"schema": json.dumps(SCHEMA), "views": json.dumps(VIEWS), "rows": json.dumps(rows), "today": TODAY}
+    return FAKE % {"schema": json.dumps(schema or SCHEMA), "views": json.dumps(VIEWS), "rows": json.dumps(rows), "today": TODAY}
 
 class SPA(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -483,25 +485,27 @@ def run():
                     page.wait_for_selector("#props-toggle")
                     check(page.url.endswith("/r/" + rid(9)), f"{label}: record has its own address")
                     toggle = page.locator("#props-toggle").inner_text().strip()
-                    check(toggle.endswith("empty properties") and not page.locator("#p-resume_note").is_visible(),
+                    check(toggle.endswith("empty properties") and not page.locator("#p-resume_note-read").is_visible(),
                           f"{label}: empty properties fold behind one line (HORD-37: {toggle!r})")
-                    check(page.locator("#p-waiting_on").is_visible(), f"{label}: filled properties stay in view")
+                    check(page.locator("#p-waiting_on-read").is_visible(), f"{label}: filled properties stay in view")
                     if w >= 900:
-                        h = page.locator("#p-waiting_on").bounding_box()["height"]
-                        fs = page.eval_on_selector("#p-waiting_on", "e => getComputedStyle(e).fontSize")
+                        h = page.locator("#p-project").bounding_box()["height"]
+                        fs = page.eval_on_selector("#p-project", "e => getComputedStyle(e).fontSize")
                         check(h <= 36 and fs == "15px", f"{label}: record fields at desktop density ({h}px, {fs})")
                     page.click("#props-toggle")
-                    page.wait_for_selector("#p-resume_note")
+                    page.wait_for_selector("#p-resume_note-read")
                     check(page.locator("#props-toggle").inner_text().strip() == "Hide empty properties", f"{label}: the fold opens and says how to close it")
                     page.wait_for_function("document.getElementById('sheet').getAnimations().length === 0")
                     box = page.locator("#sheet").bounding_box()
                     if w >= 900:
-                        check(page.get_attribute("#sheet", "data-side") == "centre" and abs((box["x"] + box["width"] / 2) - w / 2) < 2,
-                              f"{label}: a row opens as a dialog in the centre (HORD-19)")
+                        grid = page.locator("main .grid-wrap").bounding_box()
+                        check(page.eval_on_selector("#sheet", "e => e.tagName") == "ASIDE" and abs(box["x"] + box["width"] - w) < 2 and grid["x"] + grid["width"] <= box["x"] + 1,
+                              f"{label}: a row opens as a panel beside the table, which stays in view (HORD-46)")
                     else:
                         check(box["width"] == w, f"{label}: a row opens full screen on a phone")
                     audit(page, f"{label} sheet")
                     page.screenshot(path=str(SHOTS / f"sheet-{w}.png"), full_page=False)
+                    page.click("#p-resume_note-read")
                     page.fill("#p-resume_note", "Rang twice.\nFind it: plumber date")
                     page.locator("#p-resume_note").blur()
                     page.wait_for_selector("#saved:text('Kept.')")
@@ -880,6 +884,94 @@ def run():
             row("Chase the plumber").locator("a.tl").click()
             page.wait_for_selector("#sheet")
             check(True, f"{label}: the title still opens the row")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-46: on a computer a row opens as a panel beside the live table; up and down step through the rows;
+        # long text reads as markdown and edits in a growing box; ICE reads on one line; a view may open rows in the centre.
+        ICE = SCHEMA + [{"key": "impact", "name": "Impact", "type": "number"}, {"key": "confidence", "name": "Confidence", "type": "number"},
+                        {"key": "ease", "name": "Ease", "type": "number"}, {"key": "ice", "name": "ICE", "type": "product", "of": ["impact", "confidence", "ease"]}]
+        for w in (1280,):
+            label = f"{w} row panel"
+            ctx = browser.new_context(viewport={"width": w, "height": 860}, color_scheme="light")
+            ctx.add_init_script(fake_js(ICE))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            rowsel = lambda t: page.locator(".tr.row", has_text=t)
+            rowsel("Chase the plumber").locator("a.tl").click()
+            page.wait_for_selector("aside#sheet #sheet-title")
+            check(page.locator(".scrim").count() == 0, f"{label}: no scrim, the table stays live")
+            check("open" in (rowsel("Chase the plumber").get_attribute("class") or ""), f"{label}: the open row is marked in the table")
+            at = page.locator("#row-at").inner_text()
+            check(at.endswith(f" of {page.locator('.tr.row').count()}"), f"{label}: the bar says where the row sits ({at})")
+            # Another row from the table swaps the panel; it never closes.
+            rowsel("Sketch the lantern").locator("a.tl").click()
+            page.wait_for_function("document.getElementById('sheet-title')?.value.startsWith('Sketch the lantern')")
+            check(page.locator("aside#sheet").count() == 1 and "open" in (rowsel("Sketch the lantern").get_attribute("class") or ""), f"{label}: another row swaps the panel")
+            first = page.input_value("#sheet-title")
+            page.click("#row-next")
+            page.wait_for_function(f"document.getElementById('sheet-title')?.value !== {json.dumps(first)}")
+            second = page.input_value("#sheet-title")
+            check(second != first, f"{label}: the down arrow steps to the next row ({second[:30]})")
+            page.locator("#row-at").click()
+            page.keyboard.press("k")
+            page.wait_for_function(f"document.getElementById('sheet-title')?.value === {json.dumps(first)}")
+            check(True, f"{label}: K steps back up from the keyboard")
+            page.keyboard.press("j")
+            page.wait_for_function(f"document.getElementById('sheet-title')?.value === {json.dumps(second)}")
+            check(True, f"{label}: J steps down from the keyboard")
+            # Long text: read in full as markdown; a press opens a growing box; Esc puts it back.
+            rowsel("Rewrite the onboarding").locator("a.tl").click()
+            page.wait_for_selector("#p-resume_note-read")
+            title_h = page.locator("#sheet-title").bounding_box()["height"]
+            check(title_h > 40 and page.eval_on_selector("#sheet-title", "e => e.scrollHeight <= e.clientHeight + 2"), f"{label}: a long title wraps in full ({title_h}px)")
+            read = page.locator("#p-resume_note-read").inner_text()
+            check("Find it: onboarding copy wrap" in read, f"{label}: long text shows in full ({read!r})")
+            page.click("#p-resume_note-read")
+            page.wait_for_selector("textarea#p-resume_note:focus")
+            page.keyboard.type(" Extra words.")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#p-resume_note-read")
+            check(page.locator("aside#sheet").count() == 1 and "Extra words" not in page.locator("#p-resume_note-read").inner_text(), f"{label}: Esc cancels the edit and keeps the row open")
+            page.click("#p-resume_note-edit")
+            page.fill("#p-resume_note", "Stopped at **the second screen**.")
+            page.locator("#p-resume_note").blur()
+            page.wait_for_selector("#p-resume_note-read strong")
+            check(page.locator("#p-resume_note-read strong").inner_text() == "the second screen", f"{label}: markdown shows formatted after leaving the box")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.resume_note?.includes('**')")
+            check(True, f"{label}: the edit is kept")
+            # The body: one text under a hairline, no second Notes.
+            check(page.locator("aside#sheet label", has_text="Notes").count() == 0 and page.locator("aside#sheet .row-rule").count() == 1, f"{label}: the body sits under a hairline with no label")
+            page.click("#body-read")
+            page.fill("#body", "## Plan\n\nShip the **panel**.")
+            page.locator("#body").blur()
+            page.wait_for_selector("#body-read h2")
+            check(page.locator("#body-read").get_attribute("class").find("reading") >= 0, f"{label}: the body reads in the reading face")
+            # ICE on one line, its factors editable in place.
+            line = page.locator(".prop.ice").inner_text().replace("\n", " ")
+            check("=" in line and "impact" in line and "ease" in line and page.locator(".prop.ice input").count() == 3, f"{label}: ICE reads on one line ({line!r})")
+            check(page.locator('.props label[for="p-impact"]').count() == 0, f"{label}: the factors don't repeat as rows")
+            page.fill("#p-impact", "8")
+            page.locator("#p-impact").blur()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.impact === 8")
+            check(True, f"{label}: a factor edits where it sits")
+            audit(page, f"{label}")
+            page.screenshot(path=str(SHOTS / f"row-panel-{w}.png"))
+            # Centre for this view, then back to the side.
+            page.click("#open-as")
+            page.click("#open-centre")
+            page.wait_for_selector('#sheet[data-side="centre"]')
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+            check(sent.get("open_as") == "centre" and sent.get("view") == "v-open", f"{label}: Centre is kept on the view ({sent})")
+            page.click("#open-as")
+            page.click("#open-side")
+            page.wait_for_selector("aside#sheet")
+            check(True, f"{label}: and back to the side")
+            page.click("#sheet-close")
+            page.wait_for_selector("#sheet", state="detached")
+            check(page.locator(".tr.row.open").count() == 0, f"{label}: closing unmarks the row")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.

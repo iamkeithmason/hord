@@ -14,7 +14,8 @@ import { AreaScreen } from "@/screens/AreaScreen";
 import { CollectionScreen } from "@/screens/CollectionScreen";
 import { Home } from "@/screens/Home";
 import { PageScreen } from "@/screens/PageScreen";
-import { RecordSheet } from "@/screens/RecordSheet";
+import { RecordSheet, rowMode } from "@/screens/RecordSheet";
+import { useWide } from "@/lib/wide";
 import { SignIn } from "@/screens/SignIn";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Icon } from "@/components/icons";
@@ -41,6 +42,7 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const wide = useWide();
   // The screen's trail, title and add action. The add action itself sits in a ref, so a new closure each render
   // doesn't re-render the shell; only a change in what the header shows does.
   const [head, setHeadState] = useState<Head>({ trail: [] });
@@ -118,7 +120,7 @@ export default function App() {
   const go: Go = useCallback((to, opts) => {
     if (opts?.replace) history.replaceState({}, "", to); else history.pushState({}, "", to);
     setPath(here());
-    window.scrollTo(0, 0);
+    if (!opts?.keep) window.scrollTo(0, 0);
   }, []);
 
   const refreshOutline = useCallback(async () => { setOutline(await api<Outline>("outline")); }, []);
@@ -217,6 +219,15 @@ export default function App() {
   const onAdd = () => addRun.current?.();
   addRef.current = () => { if (head.add) onAdd(); };
 
+  // A row opens beside its table on a computer (HORD-46), so the table stays live; otherwise over it.
+  const panel = !!sheet && rowMode(sheet.col, wide) === "panel";
+  const rowSheet = sheet && (
+    <RecordSheet key={sheet.rec.id ?? "new"} rec={sheet.rec} col={sheet.col}
+      onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")}
+      onCol={(c) => { cols.current.set(c.slug, c); setSheet((s) => s && { ...s, col: c }); }}
+      onClose={(kept, slug) => { setSheet(null); if (kept) setVersion((v) => v + 1); go(`/c/${slug}`, { keep: true }); }} />
+  );
+
   let screen = null;
   if (base?.kind === "home") screen = <Home key={path} />;
   else if (base?.kind === "collection") screen = <CollectionScreen key={base.slug} slug={base.slug} version={version} onNew={() => go("/r/new")} />;
@@ -232,10 +243,11 @@ export default function App() {
       <TooltipProvider delayDuration={400}>
         <a className="skip" href="#main">Skip to content</a>
         <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} onShortcuts={() => setKeysOpen(true)} onPalette={() => setPalette(true)} />
-        <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}`} id="home">
+        <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}${sheet && panel ? " panel-open" : ""}`} id="home">
           {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
           {!current.home && treeOpen && <Tree here={current} onFold={toggleTree} />}
           <div className="page-col">{screen}</div>
+          {sheet && panel && rowSheet}
         </div>
         <TabBar head={head} onAreas={() => setDrawer(true)} onAdd={onAdd} />
         <Palette open={palette} onOpenChange={setPalette} addLabel={head.add?.label} onAdd={onAdd} onShortcuts={() => setKeysOpen(true)} />
@@ -246,11 +258,7 @@ export default function App() {
             <Nav current={current} onPick={() => setDrawer(false)} onSignOut={signOut} />
           </SheetContent>
         </Sheet>
-        {sheet && (
-          <RecordSheet key={sheet.rec.id ?? "new"} rec={sheet.rec} col={sheet.col}
-            onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")}
-            onClose={(kept, slug) => { setSheet(null); if (kept) setVersion((v) => v + 1); go(`/c/${slug}`); }} />
-        )}
+        {sheet && !panel && rowSheet}
         <div id="toast" className={note?.error ? "toast err-toast" : "toast"} role={note?.error ? "alert" : "status"} hidden={!note}>
           <span className="msg">{note?.text}</span>
           {note?.undo && <button type="button" id="toast-undo" onClick={undo}>Undo</button>}

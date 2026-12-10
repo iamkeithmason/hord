@@ -1,30 +1,52 @@
-// A table row, opened in a sheet: full screen on a phone; from 900 px a dialog in the centre or a panel at the side,
-// as the table's current view says (open_as, centre by default). Every change autosaves.
-import { useEffect, useMemo, useRef, useState } from "react";
+// A table row, opened (HORD-46, 10 Dec). On a computer it opens as a panel beside the table, in the page's flow: the
+// table narrows and stays live, and another row, or up and down in the panel's bar, swaps the row without closing it.
+// A view may ask for the centre instead (a dialog). On a phone it fills the screen. Every change autosaves.
+// Inside: the title wraps in full; short properties sit as rows, ICE on one line; long text reads as markdown in a
+// full-width block and turns into a growing box while edited; the body sits under a hairline in the reading face.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { longDate, stamp } from "@/lib/dates";
 import { pillTone, valueOf } from "@/lib/model";
+import { useNav } from "@/lib/nav";
+import { rowChanged, rowOrder } from "@/lib/rows";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Collection, PropDef, Rec } from "@/lib/types";
+import { useWide } from "@/lib/wide";
 import { Icon, Pill, Stone } from "@/components/icons";
+import { Md } from "@/components/Md";
 import { DayPicker, OptionList } from "@/components/Pickers";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
+export type RowMode = "panel" | "centre" | "phone";
+
+// How this table's rows open here: its current view decides on a computer (side unless it asks for the centre).
+export function rowMode(col: Collection, wide: boolean): RowMode {
+  return !wide ? "phone" : currentView(col)?.config?.open_as === "centre" ? "centre" : "panel";
+}
+function currentView(col: Collection) {
+  const saved = local.get(`view.${col.slug}`);
+  return col.views.find((v) => v.id === saved) ?? col.views[0];
+}
+
+export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   rec: Rec; col: Collection; onClose: (kept: boolean, slug: string, id: string | null) => void; onSignedOut: () => void;
+  onCol: (c: Collection) => void;
 }) {
-  const { toast } = useApp();
+  const { toast, fail } = useApp();
+  const { go } = useNav();
+  const wide = useWide();
+  const mode = rowMode(col, wide);
   const [rec, setRec] = useState(first);
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
-  const [wide] = useState(() => matchMedia("(min-width: 900px)").matches);
-  const side = openAs(col);
   const state = useRef({ id: first.id, rec: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const editing = useRef(0); // long fields open for editing: Esc then cancels the edit, not the row
 
   const saver = useMemo(() => new Saver(
     async (patch: Patch) => {
@@ -35,8 +57,10 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
         const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title: patch.title ?? s.rec.title, properties: clean, body: patch.body ?? s.rec.body ?? "" }] });
         s.id = made.id; s.rec = made;
         history.replaceState({}, "", `/r/${made.id}`);
+        rowChanged(made, true);
       } else {
         s.rec = await api<Rec>("update", { id: s.id, ...patch });
+        rowChanged(s.rec);
       }
       // Worked-out values (a product, a short id) change on the server: show the new ones.
       for (const p of col.schema) if (p.type === "product" || p.type === "unique_id") {
@@ -48,14 +72,48 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
     (e) => { if (e instanceof SignedOut) { onSignedOut(); return true; } return false; },
   ), []);
 
+  // Boxes grow to their text, again whenever the panel's width changes.
   useEffect(() => {
-    for (const t of sheetRef.current?.querySelectorAll("textarea") ?? []) grow(t as HTMLTextAreaElement);
+    const all = () => { for (const t of boxRef.current?.querySelectorAll("textarea") ?? []) grow(t as HTMLTextAreaElement); };
+    all();
     if (!rec.id) titleRef.current?.focus();
+    const ro = new ResizeObserver(all);
+    if (boxRef.current) ro.observe(boxRef.current);
     const away = () => { if (document.visibilityState === "hidden") saver.flush(); };
     document.addEventListener("visibilitychange", away);
-    return () => document.removeEventListener("visibilitychange", away);
-  }, [rec]);
-  useEffect(() => () => { saver.flush(); }, []); // leaving by the back button still keeps the last change
+    return () => { ro.disconnect(); document.removeEventListener("visibilitychange", away); };
+  }, [rec, mode]);
+  useEffect(() => () => { saver.flush(); }, []); // leaving by the back button, or for the next row, still keeps the last change
+
+  // Up and down the table's rows, in the order it shows them.
+  const [ids, setIds] = useState(() => rowOrder(col.slug));
+  useEffect(() => {
+    const on = () => setIds(rowOrder(col.slug));
+    addEventListener("hord:rows", on); return () => removeEventListener("hord:rows", on);
+  }, [col.slug]);
+  const at = rec.id ? ids.indexOf(rec.id) : -1;
+  const step = async (by: number) => {
+    const next = ids[at + by];
+    if (!next) return;
+    await saver.flush();
+    go(`/r/${next}`, { keep: true });
+  };
+
+  // From the keyboard (teardown note, 10 Dec): J and K, or Alt with the arrows (which also works while writing).
+  useEffect(() => {
+    const down = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+      const t = e.target as HTMLElement;
+      const typing = !!t.closest("input, textarea, select, [contenteditable=true], [role=menu], [role=listbox], [role=dialog]:not(#sheet)");
+      const by = e.altKey && (e.key === "ArrowDown" || e.key === "ArrowUp") ? (e.key === "ArrowDown" ? 1 : -1)
+        : !e.altKey && !typing && (e.key === "j" || e.key === "k") ? (e.key === "j" ? 1 : -1) : 0;
+      if (!by) return;
+      e.preventDefault();
+      step(by);
+    };
+    document.addEventListener("keydown", down);
+    return () => document.removeEventListener("keydown", down);
+  });
 
   async function close() {
     if (!state.current.id && saver.patch && !(saver.patch.title ?? "").trim()) saver.drop(); // an unnamed new record is simply dropped
@@ -76,26 +134,53 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
     else setRec({ ...state.current.rec });
   }
 
+  // Side or centre, for this view (Keith, 10 Dec: a per-view choice, side by default).
+  const view = currentView(col);
+  async function openAs(where: string) {
+    if (!view || view.id === "all" || where === (mode === "centre" ? "centre" : "side")) return;
+    try {
+      const v = await api<typeof view>("view", { collection: col.slug, op: "update", view: view.id, open_as: where });
+      onCol({ ...col, views: col.views.map((x) => (x.id === v.id ? v : x)) });
+    } catch (e) { fail(e); }
+  }
+
   const props = col.schema.filter((p) => p.type !== "title");
-  // A kept row folds the properties it leaves empty behind one line (HORD-37), so Notes sits higher. Decided when the
-  // row opens, so a field never vanishes while it is being filled in.
-  const [emptyKeys] = useState(() => new Set(first.id ? props.filter((p) => EDITABLE.includes(p.type) && isEmpty(valueOf(first, p))).map((p) => p.key) : []));
+  const product = props.find((p) => p.type === "product");
+  const factors = (product?.of ?? []).map((k) => props.find((p) => p.key === k)).filter((p): p is PropDef => !!p && p.type === "number");
+  const shortId = props.find((p) => p.type === "unique_id");
+  const created = props.find((p) => p.type === "created_time");
+  const edited = props.find((p) => p.type === "last_edited_time");
+  const listed = props.filter((p) => !factors.includes(p) && p !== shortId && p !== created && p !== edited);
+  // A kept row folds the properties it leaves empty behind one line (HORD-37). Decided when the row opens, so a field
+  // never vanishes while it is being filled in.
+  const [emptyKeys] = useState(() => new Set(first.id ? listed.filter((p) => EDITABLE.includes(p.type) && isEmpty(valueOf(first, p))).map((p) => p.key) : []));
   const [showEmpty, setShowEmpty] = useState(false);
-  const filled = props.filter((p) => !emptyKeys.has(p.key));
-  const empty = props.filter((p) => emptyKeys.has(p.key));
+  const short = (p: PropDef) => p.type !== "text";
+  const filled = listed.filter((p) => !emptyKeys.has(p.key));
+  const empty = listed.filter((p) => emptyKeys.has(p.key));
   const sp = col.schema.find((p) => p.type === "status");
   const current = sp ? rec.properties?.[sp.name] : null;
   const isClosed = sp?.options?.find((o) => o.name === current)?.group === "complete";
 
-  const propEl = (p: PropDef) => {
+  const propEl = (p: PropDef): ReactNode => {
     const id = `p-${p.key}`;
     const v = valueOf(rec, p);
     const lab = <label htmlFor={id}>{p.name}</label>;
-    if (p.type === "created_time" || p.type === "last_edited_time") {
-      return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{v ? stamp(v) : "when kept"}</span></div>;
+    if (p === product) {
+      return (
+        <div key={p.key} className="prop ice"><span className="k">{p.name}</span>
+          <span className="ice-v"><span className="ice-n" id={id}>{v ?? "–"}</span>
+            {factors.length > 0 && <span className="ice-f"><span aria-hidden="true">=</span>{factors.map((f, i) => (
+              <span key={f.key} className="ice-x">{i > 0 && <span aria-hidden="true">×</span>}
+                <Factor p={f} v={valueOf(rec, f)} onChange={(n) => saver.change(`p.${f.key}`, n, 1200)} onLeave={() => saver.flush()} />
+              </span>))}</span>}
+          </span>
+        </div>
+      );
     }
-    if (p.type === "product" || p.type === "unique_id") {
-      return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{v ?? (p.type === "unique_id" ? "when kept" : "–")}</span></div>;
+    if (p.type === "product" || p.type === "unique_id" || p.type === "created_time" || p.type === "last_edited_time") {
+      const text = p.type === "created_time" || p.type === "last_edited_time" ? (v ? stamp(v) : "when kept") : v ?? (p.type === "unique_id" ? "when kept" : "–");
+      return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{text}</span></div>;
     }
     if (p.type === "select" || p.type === "status" || p.type === "date") {
       return <PickProp key={`${p.key}:${v ?? ""}`} p={p} col={col} v={v ?? ""} onPick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
@@ -105,48 +190,154 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut }: {
         onInput={(e) => { const t = e.currentTarget.value; saver.change(`p.${p.key}`, t === "" ? null : Number(t), 1200); }} onBlur={() => saver.flush()} /></div>;
     }
     if (p.type === "url") return <UrlProp key={p.key} p={p} v={v} saver={saver} />;
-    return <div key={p.key} className="prop">{lab}<textarea id={id} rows={1} placeholder="Empty" defaultValue={v ?? ""}
-      onInput={(e) => { grow(e.currentTarget); saver.change(`p.${p.key}`, e.currentTarget.value || null, 1200); }} onBlur={() => saver.flush()} /></div>;
+    return <LongText key={p.key} id={id} label={p.name} value={v ?? ""} editing={editing}
+      onChange={(t) => saver.change(`p.${p.key}`, t || null, 1200)} onLeave={() => saver.flush()} />;
   };
+  // Short properties sit together as rows; each long one takes the full width below them.
+  const lay = (list: PropDef[]) => {
+    const rows = list.filter(short), longs = list.filter((p) => !short(p));
+    return <>{rows.length > 0 && <div className="props">{rows.map(propEl)}</div>}{longs.map(propEl)}</>;
+  };
+  const madeAt = created && valueOf(rec, created), editedAt = edited && valueOf(rec, edited);
+  const times = [created && `${created.name} ${madeAt ? stamp(madeAt) : "when kept"}`,
+    edited && rec.id && editedAt && `${edited.name.toLowerCase()} ${stamp(editedAt)}`].filter(Boolean);
 
+  const bar = (
+    <div className="sheet-bar">
+      <button type="button" className="icon-btn" id="sheet-close" aria-label="Close" onClick={close}>
+        <Icon name={mode === "panel" ? "caret-double-right" : mode === "centre" ? "x" : "arrow-left"} /></button>
+      {rec.id && at >= 0 && <span className="row-step">
+        <button type="button" className="icon-btn" id="row-prev" aria-label="Previous row" disabled={at <= 0} onClick={() => step(-1)}><Icon name="arrow-up" /></button>
+        <button type="button" className="icon-btn" id="row-next" aria-label="Next row" disabled={at >= ids.length - 1} onClick={() => step(1)}><Icon name="arrow-down" /></button>
+        <span className="row-at" id="row-at">{at + 1} of {ids.length}</span>
+      </span>}
+      <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
+      {mode !== "phone" && view && view.id !== "all" && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="word-btn" id="open-as" aria-label={`Rows open ${mode === "centre" ? "in the centre" : "at the side"}; change`}>
+              {mode === "centre" ? "Centre" : "Side"}<Icon name="caret-down" /></button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" id="open-as-menu">
+            <DropdownMenuRadioGroup value={mode === "centre" ? "centre" : "side"} onValueChange={openAs}>
+              <DropdownMenuRadioItem value="side" id="open-side">Open rows at the side</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="centre" id="open-centre">Open rows in the centre</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
+
+  const body = (
+    <div className="sheet-body" key={rec.id ?? "new"} ref={boxRef}>
+      <p className="row-crumb"><Stone name={col.icon} /><span>{col.name}</span>
+        {shortId && rec.properties?.[shortId.name] && <><span aria-hidden="true">·</span><span id={`p-${shortId.key}`}>{rec.properties[shortId.name]}</span></>}</p>
+      <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={rec.title}
+        aria-label={col.schema.find((p) => p.type === "title")?.name ?? "Title"} placeholder={rec.id ? undefined : "What's worth keeping?"}
+        onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
+      {lay(filled)}
+      {empty.length > 0 && (
+        <Collapsible open={showEmpty} onOpenChange={setShowEmpty} className="props-fold">
+          <CollapsibleContent forceMount className="props-more">{lay(empty)}</CollapsibleContent>
+          <CollapsibleTrigger className="props-toggle" id="props-toggle">
+            <Icon name={showEmpty ? "caret-up" : "caret-down"} />
+            {showEmpty ? "Hide empty properties" : `${empty.length} empty ${empty.length === 1 ? "property" : "properties"}`}
+          </CollapsibleTrigger>
+        </Collapsible>
+      )}
+      {times.length > 0 && <p className="row-times" id="row-times">{times.join(" · ")}</p>}
+      <hr className="row-rule" />
+      <LongText id="body" label="Text" hideLabel value={rec.body ?? ""} editing={editing} startOpen={!rec.id} reading
+        onChange={(t) => saver.change("body", t, 1500)} onLeave={() => saver.flush()} />
+      {sp && <div className="closers">
+        {isClosed
+          ? <Button variant="secondary" onClick={() => setStatus(sp, (sp.options!.find((o) => o.group === "todo") ?? sp.options![0]).name, "Reopened.", false)}>Reopen</Button>
+          : sp.options!.filter((o) => o.group === "complete").map((o, i) => (
+            <Button key={o.name} variant={i === 0 ? "default" : "secondary"} onClick={() => setStatus(sp, o.name, `Kept. Marked ${o.name}.`, true)}>{o.name}</Button>
+          ))}
+      </div>}
+      {!rec.id && <p className="note">It's kept as soon as it has a name.</p>}
+    </div>
+  );
+
+  if (mode === "panel") {
+    // Not a dialog: the table beside it stays live. Esc closes it, unless a long field is being edited.
+    const keys = (e: KeyboardEvent) => { if (e.key === "Escape" && !editing.current && !e.defaultPrevented) { e.preventDefault(); close(); } };
+    return (
+      <aside className="row-panel" id="sheet" aria-label={rec.title || "New row"} onKeyDown={keys}>
+        {bar}{body}
+      </aside>
+    );
+  }
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
-      <SheetContent side={side === "side" ? "right" : "centre"} id="sheet" overlayClassName="sheet-scrim" aria-describedby={undefined} ref={sheetRef}
-        onOpenAutoFocus={(e) => { if (rec.id) e.preventDefault(); }}>
+      <SheetContent side={mode === "centre" ? "centre" : "right"} id="sheet" overlayClassName="sheet-scrim" aria-describedby={undefined}
+        onOpenAutoFocus={(e) => { if (rec.id) e.preventDefault(); }}
+        onEscapeKeyDown={(e) => { if (editing.current) e.preventDefault(); }}>
         <SheetTitle className="sr-only">{rec.title || "New record"}</SheetTitle>
-        <div className="sheet-bar">
-          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon name={wide ? "x" : "arrow-left"} /></button>
-          <span className="crumb"><Stone name={col.icon} />{col.name}</span>
-          <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
-        </div>
-        <div className="sheet-body" key={rec.id ?? "new"}>
-          <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={rec.title}
-            aria-label={col.schema.find((p) => p.type === "title")?.name ?? "Title"} placeholder={rec.id ? undefined : "What's worth keeping?"}
-            onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
-          <Collapsible className="props" open={showEmpty} onOpenChange={setShowEmpty}>
-            {filled.map(propEl)}
-            {empty.length > 0 && <>
-              <CollapsibleContent forceMount className="props-more">{empty.map(propEl)}</CollapsibleContent>
-              <CollapsibleTrigger className="props-toggle" id="props-toggle">
-                <Icon name={showEmpty ? "caret-up" : "caret-down"} />
-                {showEmpty ? "Hide empty properties" : `${empty.length} empty ${empty.length === 1 ? "property" : "properties"}`}
-              </CollapsibleTrigger>
-            </>}
-          </Collapsible>
-          <label htmlFor="body">Notes</label>
-          <textarea className="body-in" id="body" placeholder="Write in markdown" defaultValue={rec.body ?? ""}
-            onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
-          {sp && <div className="closers">
-            {isClosed
-              ? <Button variant="secondary" onClick={() => setStatus(sp, (sp.options!.find((o) => o.group === "todo") ?? sp.options![0]).name, "Reopened.", false)}>Reopen</Button>
-              : sp.options!.filter((o) => o.group === "complete").map((o, i) => (
-                <Button key={o.name} variant={i === 0 ? "default" : "secondary"} onClick={() => setStatus(sp, o.name, `Kept. Marked ${o.name}.`, true)}>{o.name}</Button>
-              ))}
-          </div>}
-          {!rec.id && <p className="note">It's kept as soon as it has a name.</p>}
-        </div>
+        {bar}{body}
       </SheetContent>
     </Sheet>
+  );
+}
+
+// A long text: read as markdown in a full-width block; a press on it (or its name) opens a box that grows with the
+// text. Leaving the box keeps it and shows it formatted again; Esc puts back what was there and closes the box.
+function LongText({ id, label, value, onChange, onLeave, editing, hideLabel, startOpen, reading }: {
+  id: string; label: string; value: string; onChange: (t: string) => void; onLeave: () => void;
+  editing: { current: number }; hideLabel?: boolean; startOpen?: boolean; reading?: boolean;
+}) {
+  const [open, setOpen] = useState(!!startOpen);
+  const [text, setText] = useState(value);
+  const before = useRef(value);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    editing.current++;
+    const t = box.current;
+    if (t) { grow(t); if (!startOpen) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+    return () => { editing.current--; };
+  }, [open]);
+  const start = () => { before.current = text; setOpen(true); };
+  const leave = () => { onLeave(); setOpen(false); };
+  return (
+    <div className={`long${reading ? " long-body" : ""}`}>
+      {!hideLabel && <button type="button" className="long-k" id={`${id}-edit`} aria-label={`Edit ${label}`} aria-expanded={open} onClick={() => (open ? box.current?.focus() : start())}>
+        {label}<Icon name="pencil-simple" /></button>}
+      {open ? <>
+        <textarea ref={box} id={id} className={reading ? "body-in" : "long-in"} aria-label={label} defaultValue={text}
+          placeholder={reading ? "Write in markdown" : "Empty"}
+          onInput={(e) => { grow(e.currentTarget); setText(e.currentTarget.value); onChange(e.currentTarget.value); }}
+          onBlur={leave}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.preventDefault(); e.stopPropagation();
+            if (text !== before.current) { setText(before.current); onChange(before.current); }
+            leave();
+          }} />
+        <span className="long-hint" aria-hidden="true">Markdown. Shows formatted when you leave the box. Esc to cancel.</span>
+      </> : text.trim()
+        ? <div className={`long-v${reading ? " reading" : ""}`} id={`${id}-read`}
+          onClick={(e) => { if (!(e.target as HTMLElement).closest("a") && !getSelection()?.toString()) start(); }}>
+          <Md text={text} />
+          {hideLabel && <button type="button" className="word-btn long-edit" id={`${id}-edit`} onClick={start}><Icon name="pencil-simple" />Edit text</button>}
+        </div>
+        : <button type="button" className="long-empty" id={`${id}-read`} onClick={start}>{reading ? "Add text" : "Empty"}</button>}
+    </div>
+  );
+}
+
+// One factor of a worked-out number (ICE = Impact × Confidence × Ease), editable where it sits in the line.
+function Factor({ p, v, onChange, onLeave }: { p: PropDef; v: unknown; onChange: (n: number | null) => void; onLeave: () => void }) {
+  const [w, setW] = useState(String(v ?? "").length || 1);
+  return (
+    <label className="ice-fac">
+      <input id={`p-${p.key}`} type="number" inputMode="decimal" step="any" defaultValue={v === undefined || v === null ? "" : String(v)} placeholder="–"
+        style={{ width: `${w + 1}ch` }}
+        onInput={(e) => { const t = e.currentTarget.value; setW(t.length || 1); onChange(t === "" ? null : Number(t)); }} onBlur={onLeave} />
+      <span>{p.name.toLowerCase()}</span>
+    </label>
   );
 }
 
@@ -198,10 +389,3 @@ function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Sa
 
 const EDITABLE = ["text", "number", "select", "status", "date", "url"];
 const isEmpty = (v: unknown) => v === undefined || v === null || v === "";
-
-// The current view of the row's table (the one last picked there) decides how its rows open.
-function openAs(col: Collection): "centre" | "side" {
-  const saved = local.get(`view.${col.slug}`);
-  const view = col.views.find((v) => v.id === saved) ?? col.views[0];
-  return view?.config?.open_as === "side" ? "side" : "centre";
-}

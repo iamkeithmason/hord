@@ -7,7 +7,8 @@
 //   /new-page?area=<slug>&parent=<id>   a new page, kept once it has a name
 import { createContext, useContext, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
-export type Go = (path: string, opts?: { replace?: boolean }) => void;
+// keep: stay where the page is scrolled (a row opening beside its table, HORD-46).
+export type Go = (path: string, opts?: { replace?: boolean; keep?: boolean }) => void;
 export const NavContext = createContext<{ path: string; go: Go }>({ path: "/", go: () => {} });
 export const useNav = () => useContext(NavContext);
 

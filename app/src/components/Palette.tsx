@@ -91,7 +91,9 @@ export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange:
     ["Arrows", "Move between cells in a table"],
     ["Home, End", "First or last cell in a row"],
     ["Enter", "Open the row or edit the cell"],
-    ["Escape", "Leave a cell's editor, close a menu"],
+    ["Escape", "Leave a cell's editor, close a menu or the open row"],
+    ["J, K", "Next or previous row, with a row open"],
+    ["Alt ↓, Alt ↑", "Next or previous row, even while writing in it"],
   ];
   const writing: [string, string][] = [
     ["# Heading", "A heading (## and ### for smaller ones)"],

@@ -5,7 +5,7 @@ export interface View { id: string; name: string; kind: "table" | "board"; posit
 export interface ViewConfig {
   columns?: string[]; filter?: Clause[]; sort?: { key: string; dir?: string }[];
   group_by?: string; group_order?: string[]; rank?: string;
-  // How a row opens on a computer: a dialog in the centre (the default, as Keith sets Notion) or a panel at the side.
+  // How a row opens on a computer: a panel beside the table (the default since HORD-46, 10 Dec) or a dialog in the centre.
   open_as?: "centre" | "side";
   // Column widths in pixels for this view, dragged from a header's edge (HORD-40); a column not listed keeps the usual width.
   widths?: Record<string, number>;
