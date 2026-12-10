@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -210,4 +210,15 @@ Deno.test("convertValue: into and out of tags and tickboxes", () => {
   assertEquals(convertValue(["Design", "Work"], "select"), undefined);
   assertEquals(convertValue("yes", "checkbox"), true);
   assertEquals(convertValue("maybe", "checkbox"), undefined);
+});
+
+Deno.test("an option renamed in a view's group order and filters (HORD-49)", () => {
+  const cfg = { group_by: "project", group_order: ["Garden", "Home"], filter: [{ key: "project", op: "in", value: ["Garden", "Work"] }, { key: "status", op: "is", value: "Garden" }] };
+  const out = renameInView(cfg, "project", "Garden", "Allotment");
+  assertEquals(out.group_order, ["Allotment", "Home"]);
+  assertEquals(out.filter[0].value, ["Allotment", "Work"]);
+  assertEquals(out.filter[1].value, "Garden");
+  assertEquals(renameInView({ filter: [{ key: "tags", op: "has_any", value: "Shed" }] }, "tags", "Shed", "Hut").filter[0].value, "Hut");
+  assertEquals(renameInView({ sort: [] }, "project", "Garden", "Allotment"), null);
+  assertEquals(renameInView({ group_by: "status", group_order: ["Garden"] }, "project", "Garden", "Allotment"), null);
 });

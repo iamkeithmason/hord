@@ -102,7 +102,7 @@ export const columns = (c: Collection, v: View) => (v.config?.columns ?? c.schem
 
 // An option's pill tint (HORD-45). A status takes its tint from what it means (to do, under way, waiting, done);
 // a select's options take the earth tints in turn, so the same option always wears the same tint.
-const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
+export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
 export function pillTone(c: Collection, p: PropDef, value: string | undefined | null): string {
   if (!value) return "";
   if (p.type === "status") {
@@ -110,5 +110,6 @@ export function pillTone(c: Collection, p: PropDef, value: string | undefined | 
     return mark === "done" ? "moss" : mark === "hollow" ? "amber" : mark === "todo" ? "stone" : "rose";
   }
   const i = (p.options ?? []).findIndex((o) => o.name === value);
-  return TINTS[(i < 0 ? 7 : i) % TINTS.length];
+  const tint = p.options?.[i]?.tint; // chosen in the option editor (HORD-49); otherwise by place
+  return tint && TINTS.includes(tint) ? tint : TINTS[(i < 0 ? 7 : i) % TINTS.length];
 }

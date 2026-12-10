@@ -1,6 +1,8 @@
 // Columns (HORD-4): Keith shapes a table's columns from its header in the app. Kept apart from store.ts so the store
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
-import { columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef } from "./model.ts";
+import {
+  columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
+} from "./model.ts";
 import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./store.ts";
 
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
@@ -12,6 +14,7 @@ const WITH_OPTIONS = ["select", "multi_select"];
 export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
+  to?: string; tint?: string | null; names?: string[];
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -144,6 +147,58 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, option: name };
   }
 
+  // Shape a select's or tags column's options from its picker (HORD-49): rename (rows and views follow), recolour, reorder.
+  if (args.op === "option_rename" || args.op === "option_tint" || args.op === "option_order") {
+    const p = find(args.key);
+    if (!WITH_OPTIONS.includes(p.type)) throw new HordError(`Only a select or tags column's options change here; ${p.name} is a ${p.type}.`);
+    const opts = p.options ?? [];
+    const save = async (def: PropDef, detail: unknown) => {
+      schema[schema.indexOf(p)] = def;
+      await saveSchema(c, schema);
+      await logEvent(who, args.op!, null, c.id, detail);
+      return { collection: c.slug, column: def };
+    };
+    if (args.op === "option_order") {
+      const names = Array.isArray(args.names) ? args.names.map(String) : [];
+      const same = names.length === opts.length && new Set(names).size === names.length && names.every((n) => opts.some((o) => o.name === n));
+      if (!same) throw new HordError("A new order has the same options, each once.");
+      return save({ ...p, options: names.map((n) => opts.find((o) => o.name === n)!) }, { key: p.key });
+    }
+    const o = opts.find((x) => x.name === args.name);
+    if (!o) throw new HordError(`"${args.name}" isn't an option for ${p.name}.`, "not_found");
+    if (args.op === "option_tint") {
+      if (args.tint !== null && !TINTS.includes(String(args.tint))) throw new HordError(`An option's colour is one of: ${TINTS.join(", ")}.`);
+      const next = { ...o };
+      if (args.tint === null) delete next.tint; else next.tint = String(args.tint);
+      return save({ ...p, options: opts.map((x) => (x === o ? next : x)) }, { key: p.key, name: o.name, tint: args.tint });
+    }
+    const to = String(args.to ?? "").trim().slice(0, 60);
+    if (!to) throw new HordError("An option needs a name.");
+    if (to === o.name) return { collection: c.slug, column: p };
+    if (opts.some((x) => x !== o && fold(x.name) === fold(to))) throw new HordError(`${p.name} already has an option called ${to}.`);
+    const def: PropDef = { ...p, options: opts.map((x) => (x === o ? { ...x, name: to } : x)) };
+    const from = o.name;
+    // The option's new name reaches every row that holds it and every view that groups or filters by it, all at once.
+    await sql.begin(async (tx: any) => {
+      await tx`update hord.collections set schema = ${sql.json(schema.map((x) => (x === p ? def : x)) as any)}, updated_at = now() where id = ${c.id}`;
+      if (p.type === "select") {
+        await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, to_jsonb(${to}::text))
+          where collection_id = ${c.id} and props->>${p.key} = ${from}`;
+      } else {
+        await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, (select jsonb_agg(case when e = ${from} then ${to} else e end)
+            from jsonb_array_elements_text(props->${p.key}) e))
+          where collection_id = ${c.id} and jsonb_typeof(props->${p.key}) = 'array' and props->${p.key} ? ${from}`;
+      }
+      for (const v of views) {
+        const cfg = renameInView(v.config, p.key, from, to);
+        if (cfg) await tx`update hord.views set config = ${sql.json(cfg)} where id = ${v.id}`;
+      }
+    });
+    schema[schema.indexOf(p)] = def;
+    await logEvent(who, "option_rename", null, c.id, { key: p.key, from, to });
+    return { collection: c.slug, column: def, from, to };
+  }
+
   if (args.op === "retype") {
     const p = find(args.key);
     const type = String(args.type ?? "");
@@ -176,7 +231,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, retype, move, order, width, option, hide or show.");
+  throw new HordError("op is add, rename, retype, move, order, width, option, option_rename, option_tint, option_order, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {

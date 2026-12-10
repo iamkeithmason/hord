@@ -9,7 +9,7 @@ import { useApp } from "@/lib/app";
 import { longDate, stamp } from "@/lib/dates";
 import { pillTone, valueOf } from "@/lib/model";
 import { useNav } from "@/lib/nav";
-import { rowChanged, rowOrder } from "@/lib/rows";
+import { optionsChanged, rowChanged, rowOrder } from "@/lib/rows";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Collection, PropDef, Rec } from "@/lib/types";
 import { useWide } from "@/lib/wide";
@@ -369,7 +369,8 @@ function PickProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
         <PopoverContent className={p.type === "date" ? "day-pop" : "opt-pop"} id={`${id}-pick`}>
           {p.type === "date"
             ? <DayPicker value={value} label={p.name} onPick={pick} onCancel={() => setOpen(false)} />
-            : <OptionList p={p} col={col} value={value} onPick={pick} onCreate={p.type === "select" ? create : undefined} />}
+            : <OptionList p={p} col={col} value={value} onPick={pick} onCreate={p.type === "select" ? create : undefined}
+                onColumn={p.type === "select" ? (def, r) => { setP(def); if (r && value === r.from) setValue(r.to); optionsChanged(col.slug); } : undefined} />}
         </PopoverContent>
       </Popover>
     </div>
@@ -416,7 +417,8 @@ function TagsProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
           </button>
         </PopoverTrigger>
         <PopoverContent className="opt-pop" id={`${id}-pick`}>
-          <OptionList p={p} col={col} value="" picked={tags} onPick={toggle} onCreate={create} />
+          <OptionList p={p} col={col} value="" picked={tags} onPick={toggle} onCreate={create}
+            onColumn={(def, r) => { setP(def); if (r) setTags((x) => x.map((n) => (n === r.from ? r.to : n))); optionsChanged(col.slug); }} />
         </PopoverContent>
       </Popover>
     </div>

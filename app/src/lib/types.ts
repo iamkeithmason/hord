@@ -1,5 +1,5 @@
 export type Group = "todo" | "in_progress" | "complete";
-export interface Option { name: string; group?: Group; mark?: string }
+export interface Option { name: string; group?: Group; mark?: string; tint?: string }
 export interface PropDef { key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string }
 export interface View { id: string; name: string; kind: "table" | "board"; position?: number; config: ViewConfig }
 export interface ViewConfig {

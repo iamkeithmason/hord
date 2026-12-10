@@ -3,15 +3,15 @@
 // picker beside the cell (HORD-35): an option list to type into, or a day field with a month grid.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { Collection, PropDef } from "@/lib/types";
-import { DayPicker, OptionList } from "./Pickers";
+import { DayPicker, OptionList, type OnColumn } from "./Pickers";
 import { Icon } from "./icons";
 import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
 export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url"];
 
-export function EditCell({ p, col, value, label, className = "", onSave, onCreate, children }: {
+export function EditCell({ p, col, value, label, className = "", onSave, onCreate, onColumn, children }: {
   p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>;
-  onCreate?: (name: string, picked?: string[]) => Promise<void>; children: ReactNode;
+  onCreate?: (name: string, picked?: string[]) => Promise<void>; onColumn?: OnColumn; children: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -103,6 +103,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
         <PopoverContent className="opt-pop" id="cell-pick" aria-label={label} onCloseAutoFocus={(e) => e.preventDefault()}
           onEscapeKeyDown={() => { escaped.current = true; }}>
           <OptionList p={p} col={col} value="" picked={picked}
+            onColumn={onColumn && ((def, r) => { if (r) setPicked((x) => x.map((n) => (n === r.from ? r.to : n))); onColumn(def, r); })}
             onPick={(name) => name && setPicked((x) => (x.includes(name) ? x.filter((y) => y !== name) : [...x, name]))}
             onCreate={onCreate && (async (name) => {
               done.current = true; setEditing(false); requestAnimationFrame(() => btn.current?.focus()); await onCreate(name, picked);
@@ -132,7 +133,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
           onCloseAutoFocus={(e) => e.preventDefault()}>
           {p.type === "date"
             ? <DayPicker value={raw} label={label} onPick={pick} onCancel={cancel} />
-            : <OptionList p={p} col={col} value={raw} onPick={pick} onCreate={onCreate && (async (name) => {
+            : <OptionList p={p} col={col} value={raw} onPick={pick} onColumn={onColumn} onCreate={onCreate && (async (name) => {
                 done.current = true; setEditing(false); requestAnimationFrame(() => btn.current?.focus()); await onCreate(name);
               })} />}
         </PopoverContent>

@@ -157,7 +157,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       setRows(swap); setClosed(swap);
     };
     addEventListener("hord:row", on);
-    return () => removeEventListener("hord:row", on);
+    // Options shaped from the panel (HORD-49): the column and its rows load again.
+    const opts = (e: Event) => { if (col && (e as CustomEvent<{ slug: string }>).detail.slug === col.slug) columnsChanged().catch(fail); };
+    addEventListener("hord:options", opts);
+    return () => { removeEventListener("hord:row", on); removeEventListener("hord:options", opts); };
   }, [col, view]);
 
   // Keith folds a group away from its heading (9 Dec); each view remembers which groups are folded.
@@ -327,11 +330,25 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     } catch (e) { fail(e); }
   }
 
+  // An option renamed, recoloured or moved from a cell's picker (HORD-49): the column takes its new options and the
+  // rows that held a renamed option show its new name (the server has changed them already).
+  const optionsEdited = (p: PropDef) => (def: PropDef, r?: { from: string; to: string }) => {
+    setCol((c) => c && { ...c, schema: c.schema.map((x) => (x.key === p.key ? def : x)) });
+    if (!r) return;
+    const swap = (list: Rec[] | null) => list && list.map((x) => {
+      const v = x.properties[p.name];
+      const next = v === r.from ? r.to : Array.isArray(v) && v.includes(r.from) ? v.map((n: string) => (n === r.from ? r.to : n)) : undefined;
+      return next === undefined ? x : { ...x, properties: { ...x.properties, [p.name]: next } };
+    });
+    setRows(swap); setClosed(swap);
+  };
+
   const cell = (rec: Rec, p: PropDef) => {
     const s = shown(rec, p);
     if (EDITABLE.includes(p.type)) {
       return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
-        onSave={(v) => saveCell(rec, p, v)} onCreate={(name, picked) => createOption(rec, p, name, picked)}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
+        onSave={(v) => saveCell(rec, p, v)} onCreate={(name, picked) => createOption(rec, p, name, picked)}
+        onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
   };
