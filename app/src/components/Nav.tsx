@@ -1,7 +1,7 @@
 // The areas: a sidebar from 900 px, the same list in a slide-out drawer on the phone (as in Notion's phone app).
 import { A, useNav } from "@/lib/nav";
 import { HIDDEN, useApp } from "@/lib/app";
-import { Icon, Stone } from "./icons";
+import { Icon, PageMark, Stone } from "./icons";
 
 export function Nav({ current, onPick, onSignOut }: { current: { area?: string | null; collection?: string | null; id?: string | null }; onPick?: () => void; onSignOut: () => void }) {
   const { outline } = useApp();
@@ -17,7 +17,7 @@ export function Nav({ current, onPick, onSignOut }: { current: { area?: string |
       {pinned.length > 0 && <h3>Pinned</h3>}
       {pinned.map((p) => {
         const href = p.kind === "collection" ? `/c/${p.id}` : `/r/${p.id}`;
-        return <A key={p.kind + p.id} href={href} aria-current={here(href)}><Stone name={p.icon} /><span className="lbl">{p.title}</span></A>;
+        return <A key={p.kind + p.id} href={href} aria-current={here(href)}>{p.kind === "page" ? <PageMark icon={p.icon} /> : <Stone name={p.icon ?? undefined} />}<span className="lbl">{p.title}</span></A>;
       })}
       {areas.length > 0 && <h3>Areas</h3>}
       {areas.map((a) => (

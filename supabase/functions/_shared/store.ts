@@ -326,7 +326,7 @@ export async function outline() {
       ...cols.filter((c: any) => c.pinned).map((c: any) => ({ kind: "collection", id: c.slug, title: c.name, icon: c.icon })),
       ...pinnedRecs.map((r: any) => r.collection_id
         ? { kind: "record", id: r.id, title: r.title, icon: r.col_icon, where: r.col_name }
-        : { kind: "page", id: r.id, title: r.title, icon: r.icon ?? r.area_icon, where: r.area_name }),
+        : { kind: "page", id: r.id, title: r.title, icon: r.icon ?? null, where: r.area_name }), // no icon: the app draws the page mark (HORD-39)
     ],
   };
 }
