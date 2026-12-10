@@ -391,7 +391,30 @@ async function saveViewColumns(viewId: string, columns: string[]) {
 
 export const TABLE_SHAPES = ["blank", "tasks"];
 
-export async function createCollection(args: { name?: string; area?: string | null; shape?: string; icon?: string }, who: Actor) {
+// An import (HORD-56) brings its own columns: the file's header names, with the types Keith checked in the preview.
+function importedColumns(list: unknown, schema: PropDef[]): PropDef[] {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list)) throw new HordError("columns must be a list.");
+  if (list.length > 60) throw new HordError("A table takes 60 imported columns at most.");
+  const out: PropDef[] = [];
+  for (const raw of list) {
+    const type = String(raw?.type ?? "text");
+    if (!NEW_COLUMN_TYPES.includes(type)) throw new HordError(`An imported column is one of: ${NEW_COLUMN_TYPES.join(", ")}.`);
+    const base = String(raw?.name ?? "").trim().slice(0, 56) || "Column";
+    let name = base;
+    for (let n = 2; [...schema, ...out].some((p) => fold(p.name) === fold(name)); n++) name = `${base} ${n}`;
+    const def: PropDef = { key: newKey(name, [...schema, ...out, { key: "created_at" }, { key: "updated_at" }]), name, type: type as PropDef["type"] };
+    if (WITH_OPTIONS.includes(type)) {
+      const names = [...new Set((Array.isArray(raw?.options) ? raw.options : []).map((o: unknown) => String(o).trim().slice(0, 60)).filter(Boolean))] as string[];
+      if (names.length > 50) throw new HordError(`${name} has more than 50 different values, too many for a select or tags column. Make it text.`);
+      def.options = names.map((n) => ({ name: n }));
+    }
+    out.push(def);
+  }
+  return out;
+}
+
+export async function createCollection(args: { name?: string; area?: string | null; shape?: string; icon?: string; columns?: unknown; title_name?: string }, who: Actor) {
   const name = String(args.name ?? "").trim();
   if (!name) throw new HordError("A table needs a name.");
   if (name.length > 80) throw new HordError("Table names are 80 characters at most.");
@@ -404,13 +427,17 @@ export async function createCollection(args: { name?: string; area?: string | nu
   const taken = await sql`select slug, name from hord.collections`;
   if (taken.some((c: any) => fold(c.name) === fold(name))) throw new HordError(`There's already a table called ${name}.`);
   const slug = newSlug(name, taken.map((c: any) => c.slug));
-  const schema: PropDef[] = [{ key: "title", name: "Name", type: "title" }];
+  const titleName = String(args.title_name ?? "").trim().slice(0, 60) || "Name";
+  const schema: PropDef[] = [{ key: "title", name: titleName, type: "title" }];
+  if (args.columns !== undefined && shape !== "blank") throw new HordError("An import starts from a blank table.");
+  schema.push(...importedColumns(args.columns, schema));
   if (shape === "tasks") {
     schema.push({ key: "status", name: "Status", type: "status", options: [
       { name: "To do", group: "todo" }, { name: "Doing", group: "in_progress" }, { name: "Done", group: "complete" }] });
     schema.push({ key: "due", name: "Due", type: "date" });
   }
-  schema.push({ key: "created_at", name: "Created", type: "created_time" }, { key: "updated_at", name: "Last edited", type: "last_edited_time" });
+  const free = (n: string) => { let x = n; for (let i = 2; schema.some((p) => fold(p.name) === fold(x)); i++) x = `${n} ${i}`; return x; };
+  schema.push({ key: "created_at", name: free("Created"), type: "created_time" }, { key: "updated_at", name: free("Last edited"), type: "last_edited_time" });
   const views = shape === "tasks"
     ? [
       { name: "Open", kind: "table", config: { filter: [{ key: "status", op: "group_is_not", value: "complete" }], sort: [{ key: "due", dir: "asc" }], group_by: "status", group_order: ["Doing", "To do"] } },
@@ -425,8 +452,8 @@ export async function createCollection(args: { name?: string; area?: string | nu
     }
     return c.id;
   });
-  await logEvent(who, "collection_create", null, id, { slug, shape, area: area?.slug ?? null });
-  return { slug, name, icon, area: area?.slug ?? null };
+  await logEvent(who, "collection_create", null, id, { slug, shape, area: area?.slug ?? null, ...(args.columns ? { imported: (args.columns as unknown[]).length } : {}) });
+  return { slug, name, icon, area: area?.slug ?? null, schema };
 }
 
 // ---------- Views (HORD-18) ----------

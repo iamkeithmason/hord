@@ -24,6 +24,7 @@ import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
 import { LinkChips, links } from "@/components/RelationPicker";
 import { rollupText } from "@/lib/calc";
+import { download, toCsv } from "@/lib/csv";
 import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
 import { setRowOrder } from "@/lib/rows";
@@ -51,6 +52,18 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   if (Array.isArray(v)) return { text: v.join(", ") };
   if (p.type === "checkbox") return { text: v === true ? "Ticked" : "" };
   return { text: String(v) };
+}
+
+// A value as a CSV cell (HORD-56): plain and complete, so the file can come back in, not dressed for the screen.
+function exportText(rec: Rec, p: PropDef): string {
+  const v = valueOf(rec, p);
+  if (v === undefined || v === null) return "";
+  if (p.type === "created_time" || p.type === "last_edited_time") return String(v).slice(0, 16).replace("T", " ");
+  if (p.type === "checkbox") return v === true ? "Yes" : "No";
+  if (p.type === "relation") return links(v).map((l) => l.title).join(", ");
+  if (p.type === "rollup") return rollupText(p, v);
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v);
 }
 
 // "New" at the foot of a table or group (HORD-50): a press turns it into a title field; Enter keeps the row and leaves
@@ -331,6 +344,16 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const gs: RowGroup[] = rows ? [...groups(col, view, seen(rows)!), ...(showClosed && closed ? closedGroups(col, seen(closed)!) : [])]
     .filter((g) => !words.length || g.rows.length) : [];
   const found = words.length ? gs.reduce((n, g) => n + g.rows.length, 0) : null;
+  // Download the view (HORD-56): its rows in the order shown, its columns as shown, title first.
+  function exportView() {
+    if (!col || !view || !rows) return;
+    const tp = col.schema.find((p) => p.type === "title");
+    const ps = [...(tp ? [tp] : []), ...cols];
+    const list = groups(col, view, rows).flatMap((g) => g.rows);
+    const day = new Date().toISOString().slice(0, 10);
+    download(`${col.name} – ${view.name} ${day}.csv`.replace(/[\\/:*?"<>|]/g, "-"), toCsv(ps.map((p) => p.name), list.map((r) => ps.map((p) => exportText(r, p)))));
+    toast(`Downloaded ${view.name}: ${list.length.toLocaleString("en-GB")} ${list.length === 1 ? "row" : "rows"}.`);
+  }
 
   const groupHead = (g: RowGroup, canFold = false) => (
     <div className="gh" role={canFold ? "row" : undefined}><span className="gh-c" role={canFold ? "cell" : undefined}>{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
@@ -510,7 +533,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           { id: "row-template", label: col.template ? "Row template (set)" : "Row template", icon: "file-text", run: () => setTemplating(true) }]} after={
         <><nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
-            <ViewTab key={v.id} col={col} view={v} current={v.id === view.id} onPick={() => pickView(v)} onChanged={columnsChanged} onSettings={() => setViewOpen("edit")} />
+            <ViewTab key={v.id} col={col} view={v} current={v.id === view.id} onPick={() => pickView(v)} onChanged={columnsChanged} onSettings={() => setViewOpen("edit")} onExport={exportView} />
           ))}
           <span className="view-tools">
           {find === null
