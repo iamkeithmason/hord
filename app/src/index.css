@@ -56,6 +56,15 @@
   --pill-ochre: light-dark(color-mix(in srgb, #9a8a2a 22%, #f6f6f4), color-mix(in srgb, #b5a64a 26%, #131516));
   --pill-pine: light-dark(color-mix(in srgb, #2f6b5a 18%, #f6f6f4), color-mix(in srgb, #5a9a86 28%, #131516));
   --pill-stone: light-dark(color-mix(in srgb, #5f6e6b 16%, #f6f6f4), color-mix(in srgb, #9fb0ac 18%, #131516));
+  /* Home's area gems (Keith, 10 Dec): each sits on its tint, engraved in a deeper tone of the same tint. */
+  --pill-rose-line: light-dark(color-mix(in srgb, #9e2a40 60%, #231f20), color-mix(in srgb, #c25468 70%, #ecebe8));
+  --pill-amber-line: light-dark(color-mix(in srgb, #c08a1e 60%, #231f20), color-mix(in srgb, #c99a3a 70%, #ecebe8));
+  --pill-moss-line: light-dark(color-mix(in srgb, #5c7a3a 60%, #231f20), color-mix(in srgb, #7f9d5a 70%, #ecebe8));
+  --pill-clay-line: light-dark(color-mix(in srgb, #a0583a 60%, #231f20), color-mix(in srgb, #c07a5a 70%, #ecebe8));
+  --pill-plum-line: light-dark(color-mix(in srgb, #6d3b6b 60%, #231f20), color-mix(in srgb, #9a6a98 70%, #ecebe8));
+  --pill-ochre-line: light-dark(color-mix(in srgb, #9a8a2a 60%, #231f20), color-mix(in srgb, #b5a64a 70%, #ecebe8));
+  --pill-pine-line: light-dark(color-mix(in srgb, #2f6b5a 60%, #231f20), color-mix(in srgb, #5a9a86 70%, #ecebe8));
+  --pill-stone-line: light-dark(color-mix(in srgb, #5f6e6b 60%, #231f20), color-mix(in srgb, #9fb0ac 70%, #ecebe8));
   --focus: light-dark(#231f20, #ecebe8);
   /* Text and glyphs on a garnet fill (the + button). */
   --on-garnet: #f6f6f4;
@@ -492,7 +501,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .ac-name { font: var(--t-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-sum { font: var(--t-group); font-weight: 400; font-style: italic; color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ac-meta { padding-top: var(--sp-4); font: var(--t-caption); color: var(--mute); font-variant-numeric: tabular-nums; }
-.ac-cut { width: 100%; height: 100%; padding: var(--sp-6); border-left: 1px solid var(--hair); }
+.ac-cut { width: 100%; height: 100%; padding: var(--sp-6); }
 .new-area { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); width: 100%; grid-template-columns: none; border-style: dashed; background: none; color: var(--mute); font: var(--t-body-strong); cursor: pointer; }
 .new-area.open { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--sp-4); padding: var(--sp-6) var(--sp-8); cursor: auto; }
 .new-area-go { display: flex; align-items: center; gap: var(--sp-6); }
@@ -837,6 +846,15 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 /* The cut marks (HORD-26, frame L): fine engraved lines in the muted ink, one pixel at any size. */
 .cut { display: block; fill: none; stroke: var(--mute); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .cut path { vector-effect: non-scaling-stroke; }
+/* On home each cut sits on its area's earth tint, engraved in a deeper tone of it (Keith, 10 Dec). */
+.ac-cut[data-tint="rose"] { background: var(--pill-rose); stroke: var(--pill-rose-line); }
+.ac-cut[data-tint="amber"] { background: var(--pill-amber); stroke: var(--pill-amber-line); }
+.ac-cut[data-tint="moss"] { background: var(--pill-moss); stroke: var(--pill-moss-line); }
+.ac-cut[data-tint="clay"] { background: var(--pill-clay); stroke: var(--pill-clay-line); }
+.ac-cut[data-tint="plum"] { background: var(--pill-plum); stroke: var(--pill-plum-line); }
+.ac-cut[data-tint="ochre"] { background: var(--pill-ochre); stroke: var(--pill-ochre-line); }
+.ac-cut[data-tint="pine"] { background: var(--pill-pine); stroke: var(--pill-pine-line); }
+.ac-cut[data-tint="stone"] { background: var(--pill-stone); stroke: var(--pill-stone-line); }
 /* A table inside a page (HORD-26 step 4, frame M): a firm outline, its own view tabs, then its first rows. */
 .reading .embed { margin: var(--sp-4) 0 var(--sp-12); border: 1.5px solid var(--ink); border-radius: var(--r); padding: var(--sp-4) var(--sp-6) var(--sp-6); font: var(--t-body); background: var(--ground); }
 .reading .embed a { text-decoration: none; }

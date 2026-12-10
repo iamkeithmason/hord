@@ -1,5 +1,5 @@
 // The ten cuts (HORD-26, frame L): one engraved mark per area, drawn from rules in fine grey lines, assigned in order
-// of creation. An eleventh area takes the first cut again with more facets. Only the area's stone carries colour.
+// of creation. An eleventh area takes the first cut again with more facets. On home each cut sits on an earth tint (tint).
 import { useId } from "react";
 
 export const CUTS = ["step", "rose", "baguette", "brilliant", "cushion", "fan", "pear", "trillion", "oval", "marquise"] as const;
@@ -104,12 +104,12 @@ function draw(cut: Cut, more: number): { lines: string[]; clip?: string } {
   }
 }
 
-export function CutMark({ index, className }: { index: number; className?: string }) {
+export function CutMark({ index, className, tint }: { index: number; className?: string; tint?: string }) {
   const id = useId().replace(/:/g, "");
   const cut = CUTS[((index % CUTS.length) + CUTS.length) % CUTS.length];
   const { lines, clip } = draw(cut, Math.floor(index / CUTS.length));
   return (
-    <svg viewBox="0 0 100 100" className={`cut ${className ?? ""}`} aria-hidden="true" data-cut={cut}>
+    <svg viewBox="0 0 100 100" className={`cut ${className ?? ""}`} aria-hidden="true" data-cut={cut} data-tint={tint}>
       {clip && <defs><clipPath id={`c${id}`}><path d={clip} /></clipPath></defs>}
       <g clipPath={clip ? `url(#c${id})` : undefined}>{lines.map((d, i) => <path key={i} d={d} />)}</g>
       {clip && <path d={clip} />}
