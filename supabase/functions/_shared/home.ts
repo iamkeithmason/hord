@@ -7,6 +7,8 @@ import { Actor, getArea, getCollection, logEvent, sql } from "./store.ts";
 import { excerpt, parseShelf, sharedNames } from "./shelves.ts";
 
 const HIDDEN_AREAS = ["scratch"];
+// The Scratch table holds test rows and sits outside every area, so it is hidden by its own slug too (Keith, 10 Dec).
+const HIDDEN_TABLES = ["scratch"];
 const SHELF = 12; // cards on a shelf at home; See all shows up to 100
 
 export interface Item {
@@ -23,12 +25,12 @@ function item(r: any): Item {
   };
 }
 
-// Records as cards: a page or row with where it lives. Hidden areas (Scratch) never show on home.
+// Records as cards: a page or row with where it lives. Hidden areas and tables (Scratch) never show on home.
 const cards = (where: any, limit: number) => sql`
   select r.id, r.title, r.body, r.icon, r.collection_id, r.updated_at, c.name as col_name, c.icon as col_icon, a.name as area_name
   from hord.records r left join hord.collections c on c.id = r.collection_id
     left join hord.areas a on a.id = coalesce(r.area_id, c.area_id)
-  where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and ${where}
+  where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and coalesce(c.slug, '') <> all(${HIDDEN_TABLES}) and ${where}
   order by r.updated_at desc limit ${limit}`;
 
 async function stored(): Promise<{ rule: string; state: string }[]> {
@@ -54,7 +56,8 @@ async function shelfItems(key: string, limit: number): Promise<{ items: Item[]; 
   const pat = `%${s.name!.replace(/[%_\\]/g, "\\$&")}%`;
   const where = sql`(r.title ilike ${pat} or r.body ilike ${pat})`;
   const [{ n }] = await sql`select count(*)::int as n from hord.records r left join hord.collections c on c.id = r.collection_id
-    left join hord.areas a on a.id = coalesce(r.area_id, c.area_id) where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and ${where}`;
+    left join hord.areas a on a.id = coalesce(r.area_id, c.area_id)
+    where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and coalesce(c.slug, '') <> all(${HIDDEN_TABLES}) and ${where}`;
   return { items: (await cards(where, limit)).map(item), total: n };
 }
 
@@ -65,7 +68,7 @@ async function tablesWhere(where: any): Promise<Item[]> {
       count(r.id) filter (where r.created_at > date_trunc('day', now() at time zone 'Europe/London') at time zone 'Europe/London')::int as new_today,
       greatest(c.updated_at, max(r.updated_at)) as updated_at
     from hord.collections c left join hord.records r on r.collection_id = c.id left join hord.areas a on a.id = c.area_id
-    where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and ${where}
+    where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and c.slug <> all(${HIDDEN_TABLES}) and ${where}
     group by c.id, a.name order by updated_at desc nulls last limit 40`;
   const titles = cols.length ? await sql`
     select collection_id, title from (
@@ -100,7 +103,7 @@ export async function home() {
   // Suggested: names shared by three or more recent pages and rows, not already kept or hidden. At most two at a time.
   const texts = await sql`select r.id, r.title, r.body from hord.records r left join hord.collections c on c.id = r.collection_id
     left join hord.areas a on a.id = coalesce(r.area_id, c.area_id)
-    where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) order by r.updated_at desc limit 1500`;
+    where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and coalesce(c.slug, '') <> all(${HIDDEN_TABLES}) order by r.updated_at desc limit 1500`;
   const skip = answers.map((x) => x.rule.replace(/^mentions:/, ""));
   for (const s of sharedNames(texts.map((t: any) => ({ id: t.id, text: `${t.title}\n${t.body ?? ""}` })), 3, skip).slice(0, 2)) {
     const key = `mentions:${s.name}`;
