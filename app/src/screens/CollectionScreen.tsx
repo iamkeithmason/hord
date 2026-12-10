@@ -21,6 +21,7 @@ import { RowMenu } from "@/components/RowMenu";
 import { BulkSetSheet, eachRow } from "@/components/BulkSetSheet";
 import { MoveRowSheet } from "@/components/MoveRowSheet";
 import { CalcCell } from "@/components/CalcCell";
+import { CalendarView } from "@/components/CalendarView";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
@@ -430,7 +431,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   };
 
   // Keep one cell's change: the row shows it at once, and goes back if Hord refuses it.
-  async function saveCell(rec: Rec, p: PropDef, value: unknown) {
+  async function saveCell(rec: Rec, p: PropDef, value: unknown): Promise<boolean> {
     const swap = (r: Rec) => (list: Rec[] | null) => list && list.map((x) => (x.id === r.id ? r : x));
     const before = rec;
     const guess = { ...rec, properties: { ...rec.properties, [p.name]: value ?? undefined } };
@@ -445,10 +446,31 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       const shut = (v: unknown) => p.options?.find((o) => o.name === v)?.group === "complete";
       if (p.type === "status" && shut(value) && !shut(was))
         toast(`Marked ${value}.`, { undo: () => api("update", { id: rec.id, properties: { [p.key]: was ?? null } }) });
+      return true;
     } catch (e) {
       setRows(swap(before)); setClosed(swap(before));
       fail(e, () => saveCell(before, p, value));
+      return false;
     }
+  }
+
+  // A calendar (HORD-59): a row dragged to another day takes that date, with undo; a row added on a day starts on it.
+  async function moveDay(rec: Rec, p: PropDef, day: string) {
+    const was = (valueOf(rec, p) as string | undefined) ?? null;
+    if (!(await saveCell(rec, p, day))) return;
+    toast(`Moved ${rec.title} to ${longDate(day)}.`, { undo: async () => {
+      await api("update", { id: rec.id, properties: { [p.key]: was } });
+      if (col && view) await loadRows(col, view);
+    } });
+  }
+  async function addOnDay(p: PropDef, day: string, title: string): Promise<boolean> {
+    if (!col || !view) return false;
+    try {
+      const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title, properties: { [p.key]: day }, body: col.template ?? "" }] });
+      const out = await loadRows(col, view);
+      if (!out.some((r) => r.id === made.id)) toast(`Kept ${title}. This view's filter hides it.`);
+      return true;
+    } catch (e) { fail(e); return false; }
   }
 
   // "Create …" in a select's picker (HORD-35): the option joins the column, then the row takes it.
@@ -505,7 +527,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const s = wrapped.includes(p.key) ? { ...s0, cls: `${s0.cls} wrap` } : s0; // HORD-55
     if (EDITABLE.includes(p.type)) {
       return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
-        onSave={(v) => saveCell(rec, p, v)} onCreate={(name, picked) => createOption(rec, p, name, picked)}
+        onSave={async (v) => { await saveCell(rec, p, v); }} onCreate={(name, picked) => createOption(rec, p, name, picked)}
         onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
@@ -579,7 +601,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         more={[...(home ? [{ id: "add-page", label: `New page in ${home.name}`, icon: "file-plus", run: () => go(`/new-page?area=${home.slug}`) },
           { id: "add-table", label: `New table in ${home.name}`, icon: "table", run: () => go(`/a/${home.slug}?new=table`) }] : []),
           { id: "row-template", label: col.template ? "Row template (set)" : "Row template", icon: "file-text", run: () => setTemplating(true) }]} after={
-        picked.length && view.kind !== "board" ? (
+        picked.length && view.kind === "table" ? (
           <div id="bulk-bar" className="views bulk-bar" role="toolbar" aria-label="Ticked rows">
             <span className="bulk-n" role="status">{picked.length} selected</span>
             <button type="button" id="bulk-set-btn" onClick={() => setBulk("set")}><Icon name="pencil-simple" />Set…</button>
@@ -600,9 +622,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
                   onChange={(e) => setFind(e.currentTarget.value)}
                   onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setFind(null); requestAnimationFrame(() => findBtn.current?.focus()); } }}
                   onBlur={(e) => { if (!e.currentTarget.value.trim()) setFind(null); }} /></span>}
-          {view.kind !== "board" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
+          {view.kind === "table" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
           <Tip label="Add a view"><button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button></Tip>
-          {view.id !== "all" && <Tip label="View settings"><button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, table or board, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button></Tip>}
+          {view.id !== "all" && <Tip label="View settings"><button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, layout, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button></Tip>}
           </span>
         </nav>
         {view.id !== "all" && <ViewChips col={col} view={view} onChanged={columnsChanged} />}</>
@@ -615,15 +637,17 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button></Tip>
         <Tip label="Move to an area"><button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button></Tip>
       </TopBar>
-      {view.kind !== "board" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} order={cols.map((p) => p.key)} onChanged={columnsChanged} />}
+      {view.kind === "table" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} order={cols.map((p) => p.key)} onChanged={columnsChanged} />}
       <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>
-          {!rows.length && !closedTotal && <p className="empty">Nothing kept here yet.</p>}
+          {!rows.length && !closedTotal && view.kind !== "calendar" && <p className="empty">Nothing kept here yet.</p>}
           {found !== null && <p className="find-n" role="status">{found ? `${found} ${found === 1 ? "row matches" : "rows match"} “${find!.trim()}”` : `Nothing here matches “${find!.trim()}”.`}</p>}
-          {view.kind === "board" ? board : table}
-          {closedTotal > 0 && (
+          {view.kind === "calendar"
+            ? <CalendarView col={col} view={view} rows={seen(rows)!} wide={wide} openId={openId} onOpen={open} onMove={moveDay} onAdd={addOnDay} />
+            : view.kind === "board" ? board : table}
+          {closedTotal > 0 && view.kind !== "calendar" && (
             <button type="button" className="quiet closed-link" onClick={async () => {
               const next = !showClosed;
               if (next && !closed) await loadClosed(col, null).catch(fail);

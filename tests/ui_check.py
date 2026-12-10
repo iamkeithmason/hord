@@ -233,7 +233,7 @@ FAKE = r"""
     if (action === "view") {
       if (b.op === "create" && (!b.name || !b.name.trim())) throw new Error("A view needs a name.");
       const cfg = { ...(b.filter !== undefined ? { filter: b.filter } : {}), ...(b.sort !== undefined ? { sort: b.sort } : {}), ...(b.group_by ? { group_by: b.group_by } : {}),
-        ...(b.open_as === "centre" ? { open_as: "centre" } : {}) };
+        ...(b.open_as === "centre" ? { open_as: "centre" } : {}), ...(b.date_by ? { date_by: b.date_by } : {}) };
       if (b.op === "create") {
         const v = { id: "v-" + (views.length + 1), name: b.name, kind: b.kind, position: views.length, config: cfg };
         views.push(v); return v;
@@ -1012,6 +1012,78 @@ def run():
                 page.keyboard.press("Escape")
                 page.wait_for_selector("#views")
                 check(True, f"{label}: X ticks the focused row and Escape lets it go")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-59: a calendar view. A month grid with drag on a computer; an agenda from a picked day on a phone.
+        cal_views = VIEWS + [{"id": "v-cal", "name": "Calendar", "kind": "calendar", "position": 2, "config": {
+            "date_by": "due", "filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
+        for w in (1280, 390):
+            label = f"{w} calendar"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js(views=cal_views))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions?view=v-cal")
+            calls = lambda a: page.evaluate(f"window.__HORD_CALLS__.filter((c) => c.action === '{a}')")
+            if w > 500:
+                page.wait_for_selector("#calendar")
+                check(page.inner_text("#cv-month") == "December 2026", f"{label}: opens on this month ({page.inner_text('#cv-month')})")
+                check("Read chapter four" in page.inner_text("[data-day='2026-12-11']"), f"{label}: a row sits on its day")
+                check(page.inner_text(".cv-n.today") == "9", f"{label}: today is marked")
+                check(page.inner_text("#cv-undated .n") == "5", f"{label}: rows with no date wait below ({page.inner_text('#cv-undated .n')})")
+                check(page.locator(".cv-wd").first.inner_text() == "Mon", f"{label}: weeks start on Monday")
+                audit(page, label)
+                page.screenshot(path=str(SHOTS / f"calendar-{w}-light.png"))
+                page.locator(".cv-row", has_text="Send the revised quote").drag_to(page.locator("[data-day='2026-12-18']"))
+                page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update')")
+                ups = calls("update")
+                check(ups[-1].get("properties") == {"due": "2026-12-18"}, f"{label}: a row dragged to another day takes that date ({ups[-1].get('properties')})")
+                page.wait_for_selector("#toast:has-text('Moved Send the revised quote to the bakery to 18 Dec 2026.')")
+                check("Send the revised quote" in page.inner_text("[data-day='2026-12-18']"), f"{label}: the row shows on its new day")
+                page.click("#cv-next")
+                check(page.inner_text("#cv-month") == "January 2027", f"{label}: the next month")
+                check("Collect three reference maps" in page.inner_text("[data-day='2027-01-20']"), f"{label}: next month's rows")
+                day = page.locator("[data-day='2027-01-05']")
+                day.hover()
+                day.locator(".cv-add").click()
+                day.locator(".cv-new").fill("Book the boiler service")
+                page.keyboard.press("Enter")
+                page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'create')")
+                made = calls("create")[-1]["records"][0]
+                check(made["title"] == "Book the boiler service" and made["properties"] == {"due": "2027-01-05"}, f"{label}: + on a day adds a row on it ({made})")
+                page.wait_for_selector("[data-day='2027-01-05'] .cv-row")
+                page.click("#cv-today")
+                check(page.inner_text("#cv-month") == "December 2026", f"{label}: Today comes back to this month")
+                # A new view can be a calendar, placed by a date column.
+                page.click("#view-add")
+                page.wait_for_selector("#view-sheet")
+                page.locator("#view-sheet .type-opt", has_text="Calendar").click()
+                check(page.locator("#view-date option").all_inner_texts() == ["Due"], f"{label}: the sheet offers the date columns")
+                check(page.locator("#view-group").count() == 0, f"{label}: a calendar has no grouping")
+                page.fill("#view-name", "Due dates")
+                page.click("#view-save")
+                page.wait_for_selector("#view-sheet", state="detached")
+                made = [c for c in calls("view") if c.get("op") == "create"][-1]
+                check(made["kind"] == "calendar" and made["date_by"] == "due", f"{label}: the view is kept as a calendar by Due ({made})")
+            else:
+                page.wait_for_selector("#agenda")
+                check(page.locator("#calendar").count() == 0, f"{label}: a phone shows the agenda, not the grid")
+                check(page.input_value("#cv-from") == "2026-12-09", f"{label}: the agenda starts today")
+                heads = page.locator(".agenda-day h2").all_inner_texts()
+                check(heads[:2] == ["Fri 11 Dec", "Wed 16 Dec"], f"{label}: days in order from today ({heads[:3]})")
+                check("2 earlier rows" in page.inner_text("#cv-earlier"), f"{label}: earlier rows are counted")
+                audit(page, label)
+                page.screenshot(path=str(SHOTS / f"calendar-{w}-light.png"))
+                page.fill("#cv-from", "2027-01-01")
+                page.wait_for_function("document.querySelector('.agenda-day h2')?.textContent === 'Wed 20 Jan 2027'")
+                check(page.locator(".agenda-day").count() == 1, f"{label}: the date picker moves the agenda")
+                page.click("#cv-today")
+                check(page.input_value("#cv-from") == "2026-12-09", f"{label}: Today comes back")
+                page.locator(".agenda-day .card").first.click()
+                page.wait_for_url("**/r/*")
+                check(True, f"{label}: a row opens from the agenda")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-17: cells edit in place; the title still opens the row.

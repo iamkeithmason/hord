@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { areaOf, HIDDEN, useApp } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
-import { Icon, PageMark, Stone } from "@/components/icons";
+import { Icon, PageMark, Stone, viewIcon } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 import { IconSheet } from "@/components/IconSheet";
 import { NewTableSheet } from "@/components/NewTableSheet";
@@ -65,7 +65,7 @@ export function AreaScreen({ slug }: { slug: string }) {
             {tables.length ? <ul className="list">{tables.map((c) => (
               <li key={c.slug}><A className="hit" href={`/c/${c.slug}`}><Stone name={c.icon} /><span className="tx"><span className="t">{c.name}</span><span className="w">{c.records} kept</span></span></A>
                 {(c.views?.length ?? 0) > 1 && <div className="view-pills">{c.views!.map((v) => (
-                  <A key={v.id} className="view-pill" href={`/c/${c.slug}?view=${v.id}`}><Icon name={v.kind === "board" ? "kanban" : "table"} />{v.name}</A>
+                  <A key={v.id} className="view-pill" href={`/c/${c.slug}?view=${v.id}`}><Icon name={viewIcon(v.kind)} />{v.name}</A>
                 ))}</div>}</li>
             ))}</ul> : <p className="empty">No tables here yet.</p>}
           </section>

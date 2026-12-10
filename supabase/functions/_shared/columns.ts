@@ -464,6 +464,7 @@ export async function createCollection(args: { name?: string; area?: string | nu
 const UNGROUPABLE = ["title", "unique_id"];
 const NOT_YET_GROUPABLE = ["multi_select", "checkbox"]; // a row with several tags would sit in several groups
 const BOARDABLE = ["status", "select"];
+const VIEW_KINDS = ["table", "board", "calendar"];
 
 function viewShape(schema: PropDef[], args: any, current: any) {
   const cfg: any = { ...(current ?? {}) };
@@ -493,6 +494,15 @@ function viewShape(schema: PropDef[], args: any, current: any) {
       cfg.group_by = g.key;
     }
   }
+  // A calendar places rows by one date column (HORD-59). Dragging a row to another day writes that column.
+  if (args.date_by !== undefined) {
+    if (args.date_by === null || args.date_by === "") delete cfg.date_by;
+    else {
+      const d = findProp(schema, args.date_by);
+      if (d.type !== "date") throw new HordError(`A calendar places rows by a date column; ${d.name} isn't one.`);
+      cfg.date_by = d.key;
+    }
+  }
   // How a row opens on a computer (HORD-46): beside the table by default; a view may ask for the centre instead.
   if (args.open_as !== undefined) {
     if (args.open_as === null || args.open_as === "side") delete cfg.open_as;
@@ -503,19 +513,24 @@ function viewShape(schema: PropDef[], args: any, current: any) {
 }
 
 function boardCheck(schema: PropDef[], kind: string, cfg: any) {
+  if (kind === "calendar" && !schema.some((p) => p.key === cfg.date_by && p.type === "date")) {
+    const d = schema.find((p) => p.type === "date");
+    if (!d) throw new HordError("A calendar needs a date column to place rows by. Add one first.");
+    cfg.date_by = d.key;
+  }
   const g = cfg.group_by && schema.find((p) => p.key === cfg.group_by);
   if (kind === "board" && g && !BOARDABLE.includes(g.type)) throw new HordError(`A board sorts cards by a status or select column; ${g.name} is neither.`);
 }
 
 export async function editView(args: {
   collection?: string; op?: string; view?: string; name?: string; kind?: string;
-  filter?: unknown; sort?: unknown; group_by?: string | null; open_as?: string | null; config?: unknown; position?: number;
+  filter?: unknown; sort?: unknown; group_by?: string | null; open_as?: string | null; date_by?: string | null; config?: unknown; position?: number;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const views = await getViews(c.id);
   const kindOf = (k: unknown, fallback: string) => {
     const kind = String(k ?? fallback);
-    if (kind !== "table" && kind !== "board") throw new HordError("A view is a table or a board.");
+    if (!VIEW_KINDS.includes(kind)) throw new HordError("A view is a table, a board or a calendar.");
     return kind;
   };
   const nameOf = (n: unknown) => {

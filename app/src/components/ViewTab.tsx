@@ -5,7 +5,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import type { Collection, View } from "@/lib/types";
-import { Icon } from "./icons";
+import { Icon, viewIcon } from "./icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onExport }: {
@@ -63,7 +63,7 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onE
   }
 
   const show = (o: boolean) => { if (o) { setName(view.name); skip.current = false; } setOpen(o); };
-  const label = view.kind === "board" ? "kanban" : "table";
+  const label = viewIcon(view.kind);
 
   return (
     <span className="view-tab-at"><DropdownMenu open={open} onOpenChange={show}>

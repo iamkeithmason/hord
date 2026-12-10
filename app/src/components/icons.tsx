@@ -32,3 +32,6 @@ export const Pill = ({ tone, children }: { tone: string; children: React.ReactNo
 export const PinnedIcon = () => (
   <svg viewBox="0 0 256 256" className="ic" aria-hidden="true"><use href="/icons/ph/push-pin.svg#f" className="pf" /><use href="/icons/ph/push-pin.svg#l" /></svg>
 );
+
+// A view's mark: a table, a board or a calendar (HORD-59).
+export const viewIcon = (kind: string) => (kind === "board" ? "kanban" : kind === "calendar" ? "calendar-blank" : "table");

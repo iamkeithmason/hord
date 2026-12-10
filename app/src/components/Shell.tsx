@@ -8,7 +8,7 @@ import type { Head } from "@/lib/head";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { A, useNav } from "@/lib/nav";
 import type { CollectionSummary, PageRef } from "@/lib/types";
-import { Icon, PageMark, Stone } from "./icons";
+import { Icon, PageMark, Stone, viewIcon } from "./icons";
 import { Tip } from "./ui/tooltip";
 
 export interface Here { area?: string | null; collection?: string | null; id?: string | null; home?: boolean }
@@ -167,7 +167,7 @@ function TreeTable({ c, here }: { c: CollectionSummary; here: Here }) {
           <li key={v.id}><div className="tree-row"><span className="disc" />
             <button type="button" className="tree-view" aria-current={on && (saved ?? views[0].id) === v.id ? "true" : undefined}
               onClick={() => { local.set(`view.${c.slug}`, v.id); go(`/c/${c.slug}?view=${v.id}`); }}>
-              <Icon name={v.kind === "board" ? "kanban" : "table"} /><span className="lbl">{v.name}</span></button></div></li>
+              <Icon name={viewIcon(v.kind)} /><span className="lbl">{v.name}</span></button></div></li>
         ))}</ul>
       )}
     </li>
