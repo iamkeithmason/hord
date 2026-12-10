@@ -165,10 +165,10 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   const propEl = (p: PropDef): ReactNode => {
     const id = `p-${p.key}`;
     const v = valueOf(rec, p);
-    const lab = <label htmlFor={id}>{p.name}</label>;
+    const lab = <label htmlFor={id}><PropName p={p} /></label>;
     if (p === product) {
       return (
-        <div key={p.key} className="prop ice"><span className="k">{p.name}</span>
+        <div key={p.key} className="prop ice"><span className="k"><PropName p={p} /></span>
           <span className="ice-v"><span className="ice-n" id={id}>{v ?? "–"}</span>
             {factors.length > 0 && <span className="ice-f"><span aria-hidden="true">=</span>{factors.map((f, i) => (
               <span key={f.key} className="ice-x">{i > 0 && <span aria-hidden="true">×</span>}
@@ -180,7 +180,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     }
     if (p.type === "product" || p.type === "unique_id" || p.type === "created_time" || p.type === "last_edited_time") {
       const text = p.type === "created_time" || p.type === "last_edited_time" ? (v ? stamp(v) : "when kept") : v ?? (p.type === "unique_id" ? "when kept" : "–");
-      return <div key={p.key} className="prop"><span className="k">{p.name}</span><span className="v" id={id}>{text}</span></div>;
+      return <div key={p.key} className="prop"><span className="k"><PropName p={p} /></span><span className="v" id={id}>{text}</span></div>;
     }
     if (p.type === "select" || p.type === "status" || p.type === "date") {
       return <PickProp key={`${p.key}:${v ?? ""}`} p={p} col={col} v={v ?? ""} onPick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
@@ -192,7 +192,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
         onInput={(e) => { const t = e.currentTarget.value; saver.change(`p.${p.key}`, t === "" ? null : Number(t), 1200); }} onBlur={() => saver.flush()} /></div>;
     }
     if (p.type === "url") return <UrlProp key={p.key} p={p} v={v} saver={saver} />;
-    return <LongText key={p.key} id={id} label={p.name} value={v ?? ""} editing={editing}
+    return <LongText key={p.key} id={id} label={p.name} icon={p.icon} value={v ?? ""} editing={editing}
       onChange={(t) => saver.change(`p.${p.key}`, t || null, 1200)} onLeave={() => saver.flush()} />;
   };
   // Short properties sit together as rows; each long one takes the full width below them.
@@ -290,8 +290,13 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
 
 // A long text: read as markdown in a full-width block; a press on it (or its name) opens a box that grows with the
 // text. Leaving the box keeps it and shows it formatted again; Esc puts back what was there and closes the box.
-function LongText({ id, label, value, onChange, onLeave, editing, hideLabel, startOpen, reading }: {
-  id: string; label: string; value: string; onChange: (t: string) => void; onLeave: () => void;
+// A property's name, with the icon Keith picked for its column (HORD-62).
+function PropName({ p }: { p: PropDef }) {
+  return <>{p.icon && <Icon name={p.icon} className="pk-ic" />}{p.name}</>;
+}
+
+function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabel, startOpen, reading }: {
+  id: string; label: string; icon?: string; value: string; onChange: (t: string) => void; onLeave: () => void;
   editing: { current: number }; hideLabel?: boolean; startOpen?: boolean; reading?: boolean;
 }) {
   const [open, setOpen] = useState(!!startOpen);
@@ -310,7 +315,7 @@ function LongText({ id, label, value, onChange, onLeave, editing, hideLabel, sta
   return (
     <div className={`long${reading ? " long-body" : ""}`}>
       {!hideLabel && <button type="button" className="long-k" id={`${id}-edit`} aria-label={`Edit ${label}`} aria-expanded={open} onClick={() => (open ? box.current?.focus() : start())}>
-        {label}<Icon name="pencil-simple" /></button>}
+        {icon && <Icon name={icon} className="pk-ic" />}{label}<Icon name="pencil-simple" /></button>}
       {open ? <>
         <textarea ref={box} id={id} className={reading ? "body-in" : "long-in"} aria-label={label} defaultValue={text}
           placeholder={reading ? "Write in markdown" : "Empty"}
@@ -362,7 +367,7 @@ function PickProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
     } catch (e) { fail(e); }
   };
   return (
-    <div className="prop"><label htmlFor={id}>{p.name}</label>
+    <div className="prop"><label htmlFor={id}><PropName p={p} /></label>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" id={id} className="pick-btn" data-value={value} aria-haspopup="dialog">
@@ -386,7 +391,7 @@ function TickProp({ p, v, onTick }: { p: PropDef; v: boolean; onTick: (v: boolea
   const [on, setOn] = useState(v);
   const id = `p-${p.key}`;
   return (
-    <div className="prop"><span className="k" id={`${id}-k`}>{p.name}</span>
+    <div className="prop"><span className="k" id={`${id}-k`}><PropName p={p} /></span>
       <button type="button" id={id} className="tick-btn" role="checkbox" aria-checked={on} aria-labelledby={`${id}-k`}
         onClick={() => { setOn(!on); onTick(!on); }}><Icon name={on ? "check-square" : "square"} solid={on} className={on ? "on" : ""} /></button>
     </div>
@@ -412,7 +417,7 @@ function TagsProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
     } catch (e) { fail(e); }
   };
   return (
-    <div className="prop"><label htmlFor={id}>{p.name}</label>
+    <div className="prop"><label htmlFor={id}><PropName p={p} /></label>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" id={id} className="pick-btn" data-value={tags.join(", ")} aria-haspopup="dialog">
@@ -432,7 +437,7 @@ function TagsProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
 function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Saver }) {
   const [url, setUrl] = useState(v ?? "");
   return (
-    <div className="prop"><label htmlFor={`p-${p.key}`}>{p.name}</label>
+    <div className="prop"><label htmlFor={`p-${p.key}`}><PropName p={p} /></label>
       <div className="with">
         <input id={`p-${p.key}`} type="url" inputMode="url" defaultValue={v ?? ""} placeholder="Empty"
           onInput={(e) => { const val = e.currentTarget.value.trim(); setUrl(val); saver.change(`p.${p.key}`, val || null, 1200); }} onBlur={() => saver.flush()} />

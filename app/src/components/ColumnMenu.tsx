@@ -8,13 +8,16 @@ import type { Collection, PropDef, View } from "@/lib/types";
 import { TYPES, type ColumnTarget } from "./ColumnSheet";
 import { Icon } from "./icons";
 import { Tip } from "./ui/tooltip";
+import { IconSheet } from "./IconSheet";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 
-export const typeIcon = (p: PropDef) =>
+// The icon for a column's type; typeIcon prefers the column's own icon, when Keith has picked one (HORD-62).
+export const kindIcon = (p: PropDef) =>
   TYPES.find((t) => t.type === p.type)?.icon ?? ({ title: "text-aa", status: "circle-half", created_time: "clock", last_edited_time: "clock-clockwise", product: "function", unique_id: "hash" } as Record<string, string>)[p.type] ?? "text-t";
+export const typeIcon = (p: PropDef) => p.icon || kindIcon(p);
 
 export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDropOn, extra = "", handle }: {
   col: Collection; view: View; prop: PropDef; order: string[]; extra?: string; handle?: ReactNode;
@@ -24,6 +27,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   const movable = !!onDropOn && prop.type !== "title" && view.id !== "all";
   const { toast, fail } = useApp();
   const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false); // the icon picker, opened from the menu (HORD-62)
   const [name, setName] = useState(prop.name);
   const [about, setAbout] = useState(prop.description ?? "");
   const saved = view.id !== "all";
@@ -120,9 +124,11 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
             <textarea id="col-menu-about" aria-label="Column description" rows={1} value={about} maxLength={280} placeholder="Add a description"
               onChange={(e) => setAbout(e.target.value)} onKeyDown={aboutKeys} onBlur={describe} />
           </div>
+          <DropdownMenuItem id="col-menu-icon" onSelect={() => { setOpen(false); setTimeout(() => setPicking(true), 0); }}>
+            <Icon name={typeIcon(prop)} />{prop.icon ? "Change icon" : "Choose an icon"}</DropdownMenuItem>
           {canRetype && (
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger id="col-menu-type"><Icon name={typeIcon(prop)} />Type</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger id="col-menu-type"><Icon name={kindIcon(prop)} />Type</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuRadioGroup value={prop.type} onValueChange={retype}>
                   {TYPES.map((t) => <DropdownMenuRadioItem key={t.type} value={t.type}><Icon name={t.icon} />{t.label}</DropdownMenuRadioItem>)}
@@ -164,6 +170,9 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
           </>}
         </DropdownMenuContent>
       </DropdownMenu>
+      <IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={prop.icon ?? null} removeLabel="Use the type's icon"
+        save={(icon) => api("column", { collection: col.slug, op: "icon", key: prop.key, icon })} onPicked={() => { onChanged(); }}
+        trigger={<span className="menu-anchor icon-anchor" aria-hidden="true" tabIndex={-1} />} />
       {handle}
     </span>
   );

@@ -26,9 +26,11 @@ let names: Promise<string[]> | null = null;
 const allNames = () => (names ??= fetch("/icons/ph-index.json").then((r) => r.json()).catch(() => { names = null; return []; }));
 
 // trigger: the icon button itself. It opens the picker; the screen no longer needs its own onClick.
-export function IconSheet({ open, onOpenChange, target, current, onPicked, trigger }: {
+export function IconSheet({ open, onOpenChange, target, current, onPicked, trigger, save, removeLabel }: {
   open: boolean; onOpenChange: (o: boolean) => void; target: { collection: string } | { area: string } | { id: string };
   current?: string | null; onPicked?: (icon: string | null) => void; trigger: ReactElement;
+  // How the choice is kept, when it isn't set_icon (a column's icon, HORD-62); also used to undo it.
+  save?: (icon: string | null) => Promise<unknown>; removeLabel?: string;
 }) {
   const wide = useWide();
   const { refreshOutline, toast, fail } = useApp();
@@ -43,13 +45,14 @@ export function IconSheet({ open, onOpenChange, target, current, onPicked, trigg
 
   async function pick(icon: string | null) {
     try {
-      await api("set_icon", { ...target, icon });
+      const keep = save ?? ((i: string | null) => api("set_icon", { ...target, icon: i }));
+      await keep(icon);
       if (icon) local.set(RECENT, JSON.stringify([icon, ...recent().filter((x) => x !== icon)].slice(0, 8)));
       onOpenChange(false);
       onPicked?.(icon);
       await refreshOutline();
       const was = current ?? null;
-      toast(icon ? "Icon changed." : "Icon removed.", was || "id" in target ? { undo: async () => { await api("set_icon", { ...target, icon: was }); onPicked?.(was); } } : undefined);
+      toast(icon ? "Icon changed." : "Icon removed.", was || "id" in target || save ? { undo: async () => { await keep(was); onPicked?.(was); } } : undefined);
     } catch (e) { fail(e); }
   }
 
@@ -73,7 +76,7 @@ export function IconSheet({ open, onOpenChange, target, current, onPicked, trigg
       ) : hits.length ? (
         <ul className="icon-grid" aria-label="Icons">{hits.slice(0, SHOWN).map(tile)}</ul>
       ) : <p className="empty">{all.length ? `No icon matches "${q}".` : "Fetching…"}</p>}
-      {"id" in target && current && <button type="button" className="quiet" id="icon-remove" onClick={() => pick(null)}>Remove the icon</button>}
+      {("id" in target || save) && current && <button type="button" className="quiet" id="icon-remove" onClick={() => pick(null)}>{removeLabel ?? "Remove the icon"}</button>}
       {hits.length > SHOWN && <p className="empty">{hits.length - SHOWN} more: type to narrow them down.</p>}
     </>
   );

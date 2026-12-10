@@ -958,3 +958,5 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .calc-row:hover .calc-btn, .calc-btn:focus-visible, .calc-btn[data-state="open"] { opacity: 1; }
   .calc-btn:hover { background: var(--field); color: var(--ink); }
 }
+/* HORD-62: a column's own icon beside its name in the open row, sized to the label's text. */
+.pk-ic { width: 1em; height: 1em; margin-right: var(--sp-2); vertical-align: -0.125em; }
