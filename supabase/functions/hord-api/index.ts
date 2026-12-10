@@ -9,6 +9,7 @@ import {
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, updateRecord,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView } from "../_shared/columns.ts";
+import { areaIndex } from "../_shared/areas.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
 const APP: Actor = { actor: "keith", via: "app" };
@@ -37,6 +38,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     return { ...recordOut(record, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at };
   },
   outline: async () => outline(),
+  area: async (b) => areaIndex(b),
   create_page: async (b) => createPage(b, APP),
   move: async (b) => move(b, APP),
   pin: async (b) => setPinned(b, APP),
