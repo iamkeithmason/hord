@@ -6,6 +6,7 @@ import { api, noteRecent, SignedOut } from "@/lib/api";
 import { areaOf, useApp } from "@/lib/app";
 import { stamp } from "@/lib/dates";
 import { A, internalPath, useNav } from "@/lib/nav";
+import { TableEmbed } from "@/components/TableEmbed";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Rec } from "@/lib/types";
 import { Icon, PageMark, PinnedIcon, Stone } from "@/components/icons";
@@ -120,6 +121,16 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
             <div className="reading" id="reading">
               {page.body?.trim()
                 ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                  // A line that is only a link to a table shows the table itself (HORD-26 step 4).
+                  p: ({ node, children }) => {
+                    const kids = (node?.children ?? []).filter((k: any) => !(k.type === "text" && !String(k.value).trim()));
+                    const only: any = kids.length === 1 ? kids[0] : null;
+                    if (only?.type === "element" && only.tagName === "a") {
+                      const m = internalPath(String(only.properties?.href ?? ""))?.match(/^\/c\/([a-z0-9-]+)\/?(?:\?view=([^&]+))?$/);
+                      if (m) return <TableEmbed slug={m[1]} view={m[2] ?? null} />;
+                    }
+                    return <p>{children}</p>;
+                  },
                   a: ({ href, children }) => {
                     const inside = href ? internalPath(href) : null;
                     return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
