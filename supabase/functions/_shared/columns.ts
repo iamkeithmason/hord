@@ -263,6 +263,12 @@ function viewShape(schema: PropDef[], args: any, current: any) {
       cfg.group_by = g.key;
     }
   }
+  // How a row opens on a computer (HORD-46): beside the table by default; a view may ask for the centre instead.
+  if (args.open_as !== undefined) {
+    if (args.open_as === null || args.open_as === "side") delete cfg.open_as;
+    else if (args.open_as === "centre") cfg.open_as = "centre";
+    else throw new HordError("Rows open at the side or in the centre.");
+  }
   return cfg;
 }
 
@@ -273,7 +279,7 @@ function boardCheck(schema: PropDef[], kind: string, cfg: any) {
 
 export async function editView(args: {
   collection?: string; op?: string; view?: string; name?: string; kind?: string;
-  filter?: unknown; sort?: unknown; group_by?: string | null;
+  filter?: unknown; sort?: unknown; group_by?: string | null; open_as?: string | null;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const views = await getViews(c.id);

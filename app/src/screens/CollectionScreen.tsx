@@ -21,6 +21,7 @@ import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
 import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
+import { setRowOrder } from "@/lib/rows";
 import { Tip } from "@/components/ui/tooltip";
 
 const PAGE = 100;
@@ -138,8 +139,24 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const open = (e: MouseEvent, id: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
     e.preventDefault();
-    go(`/r/${id}`);
+    go(`/r/${id}`, { keep: true });
   };
+  // The row open beside or over the table is marked in it (HORD-46).
+  const openId = path.match(/^\/r\/([0-9a-f-]{36})/i)?.[1] ?? null;
+
+  // A row kept from its panel shows here at once; a new one makes the rows load again, to take its place.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { rec, made } = (e as CustomEvent<{ rec: Rec; made: boolean }>).detail;
+      if (!col || !view || rec.collection !== col.slug) return;
+      if (made) { loadRows(col, view).catch(fail); return; }
+      const r = withTimes(col, rec);
+      const swap = (list: Rec[] | null) => list && list.map((x) => (x.id === r.id ? { ...x, ...r } : x));
+      setRows(swap); setClosed(swap);
+    };
+    addEventListener("hord:row", on);
+    return () => removeEventListener("hord:row", on);
+  }, [col, view]);
 
   // Keith folds a group away from its heading (9 Dec); each view remembers which groups are folded.
   const foldKey = `groups.${col?.slug}.${view?.id}`;
@@ -149,6 +166,12 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const next = f.includes(name) ? f.filter((x) => x !== name) : [...f, name];
     local.set(foldKey, JSON.stringify(next));
     return next;
+  });
+  // The rows in the order shown, folded groups left out, so the row panel can step up and down them.
+  useEffect(() => {
+    if (!col || !view || !rows) return;
+    const all = [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])];
+    setRowOrder(col.slug, all.filter((g) => !folded.includes(g.name)).flatMap((g) => g.rows.map((r) => r.id)));
   });
 
   // One Tab stop for the whole table; arrows move between cells (HORD-34).
@@ -319,8 +342,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           <section key={g.name} className="grp" role="rowgroup" aria-label={g.name}>
             {groupHead(g, true)}
             {folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
-              <div key={rec.id} className="tr row" role="row">
-                <span className="td t" role="rowheader"><a className="tl" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
+              <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}`} role="row">
+                <span className="td t" role="rowheader"><a className="tl" href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}><span className="clamp">{rec.title}</span></a></span>
                 {cols.map((p) => cell(rec, p))}
               </div>
             )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
@@ -340,7 +363,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       if (c.text) parts.push(c);
     }
     return (
-      <a key={rec.id} className="card" href={`/r/${rec.id}`} onClick={(e) => open(e, rec.id)}>
+      <a key={rec.id} className={`card${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}>
         <span className="t">{rec.title}</span>
         {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
       </a>

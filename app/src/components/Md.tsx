@@ -1,0 +1,18 @@
+// Markdown as reading text: Hord's own links stay in the app, others open in a new tab. Used for a row's long
+// properties and its body in the row panel (HORD-46); a page renders its own, with tables inside it.
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { A, internalPath } from "@/lib/nav";
+
+export function Md({ text, className }: { text: string; className?: string }) {
+  return (
+    <div className={className}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+        a: ({ href, children }) => {
+          const inside = href ? internalPath(href) : null;
+          return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+        },
+      }}>{text}</ReactMarkdown>
+    </div>
+  );
+}
