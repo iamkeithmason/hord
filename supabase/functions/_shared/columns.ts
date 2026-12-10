@@ -14,7 +14,7 @@ const WITH_OPTIONS = ["select", "multi_select"];
 export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
-  to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null;
+  to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null; icon?: string | null;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -80,6 +80,22 @@ export async function editColumn(args: {
     schema[schema.indexOf(p)] = def;
     await saveSchema(c, schema);
     await logEvent(who, "column_describe", null, c.id, { key: p.key });
+    return { collection: c.slug, column: def };
+  }
+
+  // A column's own icon (HORD-62), shown in its header and the open row; null puts back its type's icon.
+  if (args.op === "icon") {
+    const p = find(args.key);
+    const def: PropDef = { ...p };
+    if (args.icon === null || args.icon === undefined || args.icon === "") delete def.icon;
+    else {
+      const icon = String(args.icon);
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(icon) || icon.length > 60) throw new HordError(`"${icon}" isn't an icon name.`);
+      def.icon = icon;
+    }
+    schema[schema.indexOf(p)] = def;
+    await saveSchema(c, schema);
+    await logEvent(who, "column_icon", null, c.id, { key: p.key, icon: def.icon ?? null });
     return { collection: c.slug, column: def };
   }
 
@@ -252,7 +268,7 @@ export async function editColumn(args: {
     const recs = await sql`select id, props->${p.key} as v from hord.records where collection_id = ${c.id} and props ? ${p.key}`;
     const plan = recs.map((r: any) => ({ id: r.id, v: convertValue(r.v, type) }));
     const lost = plan.filter((x) => x.v === undefined).length;
-    const def: PropDef = { key: p.key, name: p.name, type: type as PropDef["type"], ...(p.description ? { description: p.description } : {}) };
+    const def: PropDef = { key: p.key, name: p.name, type: type as PropDef["type"], ...(p.description ? { description: p.description } : {}), ...(p.icon ? { icon: p.icon } : {}) };
     if (WITH_OPTIONS.includes(type)) {
       const names = [...new Set([...(args.options ?? []), ...plan.flatMap((x) => (Array.isArray(x.v) ? x.v : [x.v]))].filter((x) => x !== undefined).map((x) => String(x).trim()).filter(Boolean))];
       if (names.length > 50) throw new HordError(`${p.name} holds ${names.length} different values; a select takes 50 options at most.`);
@@ -273,7 +289,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, describe, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
+  throw new HordError("op is add, rename, describe, icon, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {

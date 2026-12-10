@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import type { Collection, PropDef, View } from "@/lib/types";
 import { Icon } from "./icons";
+import { IconSheet } from "./IconSheet";
+import { typeIcon } from "./ColumnMenu";
 import { Button } from "./ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
@@ -39,6 +41,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const [about, setAbout] = useState("");
   const [check, setCheck] = useState<{ type: string; keep: number; lose: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false); // HORD-62
 
   useEffect(() => {
     if (!open) return;
@@ -172,6 +175,9 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                   onClick={() => run({ op: "move", key: prop.key, view: view.id, side: "right" }, `Moved ${prop.name} right.`)}>
                   <Icon name="arrow-right" /><span className="tx"><span className="t">Move right</span></span></button></li>
               </>}
+              <li><IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={prop.icon ?? null} removeLabel="Use the type's icon"
+                save={(icon) => api("column", { collection: col.slug, op: "icon", key: prop.key, icon })} onPicked={() => { onChanged(); onOpenChange(false); }}
+                trigger={<button type="button" className="hit" id="col-pick-icon" disabled={busy}><Icon name={typeIcon(prop)} /><span className="tx"><span className="t">{prop.icon ? "Change icon" : "Choose an icon"}</span></span></button>} /></li>
               {prop.type !== "title" && view.id !== "all" && (() => {
                 const wrap = !!view.config?.wrap?.includes(prop.key); // HORD-55
                 return <li><button type="button" className="hit" id="col-wrap" disabled={busy}

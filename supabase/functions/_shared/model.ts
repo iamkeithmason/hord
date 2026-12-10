@@ -11,7 +11,8 @@ export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", 
 // product: a number worked out as the product of other number properties (of), e.g. ICE = Impact x Confidence x Ease.
 // unique_id: a short id per collection, shown as PREFIX-n, numbered in the order rows were kept.
 // description: what the column means, shown on its header and in the open row (HORD-53).
-export interface PropDef { key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string; description?: string }
+// icon: a Phosphor name Keith picked for the column, in place of its type's icon (HORD-62).
+export interface PropDef { key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string }
 
 export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" | "num" }
   | { kind: "product"; keys: string[] };

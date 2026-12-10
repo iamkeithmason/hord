@@ -159,6 +159,7 @@ FAKE = r"""
     }
     if (action === "column") {
       const p = schema.find((x) => x.key === b.key);
+      if (b.op === "icon") { const p = schema.find((x) => x.key === b.key); if (b.icon) p.icon = b.icon; else delete p.icon; return { column: p }; }
       if (b.op === "calc") { const v = views.find((x) => x.id === b.view); const c = { ...(v.config.calc || {}) }; delete c[b.key]; if (b.calc) c[b.key] = b.calc; v.config.calc = c; return { calc: c }; }
       if (b.op === "wrap") { const v = views.find((x) => x.id === b.view); const now = (v.config.wrap || []).filter((k) => k !== b.key); v.config.wrap = b.on === false ? now : [...now, b.key]; return { wrap: v.config.wrap }; }
       if (b.op === "describe") { if (b.description) p.description = b.description; else delete p.description; return { column: p }; }
@@ -1177,6 +1178,34 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#find-btn:focus")
             check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-62: a column takes its own icon from its menu (computer) or sheet (phone): header and open row show it.
+        for w in (1280, 390):
+            label = f"{w} column icon"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            page.click('.th button[aria-label="Project, column options"]')
+            page.click("#col-menu-icon" if w > 500 else "#col-pick-icon")
+            page.wait_for_selector("#icons .icon-pick")
+            audit(page, label)
+            page.click('#icons .icon-pick[aria-label="leaf"]')
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'icon')")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'icon').pop()")
+            check(sent["key"] == "project" and sent["icon"] == "leaf", f"{label}: the icon is kept on the column ({sent})")
+            if w > 500:
+                page.wait_for_selector('.th button[aria-label="Project, column options"] use[href*="/leaf.svg"]')
+                check(True, f"{label}: the header shows the new icon")
+                check(page.locator('#col-menu-type use[href*="/leaf.svg"]').count() == 0, f"{label}: the Type item keeps the type's icon")
+            page.locator("a.tl", has_text="Chase the plumber").first.click()
+            page.wait_for_selector('.prop .pk-ic use[href*="/leaf.svg"]')
+            check(True, f"{label}: the open row shows it beside the property's name")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-57, 64, 65: a footer under the table works out a count, a percent or a date span per column, per view.
