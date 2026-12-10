@@ -31,7 +31,7 @@ function AddButton({ head, onAdd, trigger, side = "bottom" }: { head: Head; onAd
   );
 }
 
-export function Header({ head, here, onAdd, onSignOut }: { head: Head; here: Here; onAdd: () => void; onSignOut: () => void }) {
+export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }: { head: Head; here: Here; onAdd: () => void; onSignOut: () => void; onShortcuts: () => void; onPalette: () => void }) {
   const { outline } = useApp();
   const { go, path } = useNav();
   const area = areaOf(outline, here.area);
@@ -93,6 +93,9 @@ export function Header({ head, here, onAdd, onSignOut }: { head: Head; here: Her
           <button type="button" className="icon-btn" id="more-btn" aria-label="More"><Icon name="dots-three-vertical" /></button>
         </DropdownMenuTrigger></Tip>
         <DropdownMenuContent align="end" id="more-menu">
+          <DropdownMenuItem id="open-palette" onSelect={onPalette}><Icon name="command" /><span className="lbl">Go to or do…</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></DropdownMenuItem>
+          <DropdownMenuItem id="open-shortcuts" onSelect={onShortcuts}><Icon name="keyboard" /><span className="lbl">Keyboard shortcuts and writing</span><kbd>?</kbd></DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem id="sign-out" onSelect={onSignOut}><Icon name="sign-out" /><span className="lbl">Sign out on this device</span></DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
