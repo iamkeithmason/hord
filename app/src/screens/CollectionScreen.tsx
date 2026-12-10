@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { api, local } from "@/lib/api";
 import { areaOf, collectionOf, useApp } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
+import { gridKeys, roveGrid } from "@/lib/grid";
 import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
 import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
@@ -146,6 +147,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     return next;
   });
 
+  // One Tab stop for the whole table; arrows move between cells (HORD-34).
+  const gridRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { roveGrid(gridRef.current); });
+
   if (!col || !view) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
 
   const cols = columns(col, view);
@@ -243,7 +248,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   const table = (
     <div className="grid-wrap">
-      <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length }}>
+      <div className="grid" role="table" aria-label={col.name} style={{ ["--nc" as string]: cols.length }} ref={gridRef} onKeyDown={gridKeys}>
         <div className="tr th" role="row">
           {titleProp ? colHead(titleProp, " t") : <span className="td t">Title</span>}
           {cols.map((p) => colHead(p))}
