@@ -11,7 +11,8 @@ import type { Hit, HomeData, Item, Shelf } from "@/lib/types";
 import { Icon, PageMark, Stone } from "@/components/icons";
 import { CutMark } from "@/components/Cuts";
 
-// Each area's gem on its own earth tint, in the order areas were made (Keith, 10 Dec).
+// Each area's gem on its own earth tint, in the order areas were made (Keith, 10 Dec). On a phone the areas stack as a
+// compact list, each row led by its gem as the area's mark, with its table and page counts (Keith, 10 Dec, 19:51).
 const GEM_TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
 import { TopBar } from "@/components/TopBar";
 
@@ -89,7 +90,7 @@ export function Home() {
                         <span className="ac-name">{a.name}</span>
                         {info?.summary ? <span className="ac-sum">{info.summary}</span> : null}
                         <span className="grow" aria-hidden="true" />
-                        <span className="ac-meta">{String(i + 1).padStart(2, "0")} · {count(pages, "page")}{tables ? ` · ${count(tables, "table")}` : ""}</span>
+                        <span className="ac-meta"><span className="ac-no">{String(i + 1).padStart(2, "0")} · </span>{count(tables, "table")} · {count(pages, "page")}</span>
                       </span>
                       <CutMark index={i} className="ac-cut" tint={GEM_TINTS[i % GEM_TINTS.length]} />
                     </A></li>

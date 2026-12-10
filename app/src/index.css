@@ -505,6 +505,19 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .new-area { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); width: 100%; grid-template-columns: none; border-style: dashed; background: none; color: var(--mute); font: var(--t-body-strong); cursor: pointer; }
 .new-area.open { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--sp-4); padding: var(--sp-6) var(--sp-8); cursor: auto; }
 .new-area-go { display: flex; align-items: center; gap: var(--sp-6); }
+/* On a phone the areas stack as one compact list: the gem as a small tile, the name, then table and page counts. */
+@media (max-width: 599px) {
+  .area-cards { gap: 0; border: 1px solid var(--edge); border-radius: var(--r); overflow: hidden; }
+  .area-cards > li + li { border-top: 1px solid var(--hair); }
+  .area-card { grid-template-columns: calc(var(--sp-20) + var(--sp-8)) minmax(0, 1fr); align-items: center; min-height: calc(var(--sp-20) + var(--sp-12)); border: 0; border-radius: 0; }
+  .ac-cut { grid-column: 1; grid-row: 1; width: var(--sp-20); height: var(--sp-20); margin-left: var(--sp-8); padding: var(--sp-2); border-radius: var(--r-sm); }
+  .ac-tx { grid-column: 2; grid-row: 1; flex-direction: row; align-items: baseline; gap: var(--sp-4); padding: 0 var(--sp-8) 0 var(--sp-4); }
+  .ac-tx .stone, .ac-sum, .ac-no { display: none; }
+  .ac-name { font: var(--t-group); }
+  .ac-meta { padding: 0; white-space: nowrap; }
+  .new-area { justify-content: flex-start; min-height: calc(var(--sp-20) + var(--sp-4)); padding: 0 var(--sp-8); border: 0; border-radius: 0; }
+  .new-area.open { padding: var(--sp-6) var(--sp-8); }
+}
 .shelf, .recent { margin-top: var(--sp-16); }
 /* Pushes what follows to the far end of a row or the foot of a card. */
 .grow { flex: 1; }
@@ -531,11 +544,10 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 @media (min-width: 900px) { .masonry { columns: 3; } }
 @media (min-width: 1100px) { .masonry { columns: 4; } }
 .masonry > li { break-inside: avoid; margin-bottom: var(--sp-8); }
-.rc { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--edge); border-radius: var(--r); color: var(--ink); text-decoration: none; }
-.rc.tbl { border-color: var(--mute); }
-.rc-t { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-group); }
-.rc.tbl .rc-t { font: var(--t-body-strong); }
-.rc-x { font: var(--t-group); font-weight: 400; font-style: italic; color: var(--mute); }
+/* Recent sits under the areas, so its cards wear the faint hairline and smaller titles: the areas lead (Keith, 10 Dec). */
+.rc { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--hair); border-radius: var(--r); color: var(--ink); text-decoration: none; }
+.rc-t { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-body-strong); }
+.rc-x { font: var(--t-caption); font-style: italic; color: var(--mute); }
 .rc-rows { display: grid; border-top: 1px solid var(--hair); }
 .rc-rows > span { padding: var(--sp-2) 0; border-bottom: 1px solid var(--hair); font: var(--t-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-m { font: var(--t-caption); color: var(--mute); }
