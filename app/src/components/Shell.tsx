@@ -108,16 +108,16 @@ export function Rail({ here, treeOpen, onToggle }: { here: Here; treeOpen: boole
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
   return (
     <aside className="rail" id="rail" aria-label="Areas">
-      <A href="/" className="rail-btn" aria-label="Home" title="Home"><Icon name="house" /></A>
+      <Tip label="Home" side="right"><A href="/" className="rail-btn" aria-label="Home"><Icon name="house" /></A></Tip>
       <span className="rail-rule" />
       {areas.map((a) => (
-        <A key={a.slug} href={`/a/${a.slug}`} className="rail-btn" aria-label={a.name} title={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Stone name={a.icon} /></A>
+        <Tip key={a.slug} label={a.name} side="right"><A href={`/a/${a.slug}`} className="rail-btn" aria-label={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Stone name={a.icon} /></A></Tip>
       ))}
       <span className="spacer" />
       {/* One fold control at a time (HORD-39): the tree folds from its own header; the rail opens it again. */}
-      {!treeOpen && <button type="button" className="rail-btn" id="tree-btn" aria-label="Open the tree" aria-expanded={false} aria-controls="tree" onClick={onToggle}>
+      {!treeOpen && <Tip label="Open the tree" side="right"><button type="button" className="rail-btn" id="tree-btn" aria-label="Open the tree" aria-expanded={false} aria-controls="tree" onClick={onToggle}>
         <Icon name="caret-double-right" />
-      </button>}
+      </button></Tip>}
     </aside>
   );
 }
