@@ -257,3 +257,10 @@ export function newSlug(name: string, taken: string[]): string {
   while (taken.includes(slug)) slug = `${base}-${n++}`;
   return slug;
 }
+
+// A column is between 80 and 640 pixels wide, in whole pixels.
+export function columnWidth(w: unknown): number {
+  const n = Number(w);
+  if (!Number.isFinite(n)) throw new HordError("A column's width is a number of pixels.");
+  return Math.min(640, Math.max(80, Math.round(n)));
+}

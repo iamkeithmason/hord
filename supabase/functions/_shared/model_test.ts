@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -160,4 +160,12 @@ Deno.test("newSlug: a web-safe slug from the table's name, unique among tables",
   assertEquals(newSlug("Lurûn: places", []), "lurun-places");
   assertEquals(newSlug("Reading list", ["reading-list"]), "reading-list-2");
   assertEquals(newSlug("???", []), "table");
+});
+
+Deno.test("a column's width is whole pixels between 80 and 640", () => {
+  assertEquals(columnWidth(200.4), 200);
+  assertEquals(columnWidth("300"), 300);
+  assertEquals(columnWidth(10), 80);
+  assertEquals(columnWidth(5000), 640);
+  assertThrows(() => columnWidth("wide"), HordError);
 });

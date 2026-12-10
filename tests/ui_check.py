@@ -164,6 +164,11 @@ FAKE = r"""
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
       if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name }); return { column: p, option: b.name }; }
       if (b.op === "order") { const v = views.find((x) => x.id === b.view); v.config.columns = [...b.columns]; return { columns: v.config.columns }; }
+      if (b.op === "width") {
+        const v = views.find((x) => x.id === b.view), w = { ...(v.config.widths ?? {}) };
+        if (b.width == null) delete w[b.key]; else w[b.key] = Math.min(640, Math.max(80, Math.round(b.width)));
+        v.config.widths = w; return { widths: w };
+      }
       if (b.op === "move") {
         const v = views.find((x) => x.id === b.view);
         const cols = [...(v.config.columns ?? schema.map((x) => x.key))], i = cols.indexOf(b.key), j = b.side === "left" ? i - 1 : i + 1;
@@ -996,6 +1001,33 @@ def run():
         page.wait_for_function(f"window.__HORD_CALLS__.filter((c) => c.op === 'order').length === {n_order + 2}")
         page.wait_for_function("(() => { const h = [...document.querySelectorAll('.th .colh .lbl')].map((e) => e.textContent); return h.indexOf('Due by') < h.indexOf('Last touched'); })()")
         check(True, f"{label}: dragging a header onto another puts it there ({heads()})")
+        # HORD-40: drag a header's right edge to widen it; the width is kept for the view; a double click resets it.
+        n_order = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'order').length")
+        head = page.locator(".th .colh", has_text="Status")
+        w0 = head.bounding_box()["width"]
+        grip = head.locator(".col-resize").bounding_box()
+        gx, gy = grip["x"] + grip["width"] - 2, grip["y"] + grip["height"] / 2
+        page.mouse.move(gx, gy)
+        page.mouse.down()
+        page.mouse.move(gx + 60, gy, steps=6)
+        page.mouse.up()
+        page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'width' && c.width)")
+        call = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'width').pop()")
+        w1 = head.bounding_box()["width"]
+        check(abs(w1 - (w0 + 60)) < 4 and abs(call["width"] - w1) < 2, f"{label}: dragging a header's edge widens it and keeps the width ({round(w0)} to {round(w1)}, kept {call['width']})")
+        check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'order').length") == n_order and page.locator("#col-menu").count() == 0,
+              f"{label}: resizing neither moves the column nor opens its menu")
+        rows_w = page.eval_on_selector_all(".tr.row", "rs => [...new Set(rs.map((r) => Math.round([...r.children][[...r.parentElement.closest('.grid').querySelector('.th').children].findIndex((c) => c.textContent.includes('Status'))].getBoundingClientRect().width)))]")
+        check(rows_w == [round(w1)], f"{label}: the cells below follow the header's width ({rows_w})")
+        page.screenshot(path=str(SHOTS / "resize-1280-light.png"))
+        page.click('.th button[aria-label="Status, column options"]')
+        check(page.locator("#col-menu-width").count() == 1, f"{label}: a resized column offers Reset width in its menu")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#col-menu", state="detached")
+        head.locator(".col-resize").dblclick()
+        page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.op === 'width').pop().width === null")
+        page.wait_for_function(f"Math.abs(document.evaluate('//div[contains(@class,\"th\")]//span[contains(@class,\"colh\")][.//span[text()=\"Status\"]]', document, null, 9, null).singleNodeValue.getBoundingClientRect().width - {w0}) < 2")
+        check(True, f"{label}: a double click puts the usual width back")
         check(not errors, f"{label}: no script errors {errors[:2]}")
         ctx.close()
         # HORD-4: shape the table's columns from its header on a phone (a computer uses the menu above).
