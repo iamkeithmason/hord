@@ -8,7 +8,7 @@ import {
   Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord,
 } from "../_shared/store.ts";
-import { createCollection, editColumn, editView } from "../_shared/columns.ts";
+import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
 import { areaIndex } from "../_shared/areas.ts";
 import { answerShelf, createArea, home, setSummary, setTemplate, shelf } from "../_shared/home.ts";
 
@@ -54,6 +54,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   column: async (b) => editColumn(b, APP),
   create_collection: async (b) => createCollection(b, APP),
   view: async (b) => editView(b, APP),
+  move_row: async (b) => moveRow(b, APP),
   create: async (b) => createRecords(await getCollection(b.collection), b.records, APP),
   update: async (b) => {
     const out: any = await updateRecord(b.id, b, APP);

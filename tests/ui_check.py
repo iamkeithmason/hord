@@ -119,6 +119,7 @@ FAKE = r"""
     linked_from: pages.filter((k) => k.id !== p.id && (k.body ?? "").includes("/r/" + p.id))
       .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) });
   let colPinned = true;
+  const movedRows = [];
   const shelfState = {}, summaries = { work: "Lessons, reviews and the roles in play." };
   let template = "";
   const outline = () => ({
@@ -242,6 +243,12 @@ FAKE = r"""
       if (b.id) { const pg = pages.find((x) => x.id === b.id); pg.icon = b.icon; return { id: b.id, icon: b.icon }; }
       if (b.area) { areas.find((a) => a.slug === b.area).icon = b.icon; return { area: b.area, icon: b.icon }; }
       col.icon = b.icon; return { collection: col.slug, icon: b.icon };
+    }
+    if (action === "move_row") {
+      if (!b.confirm) { const r = recs.find((x) => x.id === b.id); return { id: b.id, to: b.to, keep: ["Status"], drop: [{ name: "Project", value: r.props.project ?? "Home" }], dry_run: true }; }
+      if (b.to === "parked-actions") { const r = movedRows.pop(); recs.push(r); return { id: r.id, collection: b.to, title: r.title, properties: {}, from: { collection: "scratch", props: {}, num: 1 }, dropped: [] }; }
+      const i = recs.findIndex((x) => x.id === b.id), [r] = recs.splice(i, 1); movedRows.push(r);
+      return { id: r.id, collection: b.to, title: r.title, properties: {}, from: { collection: "parked-actions", props: r.props, num: 9 }, dropped: [{ name: "Project", value: "Home" }] };
     }
     if (action === "pin" && b.id === "parked-actions") { colPinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
     if (action === "move") {
@@ -1348,6 +1355,23 @@ def run():
             page.click("#toast-undo")
             page.wait_for_function("[...document.querySelectorAll('.tr.row a.tl')].filter((a) => a.textContent.startsWith('Chase the plumber')).length === 1")
             check(count() == 1, f"{label}: Undo takes the copy away")
+            # HORD-54: move to another table, with a warning naming the values that won't fit, and Undo.
+            plumber().locator(".row-more").click()
+            page.click("#row-menu-move")
+            page.wait_for_selector("#move-row #move-to-scratch")
+            check(page.locator("#move-row #move-to-parked-actions").count() == 0, f"{label}: the move list leaves out the row's own table")
+            page.click("#move-to-scratch")
+            page.wait_for_selector("#move-check:has-text('Project')")
+            check("won't fit" in page.inner_text("#move-check"), f"{label}: values that won't fit are named before the move")
+            audit(page, label + " move")
+            page.click("#move-row-go")
+            page.wait_for_function("![...document.querySelectorAll('.tr.row a.tl')].some((a) => a.textContent.startsWith('Chase the plumber'))")
+            mv = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'move_row').pop()")
+            check(mv.get("confirm") is True and mv.get("to") == "scratch", f"{label}: moving after the warning drops them ({mv})")
+            page.click("#toast-undo")
+            page.wait_for_function("[...document.querySelectorAll('.tr.row a.tl')].filter((a) => a.textContent.startsWith('Chase the plumber')).length === 1")
+            back = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'move_row').pop()")
+            check(back.get("to") == "parked-actions" and back.get("props"), f"{label}: Undo moves the row back with its values")
             plumber().locator(".row-more").click()
             page.click("#row-menu-link")
             page.wait_for_selector("#toast:has-text('Copied a link')")

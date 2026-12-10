@@ -1,0 +1,84 @@
+// Move a row to another table (HORD-54). Values go to the column of the same name when they fit; Keith sees first which
+// won't, and they are dropped only after his yes (his rule: only lossy steps ask first). Undo puts the row back as it was.
+import { useState } from "react";
+import { api } from "@/lib/api";
+import { HIDDEN, useApp } from "@/lib/app";
+import { rowChanged } from "@/lib/rows";
+import type { Collection, Rec } from "@/lib/types";
+import { Icon, Stone } from "./icons";
+import { Button } from "./ui/button";
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+
+type Drop = { name: string; value: unknown };
+const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === true ? "ticked" : String(v));
+
+export function MoveRowSheet({ rec, col, open, onOpenChange }: {
+  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void;
+}) {
+  const { outline, toast, fail } = useApp();
+  const [check, setCheck] = useState<{ to: string; name: string; drop: Drop[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const groups = [
+    ...(outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug)).map((a) => ({ key: a.slug, name: a.name, tables: a.collections })),
+    { key: "", name: "Outside the areas", tables: outline?.loose ?? [] },
+  ].map((g) => ({ ...g, tables: g.tables.filter((t) => t.slug !== col.slug) })).filter((g) => g.tables.length);
+
+  const close = (o: boolean) => { onOpenChange(o); if (!o) setCheck(null); };
+
+  async function move(to: string, name: string) {
+    setBusy(true);
+    try {
+      const out: any = await api("move_row", { id: rec.id, to, confirm: true });
+      close(false);
+      rowChanged({ ...rec, collection: col.slug }, true);
+      toast(`Moved ${rec.title} to ${name}.`, { undo: async () => {
+        await api("move_row", { id: rec.id, to: out.from.collection, props: out.from.props, num: out.from.num, confirm: true });
+        rowChanged({ ...rec, collection: col.slug }, true);
+      } });
+    } catch (e) { fail(e, () => move(to, name)); } finally { setBusy(false); }
+  }
+
+  async function pick(to: string, name: string) {
+    setBusy(true);
+    try {
+      const out: any = await api("move_row", { id: rec.id, to });
+      setBusy(false);
+      if (!out.drop.length) await move(to, name);
+      else setCheck({ to, name, drop: out.drop });
+    } catch (e) { setBusy(false); fail(e, () => pick(to, name)); }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={close}>
+      <SheetContent side="right" id="move-row" aria-describedby={undefined}>
+        <div className="sheet-bar">
+          <SheetClose className="icon-btn" aria-label="Close"><Icon name="x" /></SheetClose>
+          <SheetTitle className="crumb">Move {rec.title} to</SheetTitle>
+        </div>
+        <div className="sheet-body col-form">
+          {check ? (
+            <div className="col-check" id="move-check" role="alert">
+              <p>{check.drop.length === 1 ? "1 value won't fit" : `${check.drop.length} values won't fit`} in {check.name} and will be dropped:</p>
+              <ul className="drop-list">{check.drop.map((d) => <li key={d.name}><strong>{d.name}</strong>: {shown(d.value)}</li>)}</ul>
+              <div className="actions">
+                <Button type="button" id="move-row-go" disabled={busy} onClick={() => move(check.to, check.name)}>
+                  Move and drop {check.drop.length}</Button>
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => setCheck(null)}>Pick another table</Button>
+              </div>
+            </div>
+          ) : groups.length ? groups.map((g) => (
+            <section key={g.key} aria-label={g.name}>
+              <h3 className="k">{g.name}</h3>
+              <ul className="list">
+                {g.tables.map((t) => (
+                  <li key={t.slug}><button type="button" className="hit" id={`move-to-${t.slug}`} disabled={busy} onClick={() => pick(t.slug, t.name)}>
+                    <Stone name={t.icon} /><span className="tx"><span className="t">{t.name}</span></span></button></li>
+                ))}
+              </ul>
+            </section>
+          )) : <p className="w">There's no other table to move it to yet.</p>}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

@@ -2,8 +2,9 @@
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
 import {
   calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
+  planMove, validateProps,
 } from "./model.ts";
-import { Actor, Collection, getCollection, getViews, logEvent, sql } from "./store.ts";
+import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, recordOut, sql } from "./store.ts";
 
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
 // Hiding belongs to one view, as in Notion; the column and its values stay. A new column joins every view that lists its columns.
@@ -489,4 +490,35 @@ export async function editView(args: {
   }
 
   throw new HordError("op is create, update, duplicate, remove or restore.");
+}
+
+// ---------- Moving a row to another table (HORD-54) ----------
+// A value goes to the column of the same name in the new table when it fits there: converted as a retype would, and for a
+// select, status or tags column only to options the new table already has. Values that don't fit are dropped, after Keith
+// has seen which (a dry run first, as with a retype). The row keeps its id, title, body and links; it takes the new
+// table's next short id. Undo moves it back with the values it had (props), and its old short id when that is still free.
+
+export async function moveRow(args: { id?: string; to?: string; confirm?: boolean; props?: Record<string, unknown>; num?: number }, who: Actor) {
+  const { record, collection: from } = await fetchRecord(String(args.id ?? ""));
+  if (!from) throw new HordError("Only table rows move between tables; a page moves between areas and pages.");
+  const to = await getCollection(String(args.to ?? ""));
+  if (to.id === from.id) throw new HordError(`${record.title} is already in ${to.name}.`);
+  // Undo hands back the row's own values, already in this table's keys.
+  const plan = args.props
+    ? { keep: validateProps(to.schema, args.props, { partial: false }), drop: [] as { name: string; value: unknown }[] }
+    : planMove(from.schema, to.schema, record.props ?? {});
+  for (const k of Object.keys(plan.keep)) if (plan.keep[k] === null) delete plan.keep[k];
+  const kept = Object.keys(plan.keep).map((k) => to.schema.find((p) => p.key === k)!.name);
+  if (!args.confirm) return { id: record.id, to: to.slug, keep: kept, drop: plan.drop, dry_run: true };
+  const before = { collection: from.slug, props: record.props ?? {}, num: record.num ?? null };
+  const [r] = await sql.begin(async (tx: any) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${"hord.records.num:" + to.id}))`;
+    const [free] = args.num ? await tx`select not exists (select 1 from hord.records where collection_id = ${to.id} and num = ${args.num}) as ok` : [{ ok: false }];
+    const [{ next }] = await tx`select coalesce(max(num), 0) + 1 as next from hord.records where collection_id = ${to.id}`;
+    return await tx`update hord.records set collection_id = ${to.id}, props = ${sql.json(plan.keep as any)},
+        num = ${free.ok ? args.num : next}, source_ref = null, updated_at = now()
+      where id = ${record.id} returning *`;
+  });
+  await logEvent(who, "row_move", r.id, to.id, { from: from.slug, to: to.slug, dropped: plan.drop.map((d) => d.name) });
+  return { ...recordOut(r, to), from: before, dropped: plan.drop };
 }

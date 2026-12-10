@@ -342,3 +342,30 @@ export function calcsFor(type: PropType): string[] {
   if (type === "date" || type === "created_time" || type === "last_edited_time") return [...COUNT_CALCS, ...DATE_CALCS];
   return COUNT_CALCS;
 }
+
+// A row moving to another table (HORD-54): which of its values fit the new table's columns, by name, and which are dropped.
+const SETTABLE = ["text", "number", "select", "status", "date", "url", "checkbox", "multi_select"];
+
+export function planMove(from: PropDef[], to: PropDef[], props: Record<string, unknown>) {
+  const keep: Record<string, unknown> = {};
+  const drop: { name: string; value: unknown }[] = [];
+  for (const p of from) {
+    const v = props?.[p.key];
+    if (v === undefined || v === null || !SETTABLE.includes(p.type)) continue;
+    const d = to.find((x) => fold(x.name) === fold(p.name)) ?? to.find((x) => x.key === p.key);
+    let out: unknown = undefined;
+    if (d && SETTABLE.includes(d.type)) {
+      if (d.type === "select" || d.type === "status" || d.type === "multi_select") {
+        const list = (Array.isArray(v) ? v : [v]).map((x) => d.options?.find((o) => fold(o.name) === fold(String(x)))?.name);
+        const whole = list.length > 0 && list.every((x) => x !== undefined);
+        if (whole && (d.type === "multi_select" || list.length === 1)) out = d.type === "multi_select" ? [...new Set(list)] : list[0];
+      } else {
+        out = convertValue(v, d.type);
+        if (out !== undefined) { try { out = validateProps([d], { [d.key]: out }, { partial: true })[d.key]; } catch { out = undefined; } }
+      }
+    }
+    if (out === undefined || out === null) drop.push({ name: p.name, value: v });
+    else keep[d!.key] = out;
+  }
+  return { keep, drop };
+}
