@@ -122,7 +122,7 @@ FAKE = r"""
       .map((p) => ({ id: p.id, title: p.title, children: pages.filter((k) => k.parent === p.id).length })) })),
     loose: [{ ...col, pinned: colPinned, views }, scratch],
     pinned: [...(colPinned ? [{ kind: "collection", id: "parked-actions", title: "Parked actions", icon: "push-pin" }] : []),
-      ...pages.filter((p) => p.pinned).map((p) => ({ kind: "page", id: p.id, title: p.title, icon: "briefcase", where: "Work" }))] });
+      ...pages.filter((p) => p.pinned).map((p) => ({ kind: "page", id: p.id, title: p.title, icon: p.icon ?? null, where: "Work" }))] });
   let pn = 900;
   window.__HORD_TEST__ = { today: "%(today)s", api: async (action, b) => {
     calls.push({ action, ...b });
@@ -504,6 +504,9 @@ def run():
                 try: page.wait_for_selector("section[aria-label=Pinned] .hit", timeout=4000)  # the outline arrives after the search box
                 except Exception: pass
                 check(page.locator(".list-h", has_text="Pinned").count() == 1 and page.locator("section[aria-label=Pinned] .hit", has_text="Parked actions").count() == 1, f"{label}: home shows what's pinned")
+                # HORD-39: a pinned page with no icon of its own shows the page mark, not its area's icon.
+                mark = page.eval_on_selector('section[aria-label=Pinned] .hit:has-text("Lessons from the course") svg use', "u => u.getAttribute('href')")
+                check("file-text" in mark, f"{label}: a pinned page without an icon shows the page mark ({mark})")
                 if scheme == "light":
                     check(page.locator("section[aria-label=Recent] .hit", has_text="Sketch the lantern bracket").count() == 1, f"{label}: home shows a recent row")
                 audit(page, f"{label} home")

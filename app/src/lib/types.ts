@@ -21,6 +21,6 @@ export interface Rec {
 }
 export interface PageRef { id: string; title: string; icon?: string | null; children?: number; updated_at?: string }
 export interface Area { slug: string; name: string; icon: string; collections: CollectionSummary[]; pages: PageRef[] }
-export interface Pin { kind: "collection" | "page" | "record"; id: string; title: string; icon?: string; where?: string }
+export interface Pin { kind: "collection" | "page" | "record"; id: string; title: string; icon?: string | null; where?: string }
 export interface Outline { areas: Area[]; loose: CollectionSummary[]; pinned: Pin[] }
 export interface Hit { id: string; title: string; collection: string | null; area?: string | null; where?: string; icon?: string; snippet?: string }

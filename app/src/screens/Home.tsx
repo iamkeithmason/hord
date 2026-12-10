@@ -4,7 +4,7 @@ import { api, recents } from "@/lib/api";
 import { areaOf, collectionOf, HIDDEN, useApp } from "@/lib/app";
 import { A } from "@/lib/nav";
 import type { Hit } from "@/lib/types";
-import { Icon, Stone } from "@/components/icons";
+import { Icon, PageMark, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 
 export function Home() {
@@ -64,7 +64,7 @@ export function Home() {
               <li key={a.slug}><A className="hit" href={`/a/${a.slug}`}><Stone name={a.icon} /><span className="tx"><span className="t">{a.name}</span></span></A></li>
             ))}</ul></section>}
             {pinned.length > 0 && <section aria-label="Pinned"><h2 className="list-h">Pinned</h2><ul className="list">{pinned.map((p) => (
-              <li key={p.kind + p.id}><A className="hit" href={p.kind === "collection" ? `/c/${p.id}` : `/r/${p.id}`}><Stone name={p.icon} />
+              <li key={p.kind + p.id}><A className="hit" href={p.kind === "collection" ? `/c/${p.id}` : `/r/${p.id}`}>{p.kind === "page" ? <PageMark icon={p.icon} /> : <Stone name={p.icon ?? undefined} />}
                 <span className="tx"><span className="t">{p.title}</span>{p.where && <span className="w">{p.where}</span>}</span></A></li>
             ))}</ul></section>}
             {recent.length > 0 && <section aria-label="Recent"><h2 className="list-h">Recent</h2><ul className="list">{recent.map((r) => (
