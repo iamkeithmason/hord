@@ -252,6 +252,12 @@ FAKE = r"""
         recs.push(r); return out(r);
       });
     }
+    if (action === "area") {
+      const activity = {};
+      for (let i = 0; i < 150; i += 2) activity[new Date(Date.parse("%(today)sT12:00:00Z") - i * 864e5).toISOString().slice(0, 10)] = (i * 7) %% 13;
+      return { area: b.area, activity, recent: pages.filter((p) => p.area === b.area)
+        .map((p) => ({ id: p.id, title: p.title, kind: "page", icon: p.icon ?? null, where: null, updated_at: p.updated_at })) };
+    }
     throw new Error("Unknown action " + action);
   } };
 })();
@@ -610,6 +616,16 @@ def run():
                     page.locator("#rail a[aria-label='Work']").click()
                 page.wait_for_selector("#area-pages .hit")
                 check(page.locator("#area-pages .hit", has_text="Lessons from the course").count() == 1, f"{label}: the area lists its pages")
+                # HORD-26 step 2: the index card, with 26 weeks of activity and what changed lately.
+                page.wait_for_selector("#area-recent .hit")
+                sq = page.eval_on_selector_all(".activity .sq", "els => ({ n: els.length, on: els.filter((e) => /l[1-4]/.test(e.className)).length, w: Math.round(els[0].getBoundingClientRect().width), h: Math.round(els[0].getBoundingClientRect().height) })")
+                check(sq["n"] == 182 and sq["on"] > 20 and sq["w"] == sq["h"] and sq["w"] >= 6, f"{label}: the activity card shows 26 weeks, one square a day ({sq})")
+                check(page.locator("#area-recent .hit", has_text="Lessons from the course").count() == 1, f"{label}: the index card lists recent changes")
+                if w >= 1280:
+                    cols = page.eval_on_selector_all(".idx-col", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
+                    check(len(cols) == 2 and cols[0] < cols[1], f"{label}: the index card sits in two columns ({cols})")
+                if scheme == "light":
+                    page.screenshot(path=str(SHOTS / f"area-index-{w}.png"), full_page=True)
                 audit(page, f"{label} area")
                 if w == 390 and scheme == "light":
                     page.click("#area-icon")
