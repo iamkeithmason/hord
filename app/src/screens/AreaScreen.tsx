@@ -2,12 +2,12 @@
 // (each with its views) and its pages. The add button starts a new page here; New table sits on the Tables card.
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { areaOf, HIDDEN, useApp } from "@/lib/app";
+import { areaOf, HIDDEN, useApp, useAreaSlugs } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import { Icon, PageMark, Stone, viewIcon } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
-import { IconSheet } from "@/components/IconSheet";
+import { Gem } from "@/components/Cuts";
 import { NewTableSheet } from "@/components/NewTableSheet";
 import { Activity } from "@/components/Activity";
 import { Missing } from "@/screens/Missing";
@@ -21,7 +21,7 @@ export function AreaScreen({ slug }: { slug: string }) {
   const { outline } = useApp();
   const { go, path } = useNav();
   const area = areaOf(outline, slug);
-  const [picking, setPicking] = useState(false);
+  const slugs = useAreaSlugs();
   const [making, setMaking] = useState(false);
   const [index, setIndex] = useState<AreaIndex | null>(null);
   useEffect(() => { if (area) document.title = `${area.name} · Hord`; }, [area?.name]);
@@ -41,8 +41,7 @@ export function AreaScreen({ slug }: { slug: string }) {
   return (
     <>
       <TopBar add={{ label: "New page", icon: "file-plus", run: () => go(`/new-page?area=${area.slug}`) }}
-        more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h"><IconSheet open={picking} onOpenChange={setPicking} target={{ area: area.slug }} current={area.icon}
-        trigger={<button type="button" id="area-icon" className="icon-btn stone-btn" aria-label="Change icon"><Stone name={area.icon} /></button>} />{area.name}</h1></TopBar>
+        more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h"><Gem slugs={slugs} slug={area.slug} className="title-gem" />{area.name}</h1></TopBar>
       <NewTableSheet open={making} onOpenChange={setMaking} area={area} />
       <main id="main" className="area idx">
         <div className="idx-col">

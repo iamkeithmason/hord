@@ -14,6 +14,7 @@ const SHELF = 12; // cards on a shelf at home; See all shows up to 100
 export interface Item {
   kind: "page" | "row" | "table"; id: string; title: string; excerpt: string; where: string | null; icon: string | null; updated_at: string;
   rows?: number; new_today?: number; row_titles?: string[];
+  area?: string | null; change?: string; // Recent only: the area's slug, for its gem, and what the change was
 }
 
 const iso = (d: unknown) => new Date(d as string).toISOString();
@@ -111,12 +112,76 @@ export async function home() {
     shelves.push({ key, kind: "suggested", title: `Pages that mention ${s.name}`, items, total });
   }
 
-  // Recent across Hord: pages and tables, newest change first.
-  const pages = (await cards(sql`r.collection_id is null`, 24)).map(item);
-  const tables = await tablesWhere(sql`true`);
-  const recent = [...pages, ...tables].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 24);
+  return { areas, shelves, recent: await recent() };
+}
 
-  return { areas, shelves, recent };
+// What a change was, in a word or two, from the event log's action.
+function verb(action: string, n = 1): string {
+  if (action === "create") return n > 1 ? `${n} rows added` : "added";
+  if (action === "update") return n > 1 ? `${n} rows edited` : "edited";
+  if (action === "create_page") return "written";
+  if (action === "move" || action === "row_move") return "moved";
+  if (action === "import") return "imported";
+  if (action === "icon") return "new icon";
+  if (action === "pin") return "pinned";
+  if (action === "collection_create") return "made";
+  if (action === "collection_template") return "template changed";
+  if (action.startsWith("column_")) return "columns changed";
+  if (action.startsWith("view_")) return "view changed";
+  if (action.startsWith("option_")) return "options changed";
+  return "changed";
+}
+
+const WRITES = ["create", "update", "create_page", "move", "row_move", "import", "icon", "pin", "collection_create", "collection_template"];
+
+// Recent across the Hord (Keith, 10 Dec, 22:43): what was last touched, newest first, from the event log. A page or a
+// row shows itself; a table shows itself when its columns or views changed. Three or more rows of one table touched back
+// to back fold into that table's card, so a bulk edit or import doesn't fill the page. Each carries its area, for its gem.
+async function recent(): Promise<Item[]> {
+  const ev = await sql`
+    with e as (
+      select record_id, collection_id, action, at from hord.events
+      where (record_id is not null or collection_id is not null)
+        and (action = any(${WRITES}) or action like 'column_%' or action like 'view_%' or action like 'option_%')
+      order by at desc limit 3000),
+    last as (
+      select distinct on (coalesce(record_id, collection_id)) record_id, collection_id, action, at
+      from e order by coalesce(record_id, collection_id), at desc)
+    select l.action, l.at, l.record_id, r.title as r_title, r.body, r.collection_id as r_col, r.icon as r_icon,
+      c.slug as c_slug, c.name as c_name, c.icon as c_icon, a.slug as area, a.name as area_name
+    from last l
+      left join hord.records r on r.id = l.record_id
+      left join hord.collections c on c.id = coalesce(r.collection_id, case when l.record_id is null then l.collection_id end)
+      left join hord.areas a on a.id = coalesce(r.area_id, c.area_id)
+    where (l.record_id is null or r.id is not null) and (l.record_id is not null or c.id is not null)
+      and coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and coalesce(c.slug, '') <> all(${HIDDEN_TABLES})
+    order by l.at desc limit 200`;
+  // Runs of rows from one table, back to back in time, fold into that table's card when there are three or more.
+  const runs: any[][] = [];
+  for (const e of ev) {
+    const last = runs[runs.length - 1];
+    if (e.record_id && e.r_col && last?.[0].record_id && last[0].r_col && last[0].c_slug === e.c_slug) last.push(e);
+    else runs.push([e]);
+  }
+  const out: Item[] = [];
+  for (const run of runs) {
+    const e = run[0];
+    if (run.length >= 3) {
+      const acts = new Set(run.map((x) => x.action));
+      out.push({ kind: "table", id: e.c_slug, title: e.c_name, excerpt: "", where: e.area_name ?? null, icon: e.c_icon ?? null, updated_at: iso(e.at),
+        area: e.area ?? null, change: acts.size === 1 ? verb(e.action, run.length) : `${run.length} rows changed`,
+        row_titles: run.slice(0, 4).map((x) => x.r_title) });
+    } else for (const x of run) {
+      out.push(x.record_id
+        ? { kind: x.r_col ? "row" : "page", id: x.record_id, title: x.r_title, excerpt: excerpt(x.body ?? "", 160),
+          where: x.r_col ? x.c_name : x.area_name ?? null, icon: x.r_col ? x.c_icon ?? null : x.r_icon ?? null, updated_at: iso(x.at),
+          area: x.area ?? null, change: verb(x.action) }
+        : { kind: "table", id: x.c_slug, title: x.c_name, excerpt: "", where: x.area_name ?? null, icon: x.c_icon ?? null, updated_at: iso(x.at),
+          area: x.area ?? null, change: verb(x.action) });
+    }
+    if (out.length >= 24) break;
+  }
+  return out;
 }
 
 export async function shelf(args: { shelf?: string }) {

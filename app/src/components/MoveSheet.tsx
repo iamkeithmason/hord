@@ -2,6 +2,7 @@
 import { api } from "@/lib/api";
 import { HIDDEN, useApp } from "@/lib/app";
 import { Icon, PageMark, Stone } from "./icons";
+import { Gem } from "./Cuts";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 type Target = { kind: "page"; id: string; area?: string | null; parent?: string | null } | { kind: "collection"; slug: string; area?: string | null };
@@ -46,7 +47,7 @@ export function MoveSheet({ open, onOpenChange, target, onMoved }: {
               <ul className="list">
                 <li><button type="button" className="hit" disabled={here(a.slug, null)} aria-current={here(a.slug, null)}
                   onClick={() => to(target.kind === "page" ? { area: a.slug, parent: null } : { area: a.slug }, a.name)}>
-                  <Stone name={a.icon} /><span className="tx"><span className="t">{a.name}</span>{here(a.slug, null) && <span className="w">Here now</span>}</span></button></li>
+                  <Gem slugs={areas.map((x) => x.slug)} slug={a.slug} /><span className="tx"><span className="t">{a.name}</span>{here(a.slug, null) && <span className="w">Here now</span>}</span></button></li>
                 {target.kind === "page" && a.pages.filter((p) => p.id !== self).map((p) => (
                   <li key={p.id}><button type="button" className="hit sub" disabled={here(a.slug, p.id)} aria-current={here(a.slug, p.id)}
                     onClick={() => to({ parent: p.id }, p.title)}>

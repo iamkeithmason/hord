@@ -45,6 +45,7 @@ export interface Hit { id: string; title: string; collection: string | null; are
 export interface Item {
   kind: "page" | "row" | "table"; id: string; title: string; excerpt: string; where: string | null; icon: string | null; updated_at: string;
   rows?: number; new_today?: number; row_titles?: string[];
+  area?: string | null; change?: string; // Recent only: the area's slug, for its gem, and what changed
 }
 export interface Shelf { key: string; title: string; kind: "kept" | "suggested"; items: Item[]; total: number; state?: string | null }
 export interface HomeData { areas: { slug: string; summary: string; pages: number; tables: number }[]; shelves: Shelf[]; recent: Item[] }

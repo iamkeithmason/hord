@@ -104,10 +104,34 @@ function draw(cut: Cut, more: number): { lines: string[]; clip?: string } {
   }
 }
 
-export function CutMark({ index, className, tint }: { index: number; className?: string; tint?: string }) {
+// Each cut kept to its outline and one or two key facets, for marks the size of text (Keith, 10 Dec, 22:53: the full
+// drawings don't read small). The same shapes as draw(), with fewer lines.
+function small(cut: Cut): { lines: string[]; clip?: string } {
+  switch (cut) {
+    case "step": return { lines: [poly(chamfer(22, 10, 78, 90, 10)), poly(chamfer(36, 30, 64, 70, 5))] };
+    case "rose": { const v = around(50, 50, 44, 6, -90); return { lines: [poly(v), poly([v[0], v[2], v[4]])] }; }
+    case "baguette": return { lines: [poly([[36, 6], [64, 6], [64, 94], [36, 94]]), poly([[44, 16], [56, 16], [56, 84], [44, 84]])] };
+    case "brilliant": { const o = around(50, 50, 44, 8, -90 + 22.5), t = around(50, 50, 22, 8, -90 + 22.5); return { lines: [poly(o), poly(t), ...o.map((p, i) => line(p, t[i]))] }; }
+    case "cushion": {
+      const box = (h: number, r: number) => `M${f(50 - h + r)} ${f(50 - h)}H${f(50 + h - r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 + h)} ${f(50 - h + r)}V${f(50 + h - r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 + h - r)} ${f(50 + h)}H${f(50 - h + r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 - h)} ${f(50 + h - r)}V${f(50 - h + r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 - h + r)} ${f(50 - h)}Z`;
+      return { lines: [box(42, 16), box(20, 8)] };
+    }
+    case "fan": return { lines: ["M6 86A44 44 0 0 1 94 86", "M28 86A22 22 0 0 1 72 86", line([4, 86], [96, 86]), ...radials(50, 86, 44, 4, 180 + 36, 180)] };
+    case "pear": {
+      const pear = (s2: number) => { const P = (x: number, y: number) => `${f(50 + (x - 50) * s2)} ${f(70 + (y - 70) * s2)}`, r = f(26 * s2);
+        return `M${P(50, 6)}C${P(62, 26)} ${P(76, 42)} ${P(76, 64)}A${r} ${r} 0 0 1 ${P(24, 64)}C${P(24, 42)} ${P(38, 26)} ${P(50, 6)}Z`; };
+      return { lines: [pear(1), pear(0.45)] };
+    }
+    case "trillion": { const v: Pt[] = [[50, 10], [92, 84], [8, 84]], c: Pt = [50, 60]; const n = v.map(([x, y]) => [c[0] + (x - c[0]) * 0.4, c[1] + (y - c[1]) * 0.4] as Pt); return { lines: [poly(v), poly(n)] }; }
+    case "oval": { const ring = (s2: number) => `M${f(50 - 32 * s2)} 50A${f(32 * s2)} ${f(44 * s2)} 0 1 1 ${f(50 + 32 * s2)} 50A${f(32 * s2)} ${f(44 * s2)} 0 1 1 ${f(50 - 32 * s2)} 50Z`; return { lines: [ring(1), ring(0.45)] }; }
+    case "marquise": return { lines: ["M50 4Q94 50 50 96Q6 50 50 4Z", line([50, 4], [50, 96])] };
+  }
+}
+
+export function CutMark({ index, className, tint, simple }: { index: number; className?: string; tint?: string; simple?: boolean }) {
   const id = useId().replace(/:/g, "");
   const cut = CUTS[((index % CUTS.length) + CUTS.length) % CUTS.length];
-  const { lines, clip } = draw(cut, Math.floor(index / CUTS.length));
+  const { lines, clip } = simple ? small(cut) : draw(cut, Math.floor(index / CUTS.length));
   return (
     <svg viewBox="0 0 100 100" className={`cut ${className ?? ""}`} aria-hidden="true" data-cut={cut} data-tint={tint}>
       {clip && <defs><clipPath id={`c${id}`}><path d={clip} /></clipPath></defs>}
@@ -115,4 +139,24 @@ export function CutMark({ index, className, tint }: { index: number; className?:
       {clip && <path d={clip} />}
     </svg>
   );
+}
+
+// Each area's gem: its cut and its earth tint, both by its place among the areas (Keith, 10 Dec). The gem is the area's
+// mark everywhere (Keith, 10 Dec, 22:43): beside a name it is the cut's small drawing, a coloured outline; on its tint
+// where it stands alone (home's cards) it is the full engraving.
+export const GEM_TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
+export function gemOf(slugs: string[], slug: string | null | undefined): { index: number; tint: string } | null {
+  const i = slug ? slugs.indexOf(slug) : -1;
+  return i < 0 ? null : { index: i, tint: GEM_TINTS[i % GEM_TINTS.length] };
+}
+
+/** The area's tint name, for data-tint on whatever holds its gem. */
+export function tintOf(slugs: string[], slug: string | null | undefined): string | undefined {
+  return gemOf(slugs, slug)?.tint;
+}
+
+export function Gem({ slugs, slug, className }: { slugs: string[]; slug: string | null | undefined; className?: string }) {
+  const g = gemOf(slugs, slug);
+  if (!g) return null;
+  return <CutMark index={g.index} tint={g.tint} simple className={`gem ${className ?? ""}`} />;
 }

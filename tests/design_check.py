@@ -40,7 +40,7 @@ ROUTES = [
     ("sheet", "/r/" + ui.rid(7), None),
     ("new-page", "/new-page?area=work", None),
     ("search", "/", "search"),
-    ("drawer", "/", "drawer"),
+    ("drawer", "/a/work", "drawer"),  # home has no tab bar on a phone, so open the drawer from an area
 ]
 
 COLLECT = r"""() => {
