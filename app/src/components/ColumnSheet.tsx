@@ -3,7 +3,8 @@
 // won't fit; those are cleared only once Keith confirms.
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
-import { useApp } from "@/lib/app";
+import { allCollections, HIDDEN, useApp } from "@/lib/app";
+import { calcChoice, calcGroups, ROLLUP_SHOW } from "@/lib/calc";
 import type { Collection, PropDef, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { IconSheet } from "./IconSheet";
@@ -20,11 +21,17 @@ export const TYPES: { type: string; label: string; icon: string }[] = [
   { type: "date", label: "Date", icon: "calendar-blank" },
   { type: "url", label: "Link", icon: "link" },
 ];
+// HORD-61: a new column may also link to another table's rows, or roll up a column of the linked rows. Neither can be
+// changed into or out of afterwards.
+const LINK_TYPES = [{ type: "relation", label: "Relation", icon: "arrow-up-right" }, { type: "rollup", label: "Rollup", icon: "sigma" }];
+const ROLL_FROM = ["title", "text", "number", "select", "status", "date", "url", "checkbox", "multi_select", "product", "unique_id", "created_time", "last_edited_time"];
 const WITH_OPTIONS = ["select", "multi_select"];
 const AUTO: Record<string, string> = {
   title: "The row's title", status: "Status", created_time: "Set when kept", last_edited_time: "Set when changed",
   product: "Worked out from other columns", unique_id: "Numbered automatically",
+  relation: "Links to rows of a table", rollup: "Worked out from linked rows",
 };
+const calcLabel = (id?: string) => (!id || id === "show" ? ROLLUP_SHOW.label : calcChoice(id)?.label ?? id);
 
 export type ColumnTarget = { kind: "edit"; prop: PropDef; retype?: { type: string; keep: number; lose: number } } | { kind: "add"; beside?: string; side?: "left" | "right" };
 
@@ -33,7 +40,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   hidden: PropDef[]; order: string[]; onChanged: () => Promise<void>;
 }) {
   const moveAt = (k: string) => { const i = order.indexOf(k); return i < 0 ? -1 : i; };
-  const { toast, fail } = useApp();
+  const { toast, fail, outline } = useApp();
   const [mode, setMode] = useState<ColumnTarget | null>(target);
   const [name, setName] = useState("");
   const [type, setType] = useState("text");
@@ -42,6 +49,14 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const [check, setCheck] = useState<{ type: string; keep: number; lose: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false); // HORD-62
+  // HORD-61: a relation's table and whether it shows both ways; a rollup's relation, column and calculation.
+  const [to, setTo] = useState("");
+  const [both, setBoth] = useState(true);
+  const [backName, setBackName] = useState("");
+  const [via, setVia] = useState("");
+  const [rollProp, setRollProp] = useState("");
+  const [rollCalc, setRollCalc] = useState("show");
+  const [linked, setLinked] = useState<Collection | null>(null); // the table a rollup reads, with its columns
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +65,24 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     setType(target?.kind === "edit" ? target.prop.type : "text");
     setAbout(target?.kind === "edit" ? target.prop.description ?? "" : "");
     setOptions(""); setCheck(target?.kind === "edit" ? target.retype ?? null : null); setBusy(false);
+    setTo(""); setBoth(true); setBackName(""); setRollProp(""); setRollCalc(target?.kind === "edit" ? target.prop.calc ?? "show" : "show");
+    setVia(target?.kind === "edit" ? target.prop.via ?? "" : col.schema.find((p) => p.type === "relation")?.key ?? "");
   }, [open, target]);
+
+  // A rollup reads the columns of the table its relation links to.
+  const relations = col.schema.filter((p) => p.type === "relation");
+  const viaTo = relations.find((p) => p.key === via)?.to;
+  useEffect(() => {
+    if (!open || !viaTo) { setLinked(null); return; }
+    let live = true;
+    api<Collection>("collection", { collection: viaTo }).then((c) => { if (live) setLinked(c); }).catch(() => { if (live) setLinked(null); });
+    return () => { live = false; };
+  }, [open, viaTo]);
+  const rollable = (linked?.schema ?? []).filter((p) => ROLL_FROM.includes(p.type));
+  const rollSource = rollable.find((p) => p.key === rollProp);
+  const rollChoices = [ROLLUP_SHOW, ...(rollSource ? calcGroups(rollSource).flat() : [])];
+  const tables = allCollections(outline).filter((c) => !HIDDEN.has(c.area ?? "") && c.slug !== "scratch");
+  const toName = to === col.slug ? col.name : tables.find((c) => c.slug === to)?.name ?? "";
 
   const prop = mode?.kind === "edit" ? mode.prop : null;
   const insert = (side: "left" | "right") => { if (prop) { setMode({ kind: "add", beside: prop.key, side }); setName(""); setType("text"); setCheck(null); } };
@@ -74,6 +106,10 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     if (mode?.kind !== "add") return;
     const n = name.trim();
     if (!n) return;
+    const at = mode.beside ? { beside: mode.beside, side: mode.side } : {};
+    if (type === "relation") return void run({ op: "add", name: n, type, to, both, back_name: backName.trim() || undefined, ...at },
+      both ? `Added ${n}, linked both ways with ${toName}.` : `Added ${n}.`);
+    if (type === "rollup") return void run({ op: "add", name: n, type, via, prop: rollProp, calc: rollCalc, ...at }, `Added ${n}.`);
     run({ op: "add", name: n, type, ...(WITH_OPTIONS.includes(type) ? { options: optionList() } : {}),
       ...(mode.beside ? { beside: mode.beside, side: mode.side } : {}), view: view.id }, `Added ${n}.`);
   }
@@ -94,9 +130,9 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   }
 
   const typeLabel = (t: string) => TYPES.find((x) => x.type === t)?.label ?? t;
-  const typePicker = (current: string, pick: (t: string) => void, name: string) => (
+  const typePicker = (current: string, pick: (t: string) => void, name: string, list = TYPES) => (
     <div className="type-pick" role="radiogroup" aria-label="Type">
-      {TYPES.map((t) => (
+      {list.map((t) => (
         <label key={t.type} className="type-opt">
           <input type="radio" name={name} value={t.type} checked={current === t.type} disabled={busy} onChange={() => pick(t.type)} />
           <Icon name={t.icon} /><span>{t.label}</span>
@@ -116,12 +152,41 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
           <form className="sheet-body col-form" onSubmit={add}>
             <label className="field"><span className="k">Name</span>
               <input id="col-new-name" value={name} autoFocus maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Due date" /></label>
-            <fieldset className="field"><legend className="k">Type</legend>{typePicker(type, setType, "new-type")}</fieldset>
+            <fieldset className="field"><legend className="k">Type</legend>{typePicker(type, setType, "new-type", [...TYPES, ...LINK_TYPES])}</fieldset>
+            {type === "relation" && <>
+              <label className="field"><span className="k">Links to</span>
+                <select id="col-rel-to" value={to} onChange={(e) => setTo(e.target.value)}>
+                  <option value="">Pick a table</option>
+                  <option value={col.slug}>This table ({col.name})</option>
+                  {tables.filter((c) => c.slug !== col.slug).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                </select></label>
+              {to && <label className="check-field"><input type="checkbox" id="col-rel-both" checked={both} onChange={(e) => setBoth(e.target.checked)} />
+                <span>{to === col.slug ? "Show the other side as its own column" : `Show on ${toName} too`}</span></label>}
+              {to && both && <label className="field"><span className="k">{to === col.slug ? "Other side's name" : `Name in ${toName}`}</span>
+                <input id="col-rel-back" value={backName} maxLength={60} onChange={(e) => setBackName(e.target.value)}
+                  placeholder={to === col.slug ? `${name.trim() || "Parent"} of` : col.name} /></label>}
+            </>}
+            {type === "rollup" && (relations.length ? <>
+              <label className="field"><span className="k">Through</span>
+                <select id="col-roll-via" value={via} onChange={(e) => { setVia(e.target.value); setRollProp(""); setRollCalc("show"); }}>
+                  {relations.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                </select></label>
+              <label className="field"><span className="k">Column of the linked rows</span>
+                <select id="col-roll-prop" value={rollProp} onChange={(e) => { setRollProp(e.target.value); setRollCalc("show"); }}>
+                  <option value="">{linked ? "Pick a column" : "Loading columns…"}</option>
+                  {rollable.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                </select></label>
+              {rollSource && <label className="field"><span className="k">Show</span>
+                <select id="col-roll-calc" value={rollCalc} onChange={(e) => setRollCalc(e.target.value)}>
+                  {rollChoices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select></label>}
+            </> : <p className="w" id="col-roll-none">A rollup reads through a relation. Add a relation column first.</p>)}
             {WITH_OPTIONS.includes(type) && (
               <label className="field"><span className="k">Options, one a line</span>
                 <textarea id="col-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder={"Small\nMedium\nLarge"} /></label>
             )}
-            <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim() || (WITH_OPTIONS.includes(type) && !optionList().length)}>Add column</Button></div>
+            <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim() || (WITH_OPTIONS.includes(type) && !optionList().length)
+              || (type === "relation" && !to) || (type === "rollup" && (!via || !rollProp))}>Add column</Button></div>
             {!mode.beside && hidden.length > 0 && (
               <section aria-label="Hidden in this view">
                 <h2 className="k">Hidden in this view</h2>
@@ -150,6 +215,14 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
             <fieldset className="field"><legend className="k">Type</legend>
               {canRetype ? typePicker(check?.type ?? prop.type, retype, "edit-type") : <p className="w" id="col-auto">{AUTO[prop.type] ?? typeLabel(prop.type)}</p>}
             </fieldset>
+            {prop.type === "rollup" && linked && (() => {
+              const src = linked.schema.find((p) => p.key === prop.prop);
+              return src ? <label className="field"><span className="k">Reads {src.name} of {relations.find((p) => p.key === prop.via)?.name}; shows</span>
+                <select id="col-roll-calc-edit" value={rollCalc} disabled={busy} onChange={(e) => { setRollCalc(e.target.value);
+                  run({ op: "rollup", key: prop.key, calc: e.target.value }, `${prop.name} now shows ${calcLabel(e.target.value)?.toLowerCase()}.`); }}>
+                  {[ROLLUP_SHOW, ...calcGroups(src).flat()].map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select></label> : null;
+            })()}
             {check && (
               <div className="col-check" id="col-check" role="alert">
                 <p>{check.keep === 1 ? "1 value carries over" : `${check.keep} values carry over`} as {typeLabel(check.type).toLowerCase()}.

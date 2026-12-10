@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -268,4 +268,23 @@ Deno.test("planMove keeps what fits the new table and lists what is dropped", ()
   const b = planMove(from, to, { status: "Odd", tags: ["a", "b"] });
   assertEquals(b.keep, {});
   assertEquals(b.drop.map((d) => d.name), ["Status", "Tags"]);
+});
+
+Deno.test("relation values are row ids, each once; rollups list or work out the linked rows' values (HORD-61)", () => {
+  const rel: PropDef[] = [{ key: "book", name: "Book", type: "relation", to: "c1" }];
+  const a = "0b6f0a52-6c2e-4d5e-9f1a-1d2c3b4a5e6f", b = "1c7a1b63-7d3f-4e6f-8a2b-2e3d4c5b6f70";
+  assertEquals(validateProps(rel, { Book: [a, a.toUpperCase(), { id: b, title: "x" }] }, { partial: true }), { book: [a, b] });
+  assertEquals(validateProps(rel, { Book: [] }, { partial: true }), { book: null });
+  assertThrows(() => validateProps(rel, { Book: ["nope"] }, { partial: true }), HordError);
+  assertThrows(() => validateProps([{ key: "r", name: "R", type: "rollup" }], { R: 1 }, { partial: true }), HordError);
+  assertEquals(rollupValue("show", "multi_select", [["a", "b"], null, ["c"]]), ["a", "b", "c"]);
+  assertEquals(rollupValue("show", "text", [null, ""]), null);
+  assertEquals(rollupValue("count_all", "text", ["x", null]), 2);
+  assertEquals(rollupValue("percent_not_empty", "text", ["x", null, "y"]), 66.667);
+  assertEquals(rollupValue("sum", "number", [2, 3, null]), 5);
+  assertEquals(rollupValue("median", "number", [1, 9, 4, 2]), 3);
+  assertEquals(rollupValue("earliest", "date", ["2026-03-01", "2026-01-05"]), "2026-01-05");
+  assertEquals(rollupValue("date_range", "date", ["2026-01-01", "2026-01-11T09:00:00Z"]), 10);
+  assertEquals(rollupCalcs("text").includes("sum"), false);
+  assertEquals(rollupCalcs("number").includes("sum"), true);
 });

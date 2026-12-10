@@ -2,7 +2,8 @@
 // so validation, the event log and the write cap apply the same way to Claude and to the app.
 import postgres from "npm:postgres@3.4.4";
 import {
-  Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, sameProps, SortKey, Target, validateProps,
+  Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, rollupValue, sameProps, SortKey, Target,
+  validateProps,
 } from "./model.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
@@ -50,6 +51,9 @@ export function recordOut(r: any, c: Collection | null, fields?: string[]) {
     else if (p.type === "last_edited_time") props[p.name] = new Date(r.updated_at).toISOString();
     else if (p.type === "unique_id") { if (r.num) props[p.name] = `${p.prefix ?? "ID"}-${r.num}`; }
     else if (p.type === "product") { const v = productOf(r.props, p.of ?? []); if (v !== null) props[p.name] = v; }
+    // HORD-61: linked rows as { id, title } once withLinks has looked them up; a rollup as withLinks worked it out.
+    else if (p.type === "relation") { const v = r._links?.[p.key] ?? r.props?.[p.key]; if (Array.isArray(v) && v.length) props[p.name] = v; }
+    else if (p.type === "rollup") { const v = r._rollups?.[p.key]; if (v !== undefined && v !== null) props[p.name] = v; }
     else if (r.props?.[p.key] !== undefined && r.props?.[p.key] !== null) props[p.name] = r.props[p.key];
   }
   return {
@@ -61,6 +65,75 @@ export function recordOut(r: any, c: Collection | null, fields?: string[]) {
     ...(r.body !== undefined ? { body: r.body } : {}),
     link: `${APP_URL}/r/${r.id}`,
   };
+}
+
+// ---------- Relations and rollups (HORD-61) ----------
+// Rows keep a relation as a list of row ids. Reading rows looks the linked rows up once for the whole batch, so a cell
+// shows their titles, and works out each rollup from them. A link to a row that has gone or moved to another table drops
+// out here, so nothing needs tidying when a row moves.
+export async function withLinks(rows: any[], c: Collection): Promise<any[]> {
+  const rels = c.schema.filter((p) => p.type === "relation");
+  if (!rels.length || !rows.length) return rows;
+  const ids = [...new Set(rows.flatMap((r) => rels.flatMap((p) => (Array.isArray(r.props?.[p.key]) ? r.props[p.key] : []))))];
+  const linked = ids.length ? await sql`select id, title, props, num, created_at, updated_at, collection_id from hord.records where id = any(${ids}::uuid[])` : [];
+  const byId = new Map(linked.map((t: any) => [t.id, t]));
+  const rolls = c.schema.filter((p) => p.type === "rollup");
+  const schemas = new Map<string, PropDef[]>();
+  if (rolls.length) for (const x of await sql`select id, schema from hord.collections where id = any(${[...new Set(rels.map((p) => p.to!))]}::uuid[])`) schemas.set(x.id, x.schema);
+  return rows.map((r) => {
+    const _links: Record<string, { id: string; title: string }[]> = {}, found: Record<string, any[]> = {};
+    for (const p of rels) {
+      const list = (Array.isArray(r.props?.[p.key]) ? r.props[p.key] : []).map((id: string) => byId.get(id)).filter((t: any) => t && t.collection_id === p.to);
+      found[p.key] = list;
+      _links[p.key] = list.map((t: any) => ({ id: t.id, title: t.title }));
+    }
+    const _rollups: Record<string, unknown> = {};
+    for (const q of rolls) {
+      const rel = rels.find((p) => p.key === q.via);
+      const tp = rel && schemas.get(rel.to!)?.find((p) => p.key === q.prop);
+      if (!rel || !tp) continue;
+      const calc = q.calc ?? "show";
+      _rollups[q.key] = rollupValue(calc, tp.type, found[rel.key].map((t: any) => sourceValue(t, tp, calc)));
+    }
+    return { ...r, _links, _rollups };
+  });
+}
+
+// A linked row's value of the column a rollup reads.
+function sourceValue(t: any, p: PropDef, calc: string): unknown {
+  if (p.type === "title") return t.title;
+  if (p.type === "created_time") return new Date(t.created_at).toISOString();
+  if (p.type === "last_edited_time") return new Date(t.updated_at).toISOString();
+  if (p.type === "unique_id") return t.num ? (calc === "show" ? `${p.prefix ?? "ID"}-${t.num}` : t.num) : null;
+  if (p.type === "product") return productOf(t.props, p.of ?? []);
+  return t.props?.[p.key] ?? null;
+}
+
+// Every linked row must be a row of the linked table.
+async function checkLinks(c: Collection, props: Record<string, unknown>) {
+  for (const p of c.schema) {
+    const ids = props[p.key];
+    if (p.type !== "relation" || !Array.isArray(ids) || !ids.length) continue;
+    const [{ n }] = await sql`select count(*)::int as n from hord.records where collection_id = ${p.to!} and id = any(${ids as string[]}::uuid[])`;
+    if (n !== ids.length) throw new HordError(`${p.name} links only to rows of its table, and one of those isn't there.`);
+  }
+}
+
+// A relation that shows both ways keeps the other side in step: a row newly linked lists this row in its matching
+// column, and a row unlinked drops it.
+async function syncBack(c: Collection, id: string, before: Record<string, unknown>, after: Record<string, unknown>) {
+  for (const p of c.schema) {
+    if (p.type !== "relation" || !p.back || !(p.key in after)) continue;
+    const was = new Set((Array.isArray(before?.[p.key]) ? before[p.key] : []) as string[]);
+    const now = new Set((Array.isArray(after[p.key]) ? after[p.key] : []) as string[]);
+    const added = [...now].filter((x) => !was.has(x)), removed = [...was].filter((x) => !now.has(x));
+    if (added.length) await sql`update hord.records set props = jsonb_set(props, ${[p.back]}, coalesce(props->${p.back}, '[]'::jsonb) || to_jsonb(${id}::text))
+      where id = any(${added}::uuid[]) and collection_id = ${p.to!} and not coalesce(props->${p.back}, '[]'::jsonb) ? ${id}`;
+    if (removed.length) await sql`update hord.records set props = case
+        when (select count(*) from jsonb_array_elements_text(props->${p.back}) e where e <> ${id}) = 0 then props - ${p.back}
+        else jsonb_set(props, ${[p.back]}, (select jsonb_agg(e) from jsonb_array_elements_text(props->${p.back}) e where e <> ${id})) end
+      where id = any(${removed}::uuid[]) and collection_id = ${p.to!} and jsonb_typeof(props->${p.back}) = 'array'`;
+  }
 }
 
 // The product of number properties; empty when any of them is.
@@ -130,7 +203,7 @@ export async function queryRecords(c: Collection, args: { filter?: any; sort?: a
   const fields = args.fields?.map((f) => c.schema.find((p) => fold(p.key) === fold(f) || fold(p.name) === fold(f))?.key ?? f);
   return {
     total,
-    rows: rows.map((r) => recordOut(r, c, fields)),
+    rows: (await withLinks(rows, c)).map((r) => recordOut(r, c, fields)),
     ...(offset + rows.length < total ? { next_offset: offset + rows.length } : {}),
   };
 }
@@ -220,13 +293,15 @@ export async function createRecords(c: Collection, items: any[], who: Actor) {
     body: String(it?.body ?? ""),
   }));
   for (const x of clean) for (const k of Object.keys(x.props)) if (x.props[k] === null) delete x.props[k];
+  for (const x of clean) await checkLinks(c, x.props);
   await checkWriteCap(who, clean.length);
   const out = [];
   for (const x of clean) {
     const [r] = await sql`insert into hord.records (collection_id, title, props, body)
       values (${c.id}, ${x.title}, ${sql.json(x.props as any)}, ${x.body}) returning *`;
     await logEvent(who, "create", r.id, c.id);
-    out.push(recordOut(r, c));
+    await syncBack(c, r.id, {}, x.props);
+    out.push(recordOut((await withLinks([r], c))[0], c));
   }
   return out;
 }
@@ -242,12 +317,15 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
   if (mode !== "replace" && mode !== "append") throw new HordError("body_mode is replace or append.");
   let body = record.body as string;
   if (patch?.body !== undefined) body = mode === "append" && body ? `${body}\n\n${String(patch.body)}` : String(patch.body);
+  if (c) await checkLinks(c, props);
   await checkWriteCap(who, 1);
   const [r] = await sql`update hord.records
     set title = ${title}, props = jsonb_strip_nulls(props || ${sql.json(props as any)}), body = ${body}, updated_at = now()
     where id = ${record.id} returning *, ${record.area_slug ?? null}::text as area_slug`;
   await logEvent(who, "update", r.id, c?.id ?? null, { fields: [...Object.keys(props), ...(patch?.title !== undefined ? ["title"] : []), ...(patch?.body !== undefined ? ["body"] : [])] });
-  return recordOut(r, c);
+  if (!c) return recordOut(r, c);
+  await syncBack(c, r.id, record.props ?? {}, props);
+  return recordOut((await withLinks([r], c))[0], c);
 }
 
 export async function deleteRecord(ref: string, who: Actor) {

@@ -6,7 +6,7 @@ import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
   Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
-  move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord,
+  move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord, withLinks,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
 import { areaIndex } from "../_shared/areas.ts";
@@ -37,7 +37,8 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   fetch: async (b) => {
     const { record, collection } = await fetchRecord(b.id);
     if (!collection) return pageOut(record);
-    return { ...recordOut(record, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at };
+    const [linked] = await withLinks([record], collection);
+    return { ...recordOut(linked, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at };
   },
   outline: async () => outline(),
   area: async (b) => areaIndex(b),

@@ -48,7 +48,7 @@ export function calcValue(fn: string, p: PropDef, rows: Rec[]): string {
   switch (fn) {
     case "count_all": return num(rows.length);
     case "count_values": return num(full.reduce((n, v) => n + (Array.isArray(v) ? v.length : 1), 0));
-    case "count_unique": return num(new Set(full.flatMap((v) => (Array.isArray(v) ? v : [v])).map(String)).size);
+    case "count_unique": return num(new Set(full.flatMap((v) => (Array.isArray(v) ? v : [v])).map((x) => (x && typeof x === "object" ? x.id : String(x)))).size);
     case "count_empty": return num(rows.length - full.length);
     case "count_not_empty": return num(full.length);
     case "percent_empty": return pct(rows.length - full.length, rows.length);
@@ -73,3 +73,15 @@ export function calcValue(fn: string, p: PropDef, rows: Rec[]): string {
   }
   return "";
 }
+
+// A rollup's value as text (HORD-61): the server lists or works it out; percentages, days and spans are dressed here.
+export function rollupText(p: PropDef, v: unknown): string {
+  if (v === undefined || v === null || v === "") return "";
+  if (Array.isArray(v)) return v.map((x) => (typeof x === "number" ? num(x) : String(x))).join(", ");
+  const c = p.calc ?? "show";
+  if (c === "percent_empty" || c === "percent_not_empty") return `${num(Number(v))}%`;
+  if (c === "earliest" || c === "latest") return longDate(String(v));
+  if (c === "date_range") return span(Number(v));
+  return typeof v === "number" ? num(v) : String(v);
+}
+export const ROLLUP_SHOW: CalcChoice = { id: "show", label: "Show values", short: "Values" };

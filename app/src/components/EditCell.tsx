@@ -2,12 +2,13 @@
 // Escape puts it back, Tab keeps it and moves on. Worked-out cells stay read-only. A select, a status or a date opens a
 // picker beside the cell (HORD-35): an option list to type into, or a day field with a month grid.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import type { Collection, PropDef } from "@/lib/types";
+import type { Collection, Link, PropDef } from "@/lib/types";
 import { DayPicker, OptionList, type OnColumn } from "./Pickers";
+import { links, RelationList, toggled } from "./RelationPicker";
 import { Icon } from "./icons";
 import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
-export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url"];
+export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "relation"];
 
 export function EditCell({ p, col, value, label, className = "", onSave, onCreate, onColumn, children }: {
   p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>;
@@ -15,6 +16,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
 }) {
   const [editing, setEditing] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  const [linked, setLinked] = useState<Link[]>([]);
   const escaped = useRef(false);
   const field = useRef<HTMLInputElement | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -29,7 +31,8 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
     f?.select();
   }, [editing]);
 
-  const raw = value === undefined || value === null ? "" : Array.isArray(value) ? value.join(", ") : String(value);
+  const raw = value === undefined || value === null ? "" : p.type === "relation" ? links(value).map((l) => l.title).join(", ")
+    : Array.isArray(value) ? value.join(", ") : String(value);
   const tags = (Array.isArray(value) ? value : []) as string[];
 
   // A tickbox (HORD-47) ticks in one press, no editor.
@@ -78,8 +81,35 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
   if (!editing) {
     return (
       <span className={`td ec ${className}`} role="cell">
-        <button ref={btn} type="button" data-cell={label} onClick={() => { setPicked(tags); escaped.current = false; setEditing(true); }}>{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}. Change</span></button>
+        <button ref={btn} type="button" data-cell={label} onClick={() => { setPicked(tags); setLinked(links(value)); escaped.current = false; setEditing(true); }}>{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}. Change</span></button>
       </span>
+    );
+  }
+
+  // A relation (HORD-61): each row toggles; leaving the list keeps the set, Escape puts it back.
+  if (p.type === "relation") {
+    const was = links(value);
+    const finish = async () => {
+      if (done.current) return;
+      done.current = true;
+      setEditing(false);
+      requestAnimationFrame(() => btn.current?.focus());
+      if (escaped.current) return;
+      if (linked.map((l) => l.id).join() !== was.map((l) => l.id).join()) await onSave(linked.length ? linked : null);
+    };
+    return (
+      <Popover open onOpenChange={(o) => { if (!o) finish(); }}>
+        <PopoverAnchor asChild>
+          <span className={`td ec editing ${className}`} role="cell">
+            <button ref={btn} type="button" data-cell={label} aria-expanded="true">{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}</span></button>
+          </span>
+        </PopoverAnchor>
+        <PopoverContent className="opt-pop" id="cell-pick" aria-label={label} onCloseAutoFocus={(e) => e.preventDefault()}
+          onEscapeKeyDown={() => { escaped.current = true; }}>
+          <RelationList p={p} picked={linked} onToggle={(l) => setLinked((x) => toggled(x, l))} />
+          <div className="opt-foot"><button type="button" className="word-btn" id="cell-pick-done" onClick={finish}>Done</button></div>
+        </PopoverContent>
+      </Popover>
     );
   }
 
