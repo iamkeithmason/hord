@@ -6,7 +6,7 @@ import { duePhrase } from "@/lib/dates";
 import { columns, pillTone, valueOf, withTimes } from "@/lib/model";
 import { A } from "@/lib/nav";
 import type { Collection, Rec, View } from "@/lib/types";
-import { Icon, Pill, Stone } from "./icons";
+import { Icon, Pill, Stone, viewIcon } from "./icons";
 
 const SHOW = 8;
 
@@ -48,7 +48,7 @@ export function TableEmbed({ slug, view: wanted }: { slug: string; view?: string
       </div>
       {col.views.length > 1 && <div className="embed-tabs" role="group" aria-label="Views">{col.views.map((v) => (
         <button key={v.id} type="button" aria-pressed={v.id === view.id} onClick={() => setView(v)}>
-          <Icon name={v.kind === "board" ? "kanban" : "table"} />{v.name}</button>
+          <Icon name={viewIcon(v.kind)} />{v.name}</button>
       ))}</div>}
       {!rows ? <p className="loading">Fetching…</p> : rows.list.length ? <ul className="embed-rows">{rows.list.map((r) => (
         <li key={r.id}><A href={`/r/${r.id}`}><span className="t">{r.title}</span>
