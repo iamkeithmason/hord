@@ -253,9 +253,10 @@ FAKE = r"""
     }
     if (action === "pin") { const pg = pages.find((x) => x.id === b.id); if (pg) pg.pinned = b.pinned; const r = recs.find((x) => x.id === b.id); if (r) r.pinned = b.pinned; return { id: b.id, pinned: b.pinned }; }
     if (action === "query") {
-      let rows = recs.filter((r) => (b.filter || []).every((f) =>
-        f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value
-          : f.op === "is" ? r.props[keyOf(f.key)] === f.value : f.op === "is_not" ? r.props[keyOf(f.key)] !== f.value : true));
+      const test = (r, f) => f.any ? f.any.some((g) => test(r, g))
+        : f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value
+          : f.op === "is" ? r.props[keyOf(f.key)] === f.value : f.op === "is_not" ? r.props[keyOf(f.key)] !== f.value : true;
+      let rows = recs.filter((r) => (b.filter || []).every((f) => test(r, f)));
       rows.sort((a, c) => a.updated_at < c.updated_at ? -1 : 1);
       if (b.sort && b.sort[0] && b.sort[0].dir === "desc") rows.reverse();
       const off = b.offset || 0, lim = b.limit || 50, page = rows.slice(off, off + lim);
@@ -1206,6 +1207,44 @@ def run():
             page.locator("a.tl", has_text="Chase the plumber").first.click()
             page.wait_for_selector('.prop .pk-ic use[href*="/leaf.svg"]')
             check(True, f"{label}: the open row shows it beside the property's name")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-60: a filter chip can hold tests of which any may hold ("+ Or"), and goes back to one test.
+        for w in (1280, 390):
+            label = f"{w} or filters"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            last = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+            page.click("#chip-add-filter")
+            page.locator("#chip-pop-add-filter").get_by_role("option", name="Project").click()
+            page.wait_for_selector('#chip-pop-f1 select[aria-label="Project value"]')
+            page.select_option('#chip-pop-f1 select[aria-label="Project value"]', "Hord")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.value === 'Hord'")
+            page.click("#chip-pop-f1 #chip-or")
+            page.wait_for_function("document.querySelectorAll('#chip-pop-f1 .rule').length === 2")
+            page.locator('#chip-pop-f1 .rule').nth(1).locator('select[aria-label="Project value"]').select_option("Stromata")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.any?.[1]?.value === 'Stromata'")
+            sent = last()
+            check(sent["filter"][1] == {"any": [{"key": "project", "op": "is", "value": "Hord"}, {"key": "project", "op": "is", "value": "Stromata"}]},
+                  f"{label}: + Or keeps both tests in one group ({sent['filter'][1]})")
+            audit(page, label)
+            page.keyboard.press("Escape")
+            page.wait_for_function("[...document.querySelectorAll('.tr.row a.tl')].map((e) => e.textContent).sort().join('|') === 'Build the table view|Hear back about the print proof'")
+            titles = page.eval_on_selector_all(".tr.row a.tl", "els => els.map(e => e.textContent)")
+            check(sorted(titles) == ["Build the table view", "Hear back about the print proof"], f"{label}: rows that pass either test show ({titles})")
+            chip = page.inner_text("#chip-f1")
+            check(chip.strip() == "Project is Hord or Project is Stromata", f"{label}: the chip reads as one or the other ({chip})")
+            page.click("#chip-f1")
+            page.locator("#chip-pop-f1 .rule-x").nth(1).click()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.key === 'project'")
+            check(last()["filter"][1] == {"key": "project", "op": "is", "value": "Hord"}, f"{label}: removing a test leaves a plain filter")
+            check(page.locator("#chip-pop-f1 .rule-x").count() == 0, f"{label}: a single test has no remove of its own")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-57, 64, 65: a footer under the table works out a count, a percent or a date span per column, per view.

@@ -3,7 +3,7 @@ export interface Option { name: string; group?: Group; mark?: string; tint?: str
 export interface PropDef { key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string }
 export interface View { id: string; name: string; kind: "table" | "board"; position?: number; config: ViewConfig }
 export interface ViewConfig {
-  columns?: string[]; filter?: Clause[]; sort?: { key: string; dir?: string }[];
+  columns?: string[]; filter?: FilterItem[]; sort?: { key: string; dir?: string }[];
   group_by?: string; group_order?: string[]; rank?: string;
   // How a row opens on a computer: a panel beside the table (the default since HORD-46, 10 Dec) or a dialog in the centre.
   open_as?: "centre" | "side";
@@ -15,6 +15,8 @@ export interface ViewConfig {
   calc?: Record<string, string>;
 }
 export interface Clause { key: string; op: string; value?: unknown }
+// A filter's entry: a test, or a group of tests of which one must hold (HORD-60).
+export type FilterItem = Clause | { any: Clause[] };
 export interface CollectionSummary { slug: string; name: string; description?: string; icon?: string; records: number; area?: string | null; pinned?: boolean; schema?: PropDef[]; views?: { id: string; name: string; kind: string }[] }
 export interface Collection extends CollectionSummary { schema: PropDef[]; views: View[]; template?: string }
 export interface Rec {

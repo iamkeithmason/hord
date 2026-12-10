@@ -172,6 +172,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 @media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--field-strong); color: var(--ink); } }
 .chip-pop { width: min(calc(13 * var(--sp-20)), calc(100vw - 2 * var(--sp-8))); display: grid; gap: var(--sp-3); padding: var(--sp-4); }
 .chip-pop .rule { display: grid; gap: var(--sp-3); }
+/* HORD-60: tests in one chip, any of which may hold: each under a quiet "Where" or "or", with its own remove. */
+.chip-pop .rule + .rule { padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
+.rule-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--sp-12); }
+.rule-or { font: var(--t-caption); color: var(--mute); }
+@media (pointer: fine) { .chip-pop .rule-x { width: var(--sp-12); height: var(--sp-12); } }
+.chip-pop .rule-x .ic { width: var(--icon-sm); height: var(--icon-sm); }
 .chip-pop select, .chip-pop input { font: var(--t-body); min-height: var(--row); padding: var(--sp-3) var(--sp-4); }
 .pick-list { display: grid; max-height: calc(8 * var(--row)); overflow-y: auto; }
 .chip-pop button.menu-item { width: 100%; border: 0; background: none; text-align: left; }

@@ -19,8 +19,9 @@ export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "
 export const NUMERIC: PropType[] = ["number", "product", "unique_id"];
 export type Op =
   | "is" | "is_not" | "in" | "not_in" | "is_empty" | "is_not_empty"
-  | "before" | "after" | "on_or_before" | "on_or_after" | "contains" | "has_any" | "has_all" | "has_none";
-export interface Clause { target: Target; type: PropType; op: Op; values: (string | number)[] }
+  | "before" | "after" | "on_or_before" | "on_or_after" | "contains" | "has_any" | "has_all" | "has_none" | "any";
+// op "any" (HORD-60): a group of clauses of which at least one must hold, kept in any; its own target and type are unused.
+export interface Clause { target: Target; type: PropType; op: Op; values: (string | number)[]; any?: Clause[] }
 export interface SortKey { target: Target; type: PropType; dir: "asc" | "desc" }
 
 // A refusal with a plain reason, shown to the caller as it stands.
@@ -160,44 +161,55 @@ const OPS: Record<string, PropType[]> = {
   group_is_not: ["status"],
 };
 
-export interface FilterInput { key: string; op: string; value?: unknown }
+// A filter is a list of clauses that must all hold. An entry { any: [clauses] } holds when one of its clauses does
+// (HORD-60), so a view can say "Name is not empty or Word is not empty". Groups don't nest.
+export interface FilterInput { key?: string; op?: string; value?: unknown; any?: FilterInput[] }
 
 export function normaliseFilter(schema: PropDef[], filters: FilterInput[] | undefined, today: Date): Clause[] {
   if (filters === undefined) return [];
   if (!Array.isArray(filters)) throw new HordError("filter must be a list.");
   return filters.map((f) => {
-    const def = findProp(schema, f?.key);
-    const allowed = OPS[f?.op];
-    if (!allowed) throw new HordError(`Unknown filter operator "${f?.op}". Valid: ${Object.keys(OPS).join(", ")}.`);
-    if (!allowed.includes(def.type)) throw new HordError(`${def.name} can't be filtered with ${f.op}.`);
-    const target = targetOf(def);
-    if (f.op === "group_is" || f.op === "group_is_not") {
-      const g = String(f.value) as Group;
-      if (!GROUPS.includes(g)) throw new HordError(`"${f.value}" isn't a status group. Groups: ${GROUPS.join(", ")}.`);
-      const names = (def.options ?? []).filter((o) => o.group === g).map((o) => o.name);
-      return { target, type: def.type, op: f.op === "group_is" ? "in" : "not_in", values: names };
+    if (f && Array.isArray(f.any)) {
+      if (f.any.length < 1 || f.any.length > 10) throw new HordError("An or-group holds between 1 and 10 tests.");
+      if (f.any.some((x) => x && Array.isArray(x.any))) throw new HordError("Or-groups don't go inside other or-groups.");
+      return { target: { kind: "column", column: "title" }, type: "title", op: "any", values: [], any: normaliseFilter(schema, f.any, today) };
     }
-    if (f.op === "is_empty" || f.op === "is_not_empty") return { target, type: def.type, op: f.op, values: [] };
-    // A tickbox is ticked or not: "is true" reads as "is not empty", since an unticked box keeps nothing.
-    if (def.type === "checkbox") {
-      if (typeof f.value !== "boolean") throw new HordError(`${def.name} compares with true or false.`);
-      return { target, type: def.type, op: (f.op === "is") === f.value ? "is_not_empty" : "is_empty", values: [] };
-    }
-    const many = ["in", "not_in", "has_any", "has_all", "has_none"].includes(f.op);
-    const raw = many ? (Array.isArray(f.value) ? f.value : [f.value]) : [f.value];
-    const values = raw.map((v: any) => {
-      if (def.type === "select" || def.type === "status" || def.type === "multi_select") return option(def, v);
-      if (NUMERIC.includes(def.type)) {
-        if (def.type === "unique_id" && typeof v === "string") v = Number(v.replace(/^[a-z]+-/i, ""));
-        if (typeof v !== "number" || !Number.isFinite(v)) throw new HordError(`${def.name} compares with a number.`);
-        return v;
-      }
-      if (["date", "created_time", "last_edited_time"].includes(def.type)) return parseDateWord(v, today);
-      if (typeof v !== "string") throw new HordError(`${def.name} compares with text.`);
-      return v;
-    });
-    return { target, type: def.type, op: f.op as Op, values };
+    return oneClause(schema, f, today);
   });
+}
+
+function oneClause(schema: PropDef[], f: FilterInput, today: Date): Clause {
+  const def = findProp(schema, f?.key ?? "");
+  const allowed = OPS[f?.op ?? ""];
+  if (!allowed) throw new HordError(`Unknown filter operator "${f?.op}". Valid: ${Object.keys(OPS).join(", ")}.`);
+  if (!allowed.includes(def.type)) throw new HordError(`${def.name} can't be filtered with ${f.op}.`);
+  const target = targetOf(def);
+  if (f.op === "group_is" || f.op === "group_is_not") {
+    const g = String(f.value) as Group;
+    if (!GROUPS.includes(g)) throw new HordError(`"${f.value}" isn't a status group. Groups: ${GROUPS.join(", ")}.`);
+    const names = (def.options ?? []).filter((o) => o.group === g).map((o) => o.name);
+    return { target, type: def.type, op: f.op === "group_is" ? "in" : "not_in", values: names };
+  }
+  if (f.op === "is_empty" || f.op === "is_not_empty") return { target, type: def.type, op: f.op, values: [] };
+  // A tickbox is ticked or not: "is true" reads as "is not empty", since an unticked box keeps nothing.
+  if (def.type === "checkbox") {
+    if (typeof f.value !== "boolean") throw new HordError(`${def.name} compares with true or false.`);
+    return { target, type: def.type, op: (f.op === "is") === f.value ? "is_not_empty" : "is_empty", values: [] };
+  }
+  const many = ["in", "not_in", "has_any", "has_all", "has_none"].includes(f.op!);
+  const raw = many ? (Array.isArray(f.value) ? f.value : [f.value]) : [f.value];
+  const values = raw.map((v: any) => {
+    if (def.type === "select" || def.type === "status" || def.type === "multi_select") return option(def, v);
+    if (NUMERIC.includes(def.type)) {
+      if (def.type === "unique_id" && typeof v === "string") v = Number(v.replace(/^[a-z]+-/i, ""));
+      if (typeof v !== "number" || !Number.isFinite(v)) throw new HordError(`${def.name} compares with a number.`);
+      return v;
+    }
+    if (["date", "created_time", "last_edited_time"].includes(def.type)) return parseDateWord(v, today);
+    if (typeof v !== "string") throw new HordError(`${def.name} compares with text.`);
+    return v;
+  });
+  return { target, type: def.type, op: f.op as Op, values };
 }
 
 export interface SortInput { key: string; dir?: string }
@@ -313,8 +325,9 @@ export function renameInView(cfg: any, key: string, from: string, to: string): a
   const out = { ...cfg };
   if (cfg.group_by === key && Array.isArray(cfg.group_order)) out.group_order = cfg.group_order.map(swap);
   if (Array.isArray(cfg.filter)) {
-    out.filter = cfg.filter.map((f: any) => f?.key !== key ? f
-      : { ...f, ...(f.value !== undefined ? { value: Array.isArray(f.value) ? f.value.map(swap) : swap(f.value) } : {}) });
+    const one = (f: any): any => Array.isArray(f?.any) ? { ...f, any: f.any.map(one) } : f?.key !== key ? f
+      : { ...f, ...(f.value !== undefined ? { value: Array.isArray(f.value) ? f.value.map(swap) : swap(f.value) } : {}) };
+    out.filter = cfg.filter.map(one);
   }
   return changed ? out : null;
 }
