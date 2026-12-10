@@ -109,11 +109,12 @@ function sourceValue(t: any, p: PropDef, calc: string): unknown {
   return t.props?.[p.key] ?? null;
 }
 
-// Every linked row must be a row of the linked table.
-async function checkLinks(c: Collection, props: Record<string, unknown>) {
+// Every linked row must be a row of the linked table, and a row never links to itself (self: its own id).
+async function checkLinks(c: Collection, props: Record<string, unknown>, self?: string) {
   for (const p of c.schema) {
     const ids = props[p.key];
     if (p.type !== "relation" || !Array.isArray(ids) || !ids.length) continue;
+    if (self && ids.includes(self)) throw new HordError(`A row can't link to itself in ${p.name}.`);
     const [{ n }] = await sql`select count(*)::int as n from hord.records where collection_id = ${p.to!} and id = any(${ids as string[]}::uuid[])`;
     if (n !== ids.length) throw new HordError(`${p.name} links only to rows of its table, and one of those isn't there.`);
   }
@@ -317,7 +318,7 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
   if (mode !== "replace" && mode !== "append") throw new HordError("body_mode is replace or append.");
   let body = record.body as string;
   if (patch?.body !== undefined) body = mode === "append" && body ? `${body}\n\n${String(patch.body)}` : String(patch.body);
-  if (c) await checkLinks(c, props);
+  if (c) await checkLinks(c, props, record.id);
   await checkWriteCap(who, 1);
   const [r] = await sql`update hord.records
     set title = ${title}, props = jsonb_strip_nulls(props || ${sql.json(props as any)}), body = ${body}, updated_at = now()

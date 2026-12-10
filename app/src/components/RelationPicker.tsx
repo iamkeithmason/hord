@@ -14,7 +14,8 @@ export function LinkChips({ list }: { list: Link[] }) {
   return <span className="rel">{list.map((l) => <span key={l.id} className="rel-chip"><Icon name="arrow-up-right" /><span className="rel-t">{l.title}</span></span>)}</span>;
 }
 
-export function RelationList({ p, picked, onToggle }: { p: PropDef; picked: Link[]; onToggle: (l: Link) => void }) {
+// self: the open row's own id. A row never links to itself, so it is left out of the list.
+export function RelationList({ p, picked, onToggle, self }: { p: PropDef; picked: Link[]; onToggle: (l: Link) => void; self?: string }) {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Link[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -41,8 +42,8 @@ export function RelationList({ p, picked, onToggle }: { p: PropDef; picked: Link
   const on = new Set(picked.map((l) => l.id));
   const others = useMemo(() => {
     const seen = new Set<string>();
-    return [...(found ?? []), ...(rows ?? [])].filter((l) => !on.has(l.id) && !seen.has(l.id) && (seen.add(l.id), true));
-  }, [rows, found, picked]);
+    return [...(found ?? []), ...(rows ?? [])].filter((l) => l.id !== self && !on.has(l.id) && !seen.has(l.id) && (seen.add(l.id), true));
+  }, [rows, found, picked, self]);
 
   const item = (l: Link, linked: boolean) => (
     <CommandItem key={l.id} value={`${l.title} ${l.id}`} onSelect={() => onToggle(l)} data-current={linked || undefined} className="rel-item">

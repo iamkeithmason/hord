@@ -526,7 +526,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const s0 = shown(rec, p);
     const s = wrapped.includes(p.key) ? { ...s0, cls: `${s0.cls} wrap` } : s0; // HORD-55
     if (EDITABLE.includes(p.type)) {
-      return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls}
+      return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
         onSave={async (v) => { await saveCell(rec, p, v); }} onCreate={(name, picked) => createOption(rec, p, name, picked)}
         onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
     }

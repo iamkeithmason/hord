@@ -10,8 +10,8 @@ import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
 export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "relation"];
 
-export function EditCell({ p, col, value, label, className = "", onSave, onCreate, onColumn, children }: {
-  p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>;
+export function EditCell({ p, col, value, label, className = "", onSave, onCreate, onColumn, self, children }: {
+  p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>; self?: string;
   onCreate?: (name: string, picked?: string[]) => Promise<void>; onColumn?: OnColumn; children: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
@@ -106,7 +106,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
         </PopoverAnchor>
         <PopoverContent className="opt-pop" id="cell-pick" aria-label={label} onCloseAutoFocus={(e) => e.preventDefault()}
           onEscapeKeyDown={() => { escaped.current = true; }}>
-          <RelationList p={p} picked={linked} onToggle={(l) => setLinked((x) => toggled(x, l))} />
+          <RelationList p={p} picked={linked} self={self} onToggle={(l) => setLinked((x) => toggled(x, l))} />
           <div className="opt-foot"><button type="button" className="word-btn" id="cell-pick-done" onClick={finish}>Done</button></div>
         </PopoverContent>
       </Popover>
