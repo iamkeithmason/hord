@@ -847,7 +847,8 @@ def run():
             u = updates()[-1]
             check(u.get("properties") == {"project": "Hord"}, f"{label}: a select cell keeps its pick ({u.get('properties')})")
             check(row("Chase the plumber").locator('button[data-cell^="Project for"] .cv').inner_text() == "Hord", f"{label}: the cell shows the new value")
-            # A date: type, Enter keeps it.
+            # A date: type, Enter keeps it. (Centred first: on a phone the sticky title and the tab bar sit at the edges.)
+            row("Sketch the lantern").locator('button[data-cell^="Due for"]').evaluate("e => e.scrollIntoView({ block: 'center', inline: 'end' })")
             row("Sketch the lantern").locator('button[data-cell^="Due for"]').click()
             page.wait_for_selector("#cell-pick .day-in")
             page.fill("#cell-pick .day-in", "+7d")
@@ -1097,6 +1098,35 @@ def run():
             page.wait_for_function("document.getElementById('p-project')?.dataset.value === 'Home'")
             page.wait_for_function("[...document.querySelectorAll('main .tr.row')].filter((r) => r.querySelector('.pill')?.textContent === 'Home').length === 2")
             check(True, f"{label}: a rename in the panel reaches the panel and the table")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-50: a new row from the foot of a group takes the group's value; Enter leaves the field open for the next.
+        for w in (1280, 390):
+            label = f"{w} new row"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            creates = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'create')")
+            check(page.locator(".new-row-btn").count() == 3, f"{label}: each open group ends with New ({page.locator('.new-row-btn').count()})")
+            page.click('button[aria-label="New row in Doing"]')
+            page.wait_for_selector(".new-row-in:focus")
+            page.keyboard.type("Plan the shed")
+            page.keyboard.press("Enter")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'create')")
+            made = creates()[-1]["records"][0]
+            check(made["title"] == "Plan the shed" and made["properties"] == {"status": "Doing"}, f"{label}: the row takes its group's status ({made['properties']})")
+            page.wait_for_selector('section[aria-label="Doing"] .tr.row:has-text("Plan the shed")')
+            page.wait_for_selector(".new-row-in:focus")
+            check(True, f"{label}: the field stays open for the next row")
+            page.keyboard.press("Escape")
+            page.wait_for_selector(".new-row-in", state="detached")
+            check(len(creates()) == 1, f"{label}: Escape on an empty field makes nothing")
+            audit(page, label)
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.

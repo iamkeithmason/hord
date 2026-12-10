@@ -38,6 +38,40 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   return { text: String(v) };
 }
 
+// "New" at the foot of a table or group (HORD-50): a press turns it into a title field; Enter keeps the row and leaves
+// the field open for the next, Escape or leaving it empty puts the line back.
+function NewRow({ group, onAdd }: { group: string; onAdd: (title: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (open) field.current?.focus(); }, [open]);
+  const add = async (stay: boolean) => {
+    const t = field.current?.value.trim() ?? "";
+    if (!t) { setOpen(false); return; }
+    setBusy(true);
+    const ok = await onAdd(t.slice(0, 500));
+    setBusy(false);
+    if (!ok) return;
+    if (field.current) field.current.value = "";
+    if (stay) requestAnimationFrame(() => field.current?.focus()); else setOpen(false);
+  };
+  return (
+    <div className="tr new-row" role="row">
+      <span className="td t" role="cell">
+        {open
+          ? <input ref={field} className="new-row-in" aria-label={`Title of a new row in ${group}`} placeholder="Title, then Enter" disabled={busy}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); add(true); }
+                else if (e.key === "Escape") { e.preventDefault(); e.currentTarget.value = ""; setOpen(false); requestAnimationFrame(() => btn.current?.focus()); }
+              }}
+              onBlur={() => { if (!busy) add(false); }} />
+          : <button ref={btn} type="button" className="new-row-btn" aria-label={`New row in ${group}`} onClick={() => setOpen(true)}><Icon name="plus" /><span>New</span></button>}
+      </span>
+    </div>
+  );
+}
+
 export function CollectionScreen({ slug, version, onNew }: { slug: string; version: number; onNew: (c: Collection) => void }) {
   const { fail, outline, refreshOutline, toast } = useApp();
   const { go } = useNav();
@@ -102,6 +136,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       if (live.current.showClosed) await loadClosed(c, null);
     }
     setRows(out); setClosedTotal(total);
+    return out;
   }
 
   // A new collection: fetch it, pick the saved view, load its rows.
@@ -343,6 +378,27 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     setRows(swap); setClosed(swap);
   };
 
+  // A row made from the grid (HORD-50) takes its group's value, where the group is one value, and the table's template.
+  const groupValues = (g: RowGroup): Record<string, unknown> => {
+    const sp = statusProp(col);
+    if (sp && g.mark !== undefined) return { [sp.key]: g.name }; // a status group, open or closed
+    if (!gp || g.name === "All") return {};
+    if ((gp.type === "status" || gp.type === "select") && gp.options?.some((o) => o.name === g.name)) return { [gp.key]: g.name };
+    if (gp.type === "text") return { [gp.key]: g.name };
+    if (gp.type === "number" && Number.isFinite(Number(g.name))) return { [gp.key]: Number(g.name) };
+    return {}; // "No …", a day bucket or a worked-out value: the row starts without it
+  };
+  async function addRow(g: RowGroup, title: string): Promise<boolean> {
+    if (!col || !view) return false;
+    try {
+      const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title, properties: groupValues(g), body: col.template ?? "" }] });
+      const out = await loadRows(col, view);
+      const shut = statusProp(col)?.options?.find((o) => o.name === g.name)?.group === "complete";
+      if (!shut && !out.some((r) => r.id === made.id)) toast(`Kept ${title}. This view's filter hides it.`);
+      return true;
+    } catch (e) { fail(e); return false; }
+  }
+
   const cell = (rec: Rec, p: PropDef) => {
     const s = shown(rec, p);
     if (EDITABLE.includes(p.type)) {
@@ -371,6 +427,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
                 {cols.map((p) => cell(rec, p))}
               </div>
             )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
+            {!folded.includes(g.name) && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
           </section>
         ))}
       </div>
