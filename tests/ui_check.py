@@ -107,7 +107,7 @@ FAKE = r"""
   const pages = [
     { id: pid(1), area: "work", parent: null, title: "Lessons from the course", pinned: true, updated_at: "2026-12-08T10:00:00Z", created_at: "2026-12-01T10:00:00Z",
       body: "## Why this matters\n\nA calm page for **long reading**, kept to read again.\n\n- One point\n- Another point\n\n> A quoted line.\n\n| Week | Topic |\n| --- | --- |\n| 1 | Framing |\n\nSee [the first lesson](/r/" + pid(2) + ")." },
-    { id: pid(2), area: "work", parent: pid(1), title: "Lesson one: framing the problem", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "Start with the person, not the screen." },
+    { id: pid(2), area: "work", parent: pid(1), title: "Lesson one: framing the problem", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "Start with the person, not the screen.\n\n[Parked actions](/c/parked-actions)" },
     { id: pid(3), area: "scratch", parent: null, title: "A scratch page", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "" },
   ];
   const pageOut = (p) => ({ id: p.id, collection: null, area: p.area, title: p.title, body: p.body, properties: {}, link: "/r/" + p.id, icon: p.icon ?? null,
@@ -571,6 +571,18 @@ def run():
                 page.locator("#reading a", has_text="the first lesson").click()
                 page.wait_for_selector("#page-title-read:text('Lesson one: framing the problem')")
                 check(page.locator("#trail .step a", has_text="Lessons from the course").count() == 1, f"{label}: a page link opens in the app, with its trail")
+                # HORD-26 step 4: a line that is only a link to a table shows the table, with its own views.
+                page.wait_for_selector("#reading .embed .embed-rows li")
+                n_rows = page.locator("#reading .embed .embed-rows li").count()
+                tabs = page.eval_on_selector_all("#reading .embed-tabs button", "els => els.map((e) => e.textContent)")
+                check(n_rows == 8 and tabs == ["Open", "Board"] and page.locator("#reading .embed-more").count() == 1, f"{label}: a table sits inside the page with its views ({n_rows} rows, {tabs})")
+                check(page.get_attribute("#reading .embed-open", "href").startswith("/c/parked-actions?view="), f"{label}: the embed opens the table in full")
+                page.click("#reading .embed-tabs button:has-text('Board')")
+                page.wait_for_selector("#reading .embed-tabs button[aria-pressed=true]:has-text('Board')")
+                check(True, f"{label}: the embed switches between the table's views")
+                audit(page, f"{label} embed")
+                if scheme == "light":
+                    page.locator("#reading .embed").screenshot(path=str(SHOTS / f"embed-{w}.png"))
 
                 # Areas: a rail and the area's tree from 900 px; on the phone, the bottom bar's Areas opens the drawer.
                 if w < 900:

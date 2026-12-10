@@ -99,6 +99,7 @@ export function Shortcuts({ open, onOpenChange }: { open: boolean; onOpenChange:
     ["- item", "A list (1. for a numbered one)"],
     ["[words](https://…)", "A link"],
     ["> words", "A quotation"],
+    ["[Name](/c/table)", "On a line of its own, the table itself, with its views"],
   ];
   const table = (rows: [string, string][]) => (
     <dl className="keys">{rows.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}</dl>
