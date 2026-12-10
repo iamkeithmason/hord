@@ -220,6 +220,7 @@ export default function App() {
       <AppContext.Provider value={{ outline, refreshOutline, toast, fail, refresh }}>
       <HeadContext.Provider value={{ setHead }}>
       <TooltipProvider delayDuration={400}>
+        <a className="skip" href="#main">Skip to content</a>
         <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} onShortcuts={() => setKeysOpen(true)} onPalette={() => setPalette(true)} />
         <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}`} id="home">
           {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
