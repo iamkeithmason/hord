@@ -1078,3 +1078,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .cv-from input { min-height: var(--tap); padding: 0 var(--sp-5); border: 1px solid var(--hair); border-radius: var(--r); background: var(--field); }
 .agenda-day h2 { margin: var(--sp-10) 0 0; font: var(--t-label); color: var(--mute); }
 .agenda-day h2.today { color: var(--ink); }
+
+/* An area's places wash in its colour when current, highlighted or under the pointer (Keith, 10 Dec). */
+.rail-btn[data-tint][aria-current="true"], .nav a[data-tint][aria-current="page"], #area-menu [data-tint][aria-current="true"], #area-menu [data-tint][data-highlighted], .palette [data-tint][data-selected="true"], .cmd [data-tint][data-selected="true"] { background: var(--tint-wash); }
+@media (hover: hover) and (pointer: fine) { .rail-btn[data-tint]:hover, .nav a[data-tint]:hover { background: var(--tint-wash); } }

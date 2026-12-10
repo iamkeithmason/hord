@@ -150,6 +150,11 @@ export function gemOf(slugs: string[], slug: string | null | undefined): { index
   return i < 0 ? null : { index: i, tint: GEM_TINTS[i % GEM_TINTS.length] };
 }
 
+/** The area's tint name, for data-tint on whatever holds its gem. */
+export function tintOf(slugs: string[], slug: string | null | undefined): string | undefined {
+  return gemOf(slugs, slug)?.tint;
+}
+
 export function Gem({ slugs, slug, className }: { slugs: string[]; slug: string | null | undefined; className?: string }) {
   const g = gemOf(slugs, slug);
   if (!g) return null;

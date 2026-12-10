@@ -2,7 +2,7 @@
 import { A, useNav } from "@/lib/nav";
 import { HIDDEN, useApp } from "@/lib/app";
 import { Icon, PageMark, Stone } from "./icons";
-import { Gem } from "./Cuts";
+import { Gem, tintOf } from "./Cuts";
 
 export function Nav({ current, onPick, onSignOut }: { current: { area?: string | null; collection?: string | null; id?: string | null }; onPick?: () => void; onSignOut: () => void }) {
   const { outline } = useApp();
@@ -23,7 +23,7 @@ export function Nav({ current, onPick, onSignOut }: { current: { area?: string |
       {areas.length > 0 && <h3>Areas</h3>}
       {areas.map((a) => (
         <div key={a.slug}>
-          <A href={`/a/${a.slug}`} aria-current={here(`/a/${a.slug}`)}><Gem slugs={areas.map((x) => x.slug)} slug={a.slug} /><span className="lbl">{a.name}</span></A>
+          <A href={`/a/${a.slug}`} data-tint={tintOf(areas.map((x) => x.slug), a.slug)} aria-current={here(`/a/${a.slug}`)}><Gem slugs={areas.map((x) => x.slug)} slug={a.slug} /><span className="lbl">{a.name}</span></A>
           {current.area === a.slug && [
             ...a.collections.filter((c) => !HIDDEN.has(c.slug)).map((c) => (
               <A key={c.slug} className="sub" href={`/c/${c.slug}`} aria-current={here(`/c/${c.slug}`)}><span className="lbl">{c.name}</span></A>

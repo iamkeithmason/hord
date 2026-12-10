@@ -4,7 +4,7 @@
 import { cloneElement, useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { api, local } from "@/lib/api";
 import { areaOf, HIDDEN, useApp, useAreaSlugs } from "@/lib/app";
-import { Gem } from "./Cuts";
+import { Gem, tintOf } from "./Cuts";
 import type { Head } from "@/lib/head";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { A, useNav } from "@/lib/nav";
@@ -70,7 +70,7 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
             <DropdownMenuSeparator />
             {areas.map((a) => (
               <DropdownMenuItem key={a.slug} asChild>
-                <A href={`/a/${a.slug}`} aria-current={a.slug === here.area ? "true" : undefined}><Gem slugs={slugs} slug={a.slug} /><span className="lbl">{a.name}</span>{a.slug === here.area && <Icon name="check" className="tick" />}</A>
+                <A href={`/a/${a.slug}`} data-tint={tintOf(slugs, a.slug)} aria-current={a.slug === here.area ? "true" : undefined}><Gem slugs={slugs} slug={a.slug} /><span className="lbl">{a.name}</span>{a.slug === here.area && <Icon name="check" className="tick" />}</A>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -114,7 +114,7 @@ export function Rail({ here, treeOpen, onToggle }: { here: Here; treeOpen: boole
       <Tip label="Home" side="right"><A href="/" className="rail-btn" aria-label="Home"><Icon name="house" /></A></Tip>
       <span className="rail-rule" />
       {areas.map((a) => (
-        <Tip key={a.slug} label={a.name} side="right"><A href={`/a/${a.slug}`} className="rail-btn" aria-label={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Gem slugs={slugs} slug={a.slug} /></A></Tip>
+        <Tip key={a.slug} label={a.name} side="right"><A href={`/a/${a.slug}`} className="rail-btn" data-tint={tintOf(slugs, a.slug)} aria-label={a.name} aria-current={a.slug === here.area ? "true" : undefined}><Gem slugs={slugs} slug={a.slug} /></A></Tip>
       ))}
       <span className="spacer" />
       {/* One fold control at a time (HORD-39): the tree folds from its own header; the rail opens it again. */}

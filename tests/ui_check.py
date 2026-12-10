@@ -823,6 +823,10 @@ def run():
                 rail = page.eval_on_selector_all("#rail .rail-btn .gem", "els => els.map((e) => getComputedStyle(e).stroke)") if w >= 900 else []
                 check(page.locator("h1 .title-gem").count() == 1 and (w < 900 or (len(rail) == 3 and len(set(rail)) == 3)),
                       f"{label}: an area's gem is its mark, in its title and in the rail, each in its own colour ({rail})")
+                if w >= 900:
+                    cur = page.eval_on_selector("#rail .rail-btn[aria-current=true]", "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).getPropertyValue('--tint-wash').trim(), e.dataset.tint]")
+                    probe = page.evaluate("v => { const d = document.createElement('div'); d.style.background = v; document.body.appendChild(d); const c = getComputedStyle(d).backgroundColor; d.remove(); return c; }", cur[1])
+                    check(cur[2] and cur[0] == probe, f"{label}: the current area's rail button washes in its gem's colour ({cur}, {probe})")
 
                 if scheme == "light":
                     # A new page in the area, kept once it has a name. The + offers New page first, then New table.
