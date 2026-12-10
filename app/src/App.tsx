@@ -18,13 +18,15 @@ import { RecordSheet } from "@/screens/RecordSheet";
 import { SignIn } from "@/screens/SignIn";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Icon } from "@/components/icons";
+import { isMissing, Missing } from "@/screens/Missing";
 import { Palette, Shortcuts } from "@/components/Palette";
 
 type Base =
   | { kind: "home" }
   | { kind: "collection"; slug: string }
   | { kind: "area"; slug: string }
-  | { kind: "page"; page: Rec; isNew?: boolean; key: string };
+  | { kind: "page"; page: Rec; isNew?: boolean; key: string }
+  | { kind: "missing"; what?: string };
 
 const here = () => location.pathname + location.search;
 
@@ -187,8 +189,11 @@ export default function App() {
         }
         return;
       }
-      go("/", { replace: true });
-    })().catch((e) => { fail(e); if (!base) setBase({ kind: "home" }); });
+      setSheet(null); setBase({ kind: "missing" });
+    })().catch((e) => {
+      if (isMissing(e)) { setSheet(null); setBase({ kind: "missing", what: "There's no page or row at this address." }); return; }
+      fail(e); if (!base) setBase({ kind: "home" });
+    });
   }, [path, auth]);
 
   async function signOut() {
@@ -213,6 +218,7 @@ export default function App() {
   if (base?.kind === "home") screen = <Home key={path} />;
   else if (base?.kind === "collection") screen = <CollectionScreen key={base.slug} slug={base.slug} version={version} onNew={() => go("/r/new")} />;
   else if (base?.kind === "area") screen = <AreaScreen key={base.slug} slug={base.slug} />;
+  else if (base?.kind === "missing") screen = <Missing key={path} what={base.what} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;
 
   return (

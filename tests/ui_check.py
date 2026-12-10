@@ -506,6 +506,18 @@ def run():
                     page.wait_for_selector("#sheet-title")
                     check(page.input_value("#sheet-title") == "Sketch the lantern bracket for the porch", f"{label}: deep link opens the record")
 
+                # Nothing kept here: an unknown address or a missing row says so, with the ways back (jury, 10 Dec).
+                for gone in ["/nowhere", "/r/00000000-0000-4000-8000-0000000000ff"]:
+                    page.goto(base + gone)
+                    page.wait_for_selector("main.missing")
+                    ways = page.eval_on_selector_all(".missing-ways a", "els => els.map((e) => e.getAttribute('href'))")
+                    check(page.locator("h1", has_text="Nothing kept here").count() == 1 and ways == ["/", "/?find"], f"{label}: {gone} shows Nothing kept here with a way back ({ways})")
+                audit(page, f"{label} missing")
+                if scheme == "light": page.screenshot(path=str(SHOTS / f"missing-{w}.png"))
+                page.click("#missing-home")
+                page.wait_for_selector("#search")
+                check(page.evaluate("location.pathname") == "/", f"{label}: Back to Home goes home")
+
                 # Home: search first, pinned below the box.
                 page.goto(base + "/")
                 page.wait_for_selector("#search")
