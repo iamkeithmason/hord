@@ -212,6 +212,20 @@ FAKE = r"""
         const v = { id: "v-" + (views.length + 1), name: b.name, kind: b.kind, position: views.length, config: cfg };
         views.push(v); return v;
       }
+      if (b.op === "duplicate") {
+        const at = views.findIndex((x) => x.id === b.view), src = views[at];
+        const v = { id: "v-copy-" + views.length, name: src.name + " copy", kind: src.kind, config: JSON.parse(JSON.stringify(src.config)) };
+        views.splice(at + 1, 0, v); views.forEach((x, i) => (x.position = i)); return v;
+      }
+      if (b.op === "remove") {
+        if (views.length < 2) throw new Error("A table keeps at least one view.");
+        const at = views.findIndex((x) => x.id === b.view); const [v] = views.splice(at, 1);
+        views.forEach((x, i) => (x.position = i)); return v;
+      }
+      if (b.op === "restore") {
+        const v = { id: b.view, name: b.name, kind: b.kind, config: b.config };
+        views.splice(b.position, 0, v); views.forEach((x, i) => (x.position = i)); return v;
+      }
       const v = views.find((x) => x.id === b.view);
       const keep = v.config.group_by === b.group_by ? { group_order: v.config.group_order } : {};
       Object.assign(v, { name: b.name ?? v.name, kind: b.kind ?? v.kind, config: { ...v.config, ...cfg, ...(b.group_by !== undefined ? keep : {}) } });
@@ -1158,6 +1172,56 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#find-btn:focus")
             check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-52: the open view's tab opens its menu: rename, duplicate, copy link, remove (with Undo).
+        for w in (1280, 390):
+            label = f"{w} view menu"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500,
+                                      permissions=["clipboard-read", "clipboard-write"])
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            tabs = lambda: page.eval_on_selector_all("#views .view-tab", "els => els.map(e => e.textContent)")
+            cur = lambda: page.eval_on_selector("#views .view-tab[aria-current='true']", "e => e.textContent")
+            page.locator("#views .view-tab", has_text="Open").click()
+            page.wait_for_selector("#view-menu-name:focus")
+            check(page.locator("#views .view-tab[aria-current='true']").get_attribute("aria-expanded") == "true", f"{label}: a press on the open tab opens its menu")
+            audit(page, label)
+            page.fill("#view-menu-name", "Open now")
+            page.keyboard.press("Enter")
+            page.wait_for_function("[...document.querySelectorAll('#views .view-tab')].some((e) => e.textContent === 'Open now')")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+            check(sent["op"] == "update" and sent["name"] == "Open now", f"{label}: rename keeps the new name ({sent})")
+            page.locator("#views .view-tab", has_text="Open now").click()
+            page.click("#view-menu-copy")
+            page.wait_for_function("document.querySelectorAll('#views .view-tab').length === 3")
+            check(tabs() == ["Open now", "Open now copy", "Board"] and cur() == "Open now copy", f"{label}: duplicate sits after its source and opens ({tabs()}, {cur()})")
+            check(page.locator("main .tr.row").count() > 0, f"{label}: the copy shows the same rows")
+            page.locator("#views .view-tab", has_text="Open now copy").click()
+            page.click("#view-menu-link")
+            page.wait_for_selector("#toast:has-text('Copied a link')")
+            clip = page.evaluate("navigator.clipboard.readText()")
+            check(clip.endswith("/c/parked-actions?view=v-copy-2"), f"{label}: copy link gives the view's address ({clip})")
+            page.locator("#views .view-tab", has_text="Open now copy").click()
+            page.click("#view-menu-remove")
+            page.wait_for_function("document.querySelectorAll('#views .view-tab').length === 2")
+            check(tabs() == ["Open now", "Board"] and cur() == "Board", f"{label}: remove takes the tab away and opens its neighbour ({tabs()}, {cur()})")
+            page.click("#toast-undo")
+            page.wait_for_function("document.querySelectorAll('#views .view-tab').length === 3")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+            check(tabs() == ["Open now", "Open now copy", "Board"] and sent["op"] == "restore" and sent["view"] == "v-copy-2" and sent["position"] == 1,
+                  f"{label}: Undo puts the view back where it was, under the same id ({tabs()})")
+            if w > 500:
+                page.locator("#views .view-tab", has_text="Board").click(button="right")
+                page.wait_for_selector("#view-menu-name:focus")
+                check(cur() == "Board", f"{label}: a right-click on another tab opens that view and its menu")
+                page.keyboard.press("Escape")
+                page.wait_for_selector("#view-menu", state="detached")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.

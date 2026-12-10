@@ -1,0 +1,91 @@
+// A view's tab (HORD-52). A press on another tab opens that view; a press on the open tab, or a right-click on any,
+// opens its menu, as in Notion: rename on top, then settings, duplicate, copy link and remove. Removing can be taken
+// back from its toast, which puts the view back as it was, under the same id, so links to it still work.
+import { useRef, useState, type KeyboardEvent } from "react";
+import { api } from "@/lib/api";
+import { useApp } from "@/lib/app";
+import type { Collection, View } from "@/lib/types";
+import { Icon } from "./icons";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+
+export function ViewTab({ col, view, current, onPick, onChanged, onSettings }: {
+  col: Collection; view: View; current: boolean;
+  onPick: () => void; onChanged: (viewId?: string) => Promise<void>; onSettings: () => void;
+}) {
+  const { toast, fail, refreshOutline } = useApp();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(view.name);
+  const skip = useRef(false);
+  const real = view.id !== "all";
+  const at = col.views.findIndex((v) => v.id === view.id);
+
+  async function run(body: Record<string, unknown>, then: (out: View) => [string, string | undefined, (() => Promise<unknown>) | undefined]) {
+    setOpen(false);
+    const go = async () => {
+      const out = await api<View>("view", { collection: col.slug, ...body });
+      const [done, next, undo] = then(out);
+      await onChanged(next);
+      refreshOutline().catch(() => {});
+      toast(done, undo ? { undo: async () => { await undo(); await onChanged(view.id); refreshOutline().catch(() => {}); } } : undefined);
+    };
+    try { await go(); } catch (e) { fail(e, go); }
+  }
+
+  function rename() {
+    if (skip.current) { skip.current = false; return; }
+    const n = name.trim();
+    if (!n || n === view.name) { setName(view.name); return; }
+    run({ op: "update", view: view.id, name: n }, () => [`Renamed to ${n}.`, view.id,
+      () => api("view", { collection: col.slug, op: "update", view: view.id, name: view.name })]);
+  }
+  const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation(); // the menu's typeahead would take the letters
+    if (e.key === "Enter") { e.preventDefault(); rename(); }
+  };
+  // Radix hears Escape first: a changed name goes back and the menu stays; otherwise it closes unchanged.
+  const escape = (e: globalThis.KeyboardEvent) => {
+    const input = document.getElementById("view-menu-name") as HTMLInputElement | null;
+    if (input && document.activeElement === input && input.value !== view.name) { e.preventDefault(); setName(view.name); input.select(); }
+    else skip.current = true;
+  };
+
+  const duplicate = () => run({ op: "duplicate", view: view.id }, (out) => [`Added ${out.name}.`, out.id, undefined]);
+  const remove = () => {
+    const next = col.views[at + 1] ?? col.views[at - 1];
+    run({ op: "remove", view: view.id }, () => [`Removed ${view.name}.`, current ? next?.id : undefined,
+      () => api("view", { collection: col.slug, op: "restore", view: view.id, name: view.name, kind: view.kind, config: view.config ?? {}, position: at })]);
+  };
+  async function copyLink() {
+    setOpen(false);
+    const link = `${location.origin}/c/${col.slug}?view=${view.id}`;
+    try { await navigator.clipboard.writeText(link); toast(`Copied a link to ${view.name}.`); }
+    catch { toast("This browser wouldn't copy. The link is in the address bar once the view is open."); }
+  }
+
+  const show = (o: boolean) => { if (o) { setName(view.name); skip.current = false; } setOpen(o); };
+  const label = view.kind === "board" ? "kanban" : "table";
+
+  return (
+    <span className="view-tab-at"><DropdownMenu open={open} onOpenChange={show}>
+      <button type="button" className="view-tab" aria-current={current ? "true" : "false"}
+        aria-haspopup={current && real ? "menu" : undefined} aria-expanded={current && real ? open : undefined}
+        onClick={() => (current ? real && show(true) : onPick())}
+        onContextMenu={(e) => { if (!real) return; e.preventDefault(); if (!current) onPick(); show(true); }}>
+        <Icon name={label} />{view.name}{current && real && <Icon name="caret-down" className="caret" />}
+      </button>
+      <DropdownMenuTrigger asChild><span className="menu-anchor" aria-hidden="true" tabIndex={-1} /></DropdownMenuTrigger>
+      <DropdownMenuContent className="col-menu" id="view-menu" align="start" onCloseAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={escape}>
+        <div className="menu-field">
+          <input id="view-menu-name" aria-label="View name" value={name} maxLength={40} autoFocus
+            onChange={(e) => setName(e.target.value)} onKeyDown={keys} onBlur={rename} />
+        </div>
+        <DropdownMenuItem id="view-menu-edit" onSelect={() => onSettings()}><Icon name="sliders-horizontal" />Table or board, grouping</DropdownMenuItem>
+        <DropdownMenuItem id="view-menu-copy" onSelect={() => duplicate()}><Icon name="copy" />Duplicate</DropdownMenuItem>
+        <DropdownMenuItem id="view-menu-link" onSelect={() => copyLink()}><Icon name="link" />Copy link</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem id="view-menu-remove" disabled={col.views.length < 2} onSelect={() => remove()}>
+          <Icon name="trash" />{col.views.length < 2 ? "Remove (the only view)" : "Remove"}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu></span>
+  );
+}

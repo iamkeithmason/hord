@@ -16,6 +16,7 @@ import { EDITABLE, EditCell } from "@/components/EditCell";
 import { isMissing, Missing } from "@/screens/Missing";
 import { TemplateSheet } from "@/components/TemplateSheet";
 import { ViewSheet } from "@/components/ViewSheet";
+import { ViewTab } from "@/components/ViewTab";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
@@ -482,9 +483,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           { id: "row-template", label: col.template ? "Row template (set)" : "Row template", icon: "file-text", run: () => setTemplating(true) }]} after={
         <><nav id="views" className="views" aria-label="Views">
           {col.views.map((v) => (
-            <button key={v.id} type="button" aria-current={v === view ? "true" : "false"} onClick={() => pickView(v)}>
-              <Icon name={v.kind === "board" ? "kanban" : "table"} />{v.name}
-            </button>
+            <ViewTab key={v.id} col={col} view={v} current={v.id === view.id} onPick={() => pickView(v)} onChanged={columnsChanged} onSettings={() => setViewOpen("edit")} />
           ))}
           <span className="view-tools">
           {find === null
