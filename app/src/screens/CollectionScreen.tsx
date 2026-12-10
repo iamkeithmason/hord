@@ -26,6 +26,14 @@ import { Tip } from "@/components/ui/tooltip";
 
 const PAGE = 100;
 
+// Find in this view (HORD-51): every word typed must appear in the row's title or one of its values, ignoring case and accents.
+const foldText = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function matches(rec: Rec, words: string[]) {
+  if (!words.length) return true;
+  const hay = foldText([rec.title, ...Object.values(rec.properties ?? {}).flat().map((v) => String(v ?? ""))].join(" "));
+  return words.every((w) => hay.includes(w));
+}
+
 function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   const v = valueOf(rec, p);
   if (v === undefined || v === null || v === "") return { text: "" };
@@ -103,6 +111,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [closed, setClosed] = useState<Rec[] | null>(null);
   const [closedNext, setClosedNext] = useState<number | null>(null);
   const [showClosed, setShowClosed] = useState(false);
+  const [find, setFind] = useState<string | null>(null); // null: the find box is shut
+  const findBtn = useRef<HTMLButtonElement>(null);
+  const words = foldText(find ?? "").split(/\s+/).filter(Boolean);
+  const seen = (list: Rec[] | null) => (list && words.length ? list.filter((r) => matches(r, words)) : list);
   const live = useRef({ showClosed });
   live.current.showClosed = showClosed;
 
@@ -212,7 +224,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   // The rows in the order shown, folded groups left out, so the row panel can step up and down them.
   useEffect(() => {
     if (!col || !view || !rows) return;
-    const all = [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])];
+    const all = [...groups(col, view, seen(rows)!), ...(showClosed && closed ? closedGroups(col, seen(closed)!) : [])];
     setRowOrder(col.slug, all.filter((g) => !folded.includes(g.name)).flatMap((g) => g.rows.map((r) => r.id)));
   });
 
@@ -308,7 +320,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     </span>
   );
   const gp = groupProp(col, view);
-  const gs: RowGroup[] = rows ? [...groups(col, view, rows), ...(showClosed && closed ? closedGroups(col, closed) : [])] : [];
+  const gs: RowGroup[] = rows ? [...groups(col, view, seen(rows)!), ...(showClosed && closed ? closedGroups(col, seen(closed)!) : [])]
+    .filter((g) => !words.length || g.rows.length) : [];
+  const found = words.length ? gs.reduce((n, g) => n + g.rows.length, 0) : null;
 
   const groupHead = (g: RowGroup, canFold = false) => (
     <div className="gh" role={canFold ? "row" : undefined}><span className="gh-c" role={canFold ? "cell" : undefined}>{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
@@ -429,7 +443,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
                 {cols.map((p) => cell(rec, p))}
               </div>
             )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
-            {!folded.includes(g.name) && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
+            {!folded.includes(g.name) && !words.length && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
           </section>
         ))}
       </div>
@@ -473,6 +487,13 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             </button>
           ))}
           <span className="view-tools">
+          {find === null
+            ? <Tip label="Find in this view"><button ref={findBtn} type="button" className="view-tool" id="find-btn" aria-label={`Find in ${view.name}`} onClick={() => setFind("")}><Icon name="magnifying-glass" /></button></Tip>
+            : <span className="find-box"><Icon name="magnifying-glass" />
+                <input id="find-in" type="search" autoFocus value={find} placeholder="Find in this view" aria-label={`Find in ${view.name}`}
+                  onChange={(e) => setFind(e.currentTarget.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setFind(null); requestAnimationFrame(() => findBtn.current?.focus()); } }}
+                  onBlur={(e) => { if (!e.currentTarget.value.trim()) setFind(null); }} /></span>}
           {view.kind !== "board" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
           <Tip label="Add a view"><button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button></Tip>
           {view.id !== "all" && <Tip label="View settings"><button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, table or board, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button></Tip>}
@@ -494,6 +515,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>
           {!rows.length && !closedTotal && <p className="empty">Nothing kept here yet.</p>}
+          {found !== null && <p className="find-n" role="status">{found ? `${found} ${found === 1 ? "row matches" : "rows match"} “${find!.trim()}”` : `Nothing here matches “${find!.trim()}”.`}</p>}
           {view.kind === "board" ? board : table}
           {closedTotal > 0 && (
             <button type="button" className="quiet closed-link" onClick={async () => {

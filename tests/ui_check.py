@@ -1129,6 +1129,37 @@ def run():
             audit(page, label)
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-51: find in this view narrows the rows as you type, on top of the view's filter; Escape puts them back.
+        for w in (1280, 390):
+            label = f"{w} find"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            before = page.locator("main .tr.row").count()
+            page.click("#find-btn")
+            page.wait_for_selector("#find-in:focus")
+            page.keyboard.type("plumber")
+            page.wait_for_function("document.querySelectorAll('main .tr.row').length === 1")
+            check("Chase the plumber" in page.locator("main .tr.row").first.inner_text(), f"{label}: a word narrows the rows to those that hold it")
+            check(page.locator(".find-n").inner_text().startswith("1 row matches"), f"{label}: it says how many match")
+            page.fill("#find-in", "lurun")
+            page.wait_for_function("document.querySelectorAll('main .tr.row').length === 1")
+            check("reference maps" in page.locator("main .tr.row").first.inner_text(), f"{label}: values count too, ignoring accents")
+            check(page.locator("main .grp").count() == 1, f"{label}: groups with no match step aside")
+            page.fill("#find-in", "zzzz")
+            page.wait_for_selector(".find-n:has-text('Nothing here matches')")
+            check(True, f"{label}: no match says so")
+            audit(page, label)
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#find-btn:focus")
+            check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.
         for w in (1280, 390):
             label = f"{w} views"
