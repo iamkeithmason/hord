@@ -1,12 +1,13 @@
 // A column's menu under its header on a computer (HORD-29), as in Notion and shadcn's data table: rename on top,
 // change type, sort, move, insert and hide, without covering the column. A phone keeps the column sheet.
 // A type change that would clear values hands over to the sheet, which shows the count and waits for a yes.
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import type { Collection, PropDef, View } from "@/lib/types";
 import { TYPES, type ColumnTarget } from "./ColumnSheet";
 import { Icon } from "./icons";
+import { Tip } from "./ui/tooltip";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
@@ -24,6 +25,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   const { toast, fail } = useApp();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(prop.name);
+  const [about, setAbout] = useState(prop.description ?? "");
   const saved = view.id !== "all";
   const at = order.indexOf(prop.key);
   const sorted = view.config?.sort?.[0]?.key === prop.key ? (view.config.sort[0].dir ?? "asc") : null;
@@ -54,6 +56,16 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
     if (!n || n === prop.name) { setName(prop.name); return; }
     run({ op: "rename", key: prop.key, name: n }, `Renamed to ${n}.`, "column", { op: "rename", key: prop.key, name: prop.name });
   }
+  function describe() {
+    const t = about.trim();
+    if (t === (prop.description ?? "")) return;
+    run({ op: "describe", key: prop.key, description: t }, t ? `Described ${prop.name}.` : `Cleared ${prop.name}'s description.`, "column",
+      { op: "describe", key: prop.key, description: prop.description ?? "" });
+  }
+  const aboutKeys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    e.stopPropagation();
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); describe(); }
+  };
   const keys = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation(); // the menu's typeahead would take the letters
     if (e.key === "Enter") { e.preventDefault(); rename(); }
@@ -61,6 +73,8 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   // Radix hears Escape first, on the document: a changed name goes back and the menu stays; otherwise it closes unchanged.
   const escape = (e: globalThis.KeyboardEvent) => {
     const input = document.getElementById("col-menu-name") as HTMLInputElement | null;
+    const area = document.getElementById("col-menu-about") as HTMLTextAreaElement | null;
+    if (area && document.activeElement === area && area.value !== (prop.description ?? "")) { e.preventDefault(); setAbout(prop.description ?? ""); return; }
     if (input && document.activeElement === input && input.value !== prop.name) { e.preventDefault(); setName(prop.name); input.select(); }
     else skip.current = true;
   };
@@ -76,6 +90,9 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
     } catch (e) { fail(e); }
   }
 
+  // A described column shows what it means on hover or focus, as Notion's headers do (HORD-53).
+  const withAbout = (b: ReactElement) => (prop.description && !open ? <Tip label={prop.description}>{b}</Tip> : b);
+
   return (
     // HORD-28: drag a header onto another to put it there (the title stays first).
     <span className={`td colh${extra}${over ? " over" : ""}`} role="columnheader" aria-sort={sorted === "desc" ? "descending" : sorted ? "ascending" : undefined}
@@ -85,18 +102,22 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
       onDrop={(e) => { e.preventDefault(); setOver(false); const from = e.dataTransfer.getData("text/hord-column"); if (from && from !== prop.key) onDropOn?.(from, prop.key); }}>
       {/* The header is a plain button that can also be dragged (HORD-28); the menu hangs from a quiet anchor inside it,
           since Radix's own trigger takes the press and so would stop a drag. A click or Enter opens it. */}
-      <DropdownMenu open={open} onOpenChange={(o) => { setOpen(o); if (o) { setName(prop.name); skip.current = false; } }}>
-        <button type="button" aria-label={`${prop.name}, column options`} aria-haspopup="menu" aria-expanded={open}
-          onClick={() => { setName(prop.name); skip.current = false; setOpen(true); }}>
+      <DropdownMenu open={open} onOpenChange={(o) => { setOpen(o); if (o) { setName(prop.name); setAbout(prop.description ?? ""); skip.current = false; } }}>
+        {withAbout(<button type="button" aria-label={`${prop.name}, column options`} aria-haspopup="menu" aria-expanded={open}
+          onClick={() => { setName(prop.name); setAbout(prop.description ?? ""); skip.current = false; setOpen(true); }}>
           <Icon name={typeIcon(prop)} className="ty" /><span className="lbl">{prop.name}</span>
+          {prop.description && <Icon name="info" className="ty about" />}
           {sorted && <Icon name={sorted === "desc" ? "arrow-down" : "arrow-up"} className="ty" />}
           <Icon name="caret-down" className="caret" />
-        </button>
+        </button>)}
         <DropdownMenuTrigger asChild><span className="menu-anchor" aria-hidden="true" tabIndex={-1} /></DropdownMenuTrigger>
         <DropdownMenuContent className="col-menu" id="col-menu" onCloseAutoFocus={(e) => e.preventDefault()} onEscapeKeyDown={escape}>
           <div className="menu-field">
             <input id="col-menu-name" aria-label="Column name" value={name} maxLength={60} autoFocus
               onChange={(e) => setName(e.target.value)} onKeyDown={keys} onBlur={rename} />
+            {/* HORD-53: what the column means. Enter or leaving keeps it; Shift+Enter starts a new line. */}
+            <textarea id="col-menu-about" aria-label="Column description" rows={1} value={about} maxLength={280} placeholder="Add a description"
+              onChange={(e) => setAbout(e.target.value)} onKeyDown={aboutKeys} onBlur={describe} />
           </div>
           {canRetype && (
             <DropdownMenuSub>

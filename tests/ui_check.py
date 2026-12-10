@@ -158,6 +158,7 @@ FAKE = r"""
     }
     if (action === "column") {
       const p = schema.find((x) => x.key === b.key);
+      if (b.op === "describe") { if (b.description) p.description = b.description; else delete p.description; return { column: p }; }
       if (b.op === "add") {
         const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: b.type, ...(b.options ? { options: b.options.map((o) => ({ name: o })) } : {}) };
         const at = b.beside ? schema.findIndex((x) => x.key === b.beside) : -1;
@@ -1172,6 +1173,53 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#find-btn:focus")
             check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-53: a column's description, set from its menu (computer) or sheet (phone), shows on the header and in the row.
+        for w in (1280, 390):
+            label = f"{w} column descriptions"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            about = "Which piece of work this belongs to."
+            page.click('.th button[aria-label="Project, column options"]')
+            if w > 500:
+                page.wait_for_selector("#col-menu #col-menu-about")
+                page.fill("#col-menu-about", about)
+                page.press("#col-menu-about", "Enter")
+            else:
+                page.wait_for_selector("#column #col-about-input")
+                page.fill("#col-about-input", about)
+                page.click("#col-name-input")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'column' && c.op === 'describe')")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'describe').pop()")
+            check(sent["key"] == "project" and sent["description"] == about, f"{label}: the description is kept on the column ({sent})")
+            if w > 500:
+                page.wait_for_selector(".th .colh button .about")
+                page.mouse.move(5, 500)
+                page.hover('.th button[aria-label="Project, column options"]')
+                page.wait_for_selector(".tip", timeout=3000)
+                check(about in page.locator(".tip").first.inner_text(), f"{label}: the header shows the description on hover")
+                audit(page, label)
+            else:
+                page.wait_for_selector("#column", state="hidden")
+                page.click('.th button[aria-label="Project, column options"]')
+                page.wait_for_selector("#column #col-about-input")
+                check(page.input_value("#col-about-input") == about, f"{label}: the column sheet shows the description again")
+                audit(page, f"{label} sheet")
+                page.keyboard.press("Escape")
+                page.wait_for_selector("#column", state="hidden")
+            page.locator(".tr.row a.tl", has_text="Chase the plumber").click()
+            page.wait_for_selector("#p-project-d")
+            check(page.locator("#p-project-d").inner_text() == about, f"{label}: the open row says what the column means")
+            d, v = page.locator("#p-project-d").bounding_box(), page.locator("#p-project").bounding_box()
+            check(abs(d["x"] - v["x"]) <= 10 and d["y"] >= v["y"] + v["height"] - 2, f"{label}: the description sits under the value ({d['x']}, {v['x']})")
+            audit(page, f"{label} row")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-52: the open view's tab opens its menu: rename, duplicate, copy link, remove (with Undo).
