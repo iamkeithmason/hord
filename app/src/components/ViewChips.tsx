@@ -5,17 +5,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { clauseText, firstValue, opsFor, ready } from "@/lib/filters";
-import type { Clause, Collection, PropDef, View } from "@/lib/types";
+import type { Clause, Collection, FilterItem, PropDef, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { typeIcon } from "./ColumnMenu";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
 type Sort = { key: string; dir?: string };
+// A chip holds one test, or several of which one must hold (HORD-60: "+ Or" in its popover).
+const testsOf = (f: FilterItem): Clause[] => ("any" in f ? f.any : [f]);
+const pack = (list: Clause[]): FilterItem => (list.length === 1 ? list[0] : { any: list });
 
 export function ViewChips({ col, view, onChanged }: { col: Collection; view: View; onChanged: (viewId?: string) => Promise<void> }) {
   const { fail } = useApp();
   const cfg = view.config ?? {};
-  const [filter, setFilter] = useState<Clause[]>(cfg.filter ?? []);
+  const [filter, setFilter] = useState<FilterItem[]>(cfg.filter ?? []);
   const [sort, setSort] = useState<Sort[]>(cfg.sort ?? []);
   const [open, setOpen] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -27,7 +30,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
   useEffect(() => { if (!open) { setFilter(cfg.filter ?? []); setSort(cfg.sort ?? []); } }, [view.id, kept]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  function save(next: { filter?: Clause[]; sort?: Sort[] }, wait = 0) {
+  function save(next: { filter?: FilterItem[]; sort?: Sort[] }, wait = 0) {
     window.clearTimeout(timer.current);
     const run = async () => {
       try { await api("view", { op: "update", collection: col.slug, view: view.id, ...next }); await onChanged(view.id); }
@@ -36,18 +39,18 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
     if (wait) timer.current = window.setTimeout(run, wait); else void run();
   }
 
-  const putFilter = (f: Clause[], wait = 0) => {
+  const putFilter = (f: FilterItem[], wait = 0) => {
     setFilter(f);
-    if (f.every((c) => { const p = prop(c.key); return p ? ready(p, c) : true; })) save({ filter: f }, wait);
+    if (f.flatMap(testsOf).every((c) => { const p = prop(c.key); return p ? ready(p, c) : true; })) save({ filter: f }, wait);
   };
   const putSort = (s: Sort[]) => { setSort(s); save({ sort: s }); };
   const fresh = (p: PropDef): Clause => { const o = opsFor(p)[0]; return { key: p.key, op: o.op, ...(o.value ? { value: firstValue(p, o) } : {}) }; };
 
-  const valueField = (c: Clause, i: number) => {
+  const valueField = (c: Clause, put: (c: Clause, wait?: number) => void) => {
     const p = prop(c.key); const o = opsFor(p).find((x) => x.op === c.op);
     if (!p || !o?.value || o.value === "group") return null;
     const label = `${p.name} value`;
-    const set = (value: unknown, wait = 0) => putFilter(filter.map((x, j) => (j === i ? { ...x, value } : x)), wait);
+    const set = (value: unknown, wait = 0) => put({ ...c, value }, wait);
     if (o.value === "option") return (
       <select aria-label={label} value={String(c.value ?? "")} onChange={(e) => set(e.target.value)}>
         {(p.options ?? []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
@@ -78,19 +81,34 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
 
   return (
     <div className="chips" id="view-chips" aria-label={`Filters and order for ${view.name}`} role="group">
-      {filter.map((c, i) => {
-        const p = prop(c.key);
-        return chip(`f${i}`, <><Icon name="funnel" /><span>{clauseText(p, c)}</span></>, `Filter: ${clauseText(p, c)}`, <>
-          <div className="rule">
-            <select aria-label="Column" value={c.key} onChange={(e) => putFilter(filter.map((x, j) => (j === i ? fresh(prop(e.target.value)!) : x)))}>
-              {filterable.map((q) => <option key={q.key} value={q.key}>{q.name}</option>)}</select>
-            <select aria-label="Test" value={c.op} onChange={(e) => {
-              const o = opsFor(p).find((x) => x.op === e.target.value)!;
-              const same = opsFor(p).find((x) => x.op === c.op)?.value === o.value;
-              putFilter(filter.map((x, j) => (j === i ? { key: c.key, op: o.op, ...(o.value ? { value: same ? c.value : firstValue(p!, o) } : {}) } : x)));
-            }}>{opsFor(p).map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</select>
-            {valueField(c, i)}
-          </div>
+      {filter.map((f, i) => {
+        const tests = testsOf(f);
+        const words = tests.map((c) => clauseText(prop(c.key), c)).join(" or ");
+        // Change one test in this chip; a group of one becomes a plain test again.
+        const put = (list: Clause[], wait = 0) => putFilter(filter.map((x, j) => (j === i ? pack(list) : x)), wait);
+        const rule = (c: Clause, k: number) => {
+          const p = prop(c.key);
+          const swap = (n: Clause, wait = 0) => put(tests.map((x, m) => (m === k ? n : x)), wait);
+          return (
+            <div className="rule" key={k}>
+              {tests.length > 1 && <div className="rule-head"><span className="rule-or">{k ? "or" : "Where"}</span>
+                <button type="button" className="icon-btn rule-x" aria-label={`Remove “${clauseText(p, c)}”`}
+                  onClick={() => put(tests.filter((_, m) => m !== k))}><Icon name="x" /></button></div>}
+              <select aria-label="Column" value={c.key} onChange={(e) => swap(fresh(prop(e.target.value)!))}>
+                {filterable.map((q) => <option key={q.key} value={q.key}>{q.name}</option>)}</select>
+              <select aria-label="Test" value={c.op} onChange={(e) => {
+                const o = opsFor(p).find((x) => x.op === e.target.value)!;
+                const same = opsFor(p).find((x) => x.op === c.op)?.value === o.value;
+                swap({ key: c.key, op: o.op, ...(o.value ? { value: same ? c.value : firstValue(p!, o) } : {}) });
+              }}>{opsFor(p).map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</select>
+              {valueField(c, swap)}
+            </div>
+          );
+        };
+        return chip(`f${i}`, <><Icon name="funnel" /><span>{words}</span></>, `Filter: ${words}`, <>
+          {tests.map(rule)}
+          {tests.length < 10 && <button type="button" className="menu-item" id="chip-or" onClick={() => put([...tests, fresh(prop(tests[tests.length - 1].key) ?? filterable[0])])}>
+            <Icon name="plus" />Or…</button>}
           <button type="button" className="menu-item" id="chip-remove" onClick={() => { setOpen(null); putFilter(filter.filter((_, j) => j !== i)); }}>
             <Icon name="trash" />Remove filter</button>
         </>);

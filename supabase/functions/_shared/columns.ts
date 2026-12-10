@@ -263,7 +263,8 @@ export async function editColumn(args: {
     if (!NEW_COLUMN_TYPES.includes(p.type)) throw new HordError(`${p.name} can't change type.`);
     if (!NEW_COLUMN_TYPES.includes(type)) throw new HordError(`A column can become one of: ${NEW_COLUMN_TYPES.join(", ")}.`);
     if (type === p.type) throw new HordError(`${p.name} is already that type.`);
-    const used = views.find((v: any) => v.config?.group_by === p.key || (v.config?.filter ?? []).some((f: any) => f?.key === p.key));
+    const used = views.find((v: any) => v.config?.group_by === p.key
+      || (v.config?.filter ?? []).flatMap((f: any) => (Array.isArray(f?.any) ? f.any : [f])).some((f: any) => f?.key === p.key));
     if (used) throw new HordError(`The ${used.name} view groups or filters by ${p.name}, so it keeps its type.`);
     const recs = await sql`select id, props->${p.key} as v from hord.records where collection_id = ${c.id} and props ? ${p.key}`;
     const plan = recs.map((r: any) => ({ id: r.id, v: convertValue(r.v, type) }));
@@ -359,7 +360,9 @@ function viewShape(schema: PropDef[], args: any, current: any) {
     if (args.filter === null || (Array.isArray(args.filter) && !args.filter.length)) delete cfg.filter;
     else {
       normaliseFilter(schema, args.filter, new Date()); // throws with a plain reason if anything is off
-      cfg.filter = args.filter.map((f: any) => ({ key: findProp(schema, f.key).key, op: f.op, ...(f.value !== undefined ? { value: f.value } : {}) }));
+      const canon = (f: any): any => Array.isArray(f?.any) ? { any: f.any.map(canon) }
+        : { key: findProp(schema, f.key).key, op: f.op, ...(f.value !== undefined ? { value: f.value } : {}) };
+      cfg.filter = args.filter.map(canon);
     }
   }
   if (args.sort !== undefined) {

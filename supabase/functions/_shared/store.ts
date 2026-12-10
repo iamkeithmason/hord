@@ -79,7 +79,8 @@ function expr(t: Target, type: string) {
   return sql`(r.props->>${t.key})`;
 }
 
-function clauseSql(c: Clause) {
+function clauseSql(c: Clause): any {
+  if (c.op === "any") return (c.any ?? []).map(clauseSql).reduce((a: any, b: any) => sql`${a} or ${b}`, sql`false`);
   const isTime = c.type === "created_time" || c.type === "last_edited_time";
   const e = isTime ? sql`(${expr(c.target, c.type)} at time zone 'Europe/London')::date` : expr(c.target, c.type);
   const v = c.values[0];
@@ -121,7 +122,7 @@ export async function queryRecords(c: Collection, args: { filter?: any; sort?: a
   const sorts = normaliseSort(c.schema, args.sort);
   const limit = Math.min(Math.max(Number(args.limit ?? 50) | 0, 1), 100);
   const offset = Math.max(Number(args.offset ?? 0) | 0, 0);
-  const where = clauses.map(clauseSql).reduce((acc, w) => sql`${acc} and ${w}`, sql`r.collection_id = ${c.id}`);
+  const where = clauses.map(clauseSql).reduce((acc, w) => sql`${acc} and (${w})`, sql`r.collection_id = ${c.id}`);
   const rows = await sql`
     select r.id, r.title, r.props, r.num, r.created_at, r.updated_at, count(*) over () as total
     from hord.records r where ${where} order by ${orderSql(sorts)} limit ${limit} offset ${offset}`;

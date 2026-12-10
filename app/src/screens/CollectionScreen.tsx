@@ -147,7 +147,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       if (r.next_offset === undefined) break;
       offset = r.next_offset;
     }
-    const hidesClosed = (cfg.filter ?? []).some((f) => f.op === "group_is_not" && f.value === "complete");
+    const hidesClosed = (cfg.filter ?? []).some((f) => "op" in f && f.op === "group_is_not" && f.value === "complete");
     let total = 0;
     if (hidesClosed) {
       total = (await api("query", { collection: c.slug, filter: completeFilter(c, "group_is"), limit: 1 })).total;

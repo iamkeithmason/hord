@@ -231,3 +231,20 @@ Deno.test("calcs: counts fit every column; sums only numbers; earliest and lates
   assertEquals(calcsFor("date").includes("sum"), false);
   assertEquals(calcsFor("checkbox").includes("percent_not_empty"), true);
 });
+
+Deno.test("filters: an or-group holds its tests; groups don't nest", () => {
+  const today = new Date("2026-12-10T00:00:00Z");
+  const [g, c] = normaliseFilter(schema, [{ any: [{ key: "resume_note", op: "is_not_empty" }, { key: "due", op: "before", value: "today" }] }, { key: "project", op: "is", value: "stromata" }], today);
+  assertEquals(g.op, "any");
+  assertEquals(g.any!.map((x) => x.op), ["is_not_empty", "before"]);
+  assertEquals(g.any![1].values, ["2026-12-10"]);
+  assertEquals(c.values, ["Stromata"]);
+  assertThrows(() => normaliseFilter(schema, [{ any: [{ any: [{ key: "due", op: "is_empty" }] }] }], today), HordError);
+  assertThrows(() => normaliseFilter(schema, [{ any: [] }], today), HordError);
+  assertThrows(() => normaliseFilter(schema, [{ any: [{ key: "due", op: "contains", value: "x" }] }], today), HordError);
+});
+
+Deno.test("rename: an option renamed inside an or-group follows", () => {
+  const cfg = { filter: [{ any: [{ key: "project", op: "is", value: "Stromata" }, { key: "due", op: "is_empty" }] }] };
+  assertEquals(renameInView(cfg, "project", "Stromata", "Print")!.filter[0].any[0].value, "Print");
+});
