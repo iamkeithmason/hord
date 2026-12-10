@@ -340,6 +340,7 @@ export async function pageOut(r: any) {
   const children = await sql`select k.id, k.title, k.icon, k.updated_at, (select count(*)::int from hord.records g where g.parent_id = k.id) as children
     from hord.records k where k.parent_id = ${r.id} order by lower(k.title)`;
   const [a] = await sql`select slug, name, icon from hord.areas where id = ${r.area_id}`;
+  const linked = await linkedFrom(r.id);
   return {
     ...recordOut({ ...r, area_slug: a?.slug }, null),
     icon: r.icon ?? null,
@@ -347,9 +348,24 @@ export async function pageOut(r: any) {
     parents: trail.map((t: any) => ({ id: t.id, title: t.title, icon: t.icon ?? null })),
     children: children.map((k: any) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: k.children, updated_at: k.updated_at })),
     pinned: !!r.pinned,
+    linked_from: linked,
     created_at: new Date(r.created_at).toISOString(),
     updated_at: new Date(r.updated_at).toISOString(),
   };
+}
+
+// HORD-12: pages and rows whose text links here (/r/<id>), newest first. Worked out on read, so
+// nothing is stored and a removed link drops out at once.
+export async function linkedFrom(id: string) {
+  const rows = await sql`select r.id, r.title, r.icon, r.collection_id, c.name as collection_name, a.name as area_name
+    from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
+    where r.id <> ${id} and position(${"/r/" + id} in coalesce(r.body, '')) > 0
+    order by r.updated_at desc limit 20`;
+  return rows.map((x: any) => ({
+    id: x.id, title: x.title, icon: x.icon ?? null,
+    kind: x.collection_id ? "row" : "page",
+    where: x.collection_id ? x.collection_name : (x.area_name ?? null),
+  }));
 }
 
 async function pageParent(ref: string) {

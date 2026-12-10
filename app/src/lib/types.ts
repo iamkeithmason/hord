@@ -17,8 +17,9 @@ export interface Rec {
   id: string; collection: string | null; title: string; properties: Record<string, any>; body?: string; link?: string;
   created_at?: string; updated_at?: string;
   // Pages only
-  area?: string | null; parent?: { id: string; title: string } | null; children?: PageRef[]; pinned?: boolean; icon?: string | null;
+  area?: string | null; parent?: { id: string; title: string } | null; children?: PageRef[]; linked_from?: LinkRef[]; pinned?: boolean; icon?: string | null;
 }
+export interface LinkRef { id: string; title: string; icon?: string | null; kind: "page" | "row"; where?: string | null }
 export interface PageRef { id: string; title: string; icon?: string | null; children?: number; updated_at?: string }
 export interface Area { slug: string; name: string; icon: string; collections: CollectionSummary[]; pages: PageRef[] }
 export interface Pin { kind: "collection" | "page" | "record"; id: string; title: string; icon?: string | null; where?: string }

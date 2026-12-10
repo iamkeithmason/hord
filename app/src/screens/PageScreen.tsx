@@ -146,6 +146,12 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
               {!!k.children && <span className="w">{k.children} {k.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
           ))}</ul></section>
         )}
+        {page.id && !editing && !!page.linked_from?.length && (
+          <section className="inside" id="linked-from" aria-label="Linked from"><h2 className="list-h">Linked from</h2><ul className="list">{page.linked_from.map((k) => (
+            <li key={k.id}><A className="hit" href={`/r/${k.id}`}>{k.kind === "page" ? <PageMark icon={k.icon} /> : <Stone name={k.icon ?? undefined} />}<span className="tx"><span className="t">{k.title}</span>
+              {k.where && <span className="w">{k.where}</span>}</span></A></li>
+          ))}</ul></section>
+        )}
         {page.updated_at && !editing && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
       </main>
       {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
