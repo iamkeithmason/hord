@@ -208,6 +208,14 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 @media (hover: hover) and (pointer: fine) { .gh-fold:hover { background: var(--field-strong); color: var(--ink); } }
 .grp:first-of-type .gh { padding-top: 12px; }
 .empty { color: var(--mute); padding: 8px 2px 12px; font: var(--t-body); margin: 0; }
+/* New row at the foot of a table or group (HORD-50): a quiet + New, then a title field in its place. */
+.tr.new-row { border-bottom: 0; }
+.tr.new-row .td.t { padding: 0; }
+.new-row-btn { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: var(--row); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-sm); background: none; color: var(--mute); font: var(--t-body); }
+.new-row-btn .ic { width: var(--icon-sm); height: var(--icon-sm); }
+.new-row-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .new-row-btn:hover { background: var(--field); color: var(--ink); } }
+.new-row-in { width: 100%; min-height: var(--row); padding: 0 var(--sp-3); border: 0; border-radius: 0; background: var(--ground); font: var(--t-body); color: var(--ink); outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (min-width: 900px) {
   /* With room to spare, the other columns widen too (up to half again), so short values stop being cut (HORD-41). */
   .grid { --tcol: minmax(280px, 2fr); --ccol: minmax(124px, 1fr); width: 100%; }
