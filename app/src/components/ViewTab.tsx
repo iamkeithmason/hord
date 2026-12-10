@@ -8,9 +8,9 @@ import type { Collection, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
-export function ViewTab({ col, view, current, onPick, onChanged, onSettings }: {
+export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onExport }: {
   col: Collection; view: View; current: boolean;
-  onPick: () => void; onChanged: (viewId?: string) => Promise<void>; onSettings: () => void;
+  onPick: () => void; onChanged: (viewId?: string) => Promise<void>; onSettings: () => void; onExport?: () => void;
 }) {
   const { toast, fail, refreshOutline } = useApp();
   const [open, setOpen] = useState(false);
@@ -82,6 +82,7 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings }: {
         <DropdownMenuItem id="view-menu-edit" onSelect={() => onSettings()}><Icon name="sliders-horizontal" />Table or board, grouping</DropdownMenuItem>
         <DropdownMenuItem id="view-menu-copy" onSelect={() => duplicate()}><Icon name="copy" />Duplicate</DropdownMenuItem>
         <DropdownMenuItem id="view-menu-link" onSelect={() => copyLink()}><Icon name="link" />Copy link</DropdownMenuItem>
+        {onExport && <DropdownMenuItem id="view-menu-csv" onSelect={() => onExport()}><Icon name="download-simple" />Download as CSV</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <DropdownMenuItem id="view-menu-remove" disabled={col.views.length < 2} onSelect={() => remove()}>
           <Icon name="trash" />{col.views.length < 2 ? "Remove (the only view)" : "Remove"}</DropdownMenuItem>

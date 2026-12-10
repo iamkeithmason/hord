@@ -162,7 +162,8 @@ FAKE = r"""
     if (action === "create_collection") {
       const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
       areas.find((a) => a.slug === b.area).made = [{ slug, name: b.name, icon: b.shape === "tasks" ? "check-square" : "table", records: 0, area: b.area, views: [] }];
-      return { slug, name: b.name, area: b.area };
+      const schema = [{ key: "title", name: b.title_name || "Name", type: "title" }, ...(b.columns || []).map((c, i) => ({ key: "c" + i, name: c.name, type: c.type }))];
+      return { slug, name: b.name, area: b.area, schema };
     }
     if (action === "column") {
       const p = schema.find((x) => x.key === b.key);
@@ -879,6 +880,69 @@ def run():
             check(True, f"{label}: the area lists the new table")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-56: a table from a CSV file, with the types guessed and checked first; any view downloads as CSV.
+        CSV = ("\ufeffName,Status,Tags,Due,Done,Score,Link,Notes\r\n" + "".join(
+            f'Book {i},{["To read", "Reading", "Read"][i % 3]},"{["fiction, loan", "fiction", "history, loan"][i % 3]}",'
+            f'"December {i % 28 + 1}, 2026",{"Yes" if i % 2 else "No"},{i * 3},https://example.com/{i},"Said ""hi"", once {i}"\r\n'
+            for i in range(25)))
+        for w in (1280, 390):
+            label = f"{w} csv import"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/a/work")
+            page.click("#new-table-btn")
+            page.wait_for_selector("#new-table #table-name")
+            with page.expect_file_chooser() as fc:
+                page.click('#new-table .shape-opt:has-text("From a CSV file")')
+            fc.value.set_files(files=[{"name": "Books 0123456789abcdef0123456789abcdef.csv", "mimeType": "text/csv", "buffer": CSV.encode("utf-8")}])
+            page.wait_for_selector("#csv-cols")
+            check(page.input_value("#table-name") == "Books", f"{label}: the table takes the file's name, without Notion's id")
+            types = page.eval_on_selector_all("#csv-cols select", "els => els.map((e) => e.value)")
+            check(types == ["select", "multi_select", "date", "checkbox", "number", "url", "text"], f"{label}: each column's type is guessed {types}")
+            check(page.input_value("#csv-title") == "0", f"{label}: row titles come from the first column")
+            check("25 rows" in page.inner_text("#table-make"), f"{label}: the button says how many rows come in")
+            page.select_option('#csv-cols select[aria-label="Type of Due"]', "number")
+            check(page.locator("#csv-cols .warn", has_text="25 values won").count() == 1, f"{label}: a type that doesn't fit says how many values will be left empty")
+            page.select_option('#csv-cols select[aria-label="Type of Due"]', "date")
+            page.select_option('#csv-cols select[aria-label="Type of Notes"]', "skip")
+            audit(page, f"{label} preview")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"csv-import-{w}-light.png"))
+            page.click("#table-make")
+            page.wait_for_url("**/c/books")
+            calls = page.evaluate("window.__HORD_CALLS__")
+            made = [c for c in calls if c["action"] == "create_collection"][-1]
+            cols = [(c["name"], c["type"]) for c in made.get("columns", [])]
+            check(made.get("title_name") == "Name" and made.get("shape") == "blank" and cols == [("Status", "select"), ("Tags", "multi_select"), ("Due", "date"), ("Done", "checkbox"), ("Score", "number"), ("Link", "url")],
+                  f"{label}: the table is made with the checked columns, Notes left out {cols}")
+            check(sorted(made["columns"][0].get("options", [])) == ["Read", "Reading", "To read"], f"{label}: a select brings its options")
+            batches = [c for c in calls if c["action"] == "create" and c.get("collection") == "books"]
+            check([len(b["records"]) for b in batches] == [20, 5], f"{label}: rows come in twenties")
+            first = batches[0]["records"][1] if batches else {}
+            check(first.get("title") == "Book 1" and first.get("properties") == {"c0": "Reading", "c1": ["fiction"], "c2": "2026-12-02", "c3": True, "c4": 3, "c5": "https://example.com/1"},
+                  f"{label}: values are converted to their types {first}")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        ctx = browser.new_context(viewport={"width": 1280, "height": 860}, color_scheme="light", accept_downloads=True)
+        ctx.add_init_script(fake_js())
+        page = ctx.new_page()
+        page.goto(base + "/c/parked-actions")
+        page.wait_for_selector("main .tr.row")
+        page.click("#views .view-tab[aria-current='true']")
+        page.wait_for_selector("#view-menu-csv")
+        with page.expect_download() as dl:
+            page.click("#view-menu-csv")
+        text = Path(dl.value.path()).read_text(encoding="utf-8-sig")
+        lines = text.strip().splitlines()
+        shown = page.locator("main .tr.row").count()
+        heads = page.eval_on_selector_all("main .tr.th [role=columnheader]", "els => els.map((e) => e.textContent.trim())")
+        check(lines[0].split(",")[:2] == heads[:2], f"1280 csv export: the header follows the table's columns {lines[0][:60]} {heads[:2]}")
+        check(len(lines) - 1 == shown, f"1280 csv export: one line a row ({len(lines) - 1} lines, {shown} rows)")
+        check(dl.value.suggested_filename.endswith(".csv"), f"1280 csv export: the file is a .csv {dl.value.suggested_filename}")
+        ctx.close()
         # HORD-17: cells edit in place; the title still opens the row.
         for w in (1280, 390):
             label = f"{w} cells"
