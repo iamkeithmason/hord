@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { areaOf, collectionOf, HIDDEN, useApp } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
-import type { Hit, HomeData, Item, Shelf } from "@/lib/types";
+import type { Hit, HomeData, Item, Rec, Shelf } from "@/lib/types";
 import { Icon, Stone } from "@/components/icons";
 
 // Each area's gem on its own earth tint, in the order areas were made, is the area's mark (Keith, 10 Dec). On a phone
@@ -99,6 +99,7 @@ export function Home() {
                 <li><NewArea /></li>
               </ul>
             </section>
+            <Parked />
             {data && data.recent.length > 0 && <Recent items={data.recent} slugs={slugs} names={Object.fromEntries(areas.map((a) => [a.slug, a.name]))} />}
             {shelves.map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
           </>
@@ -181,6 +182,51 @@ function Recent({ items, slugs, names }: { items: Item[]; slugs: string[]; names
           </li>
         );
       })}</ul>
+    </section>
+  );
+}
+
+// Parked actions (Keith, 10 Dec, 23:44): the table outside the areas that park-this fills and the Monday briefing reads
+// lost its place when home went wide. Its open actions come back as a shelf under the areas: what is being done first,
+// then what was touched last, with how many are open and waiting, and the way into the whole table.
+export const PARKED = "parked-actions";
+const PARKED_CARDS = 8;
+
+function Parked() {
+  const { outline } = useApp();
+  const table = outline?.loose.find((c) => c.slug === PARKED);
+  const [rows, setRows] = useState<Rec[] | null>(null);
+  const [total, setTotal] = useState(0);
+  useEffect(() => {
+    if (!table) return;
+    api<{ rows: Rec[]; total: number }>("query", {
+      collection: PARKED, filter: [{ key: "status", op: "group_is_not", value: "complete" }],
+      sort: [{ key: "updated_at", dir: "desc" }], limit: 100,
+    }).then((r) => { setRows(r.rows); setTotal(r.total); }).catch(() => { /* home still draws without it */ });
+  }, [table?.slug]);
+  if (!table || !rows) return null;
+  const st = (r: Rec) => String(r.properties.Status ?? "");
+  const waiting = rows.filter((r) => st(r) === "Waiting").length;
+  const doing = rows.filter((r) => st(r) === "Doing");
+  const shown = [...doing, ...rows.filter((r) => st(r) !== "Doing")].slice(0, PARKED_CARDS);
+  const items: Item[] = shown.map((r) => {
+    const touched = r.properties["Last touched"] ?? r.updated_at ?? "";
+    return {
+      kind: "row", id: r.id, title: r.title, icon: null, updated_at: touched,
+      excerpt: String(r.properties["Resume note"] ?? "").split("\n").filter((l) => l && !l.startsWith("Find it:")).join(" "),
+      where: [r.properties.Project, st(r) !== "Parked" && st(r), touched && age(touched)].filter(Boolean).join(" · ") || null,
+    };
+  });
+  const meta = [`${total} open`, doing.length && `${doing.length} doing`, waiting && `${waiting} waiting`].filter(Boolean).join(" · ");
+  return (
+    <section className="shelf kept" aria-label={table.name} data-shelf={PARKED} id="parked">
+      <div className="shelf-h">
+        <h2>{table.name}</h2>
+        <span className="shelf-k">{total ? meta : "nothing parked"}</span>
+        <span className="grow" aria-hidden="true" />
+        <A className="shelf-more" href={`/c/${PARKED}`} aria-label={`Open ${table.name}`}>Open the table<Icon name="arrow-right" /></A>
+      </div>
+      {items.length > 0 && <ul className="shelf-row">{items.map((it) => <li key={it.id}><ItemCard item={it} /></li>)}</ul>}
     </section>
   );
 }

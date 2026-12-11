@@ -10,11 +10,14 @@ export function Nav({ current, onPick, onSignOut }: { current: { area?: string |
   const here = (href: string) => (path === href ? "page" : undefined);
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
   const pinned = outline?.pinned ?? [];
-  const loose = (outline?.loose ?? []).filter((c) => !HIDDEN.has(c.slug) && !c.pinned);
+  const loose = (outline?.loose ?? []).filter((c) => !HIDDEN.has(c.slug) && !c.pinned && c.slug !== "parked-actions");
+  // Parked actions sits outside the areas, pinned to the top (Keith, 9 Dec): straight under Home.
+  const parked = (outline?.loose ?? []).find((c) => c.slug === "parked-actions" && !c.pinned);
   return (
     <nav className="nav" aria-label="Areas" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) onPick?.(); }}>
       <A href="/" className="brand"><img src="/icons/emblem.svg" alt="" />Hord</A>
       <A href="/" aria-current={here("/")}><Icon name="house" /><span className="lbl">Home</span></A>
+      {parked && <A href={`/c/${parked.slug}`} id="nav-parked" aria-current={here(`/c/${parked.slug}`)}><Stone name={parked.icon} /><span className="lbl">{parked.name}</span></A>}
       {pinned.length > 0 && <h3>Pinned</h3>}
       {pinned.map((p) => {
         const href = p.kind === "collection" ? `/c/${p.id}` : `/r/${p.id}`;
