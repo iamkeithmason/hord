@@ -67,7 +67,8 @@ ROWS = [
     ("Read chapter four of the grammar and note the new endings", "Parked", "Latin", "2026-12-11", "2026-12-08", {}),
     ("Draft the opening paragraph for the river essay", "Parked", "Other", None, "2026-12-07", {}),
     ("Collect three reference maps for the coast", "Parked", "Lurûn", "2027-01-20", "2026-10-15", {}),
-    ("Rewrite the onboarding screen copy with a much longer title that has to wrap over several lines on a small phone", "Doing", "Paideia", None, "2026-12-08", {"resume_note": "Stopped at the second screen.\nFind it: onboarding copy wrap"}),
+    ("Rewrite the onboarding screen copy with a much longer title that has to wrap over several lines on a small phone", "Doing", "Paideia", None, "2026-12-08", {"resume_note": "Stopped at the second screen.\nFind it: onboarding copy wrap\nSee <mention url=\"https://app.notion.com/p/413d9194805d81f5a647e91b7b11a5c7\">the old copy guide</mention> and https://example.com/a/very/long/address/without/any/spaces/that/must/break/on/a/small/phone/0123456789abcdef",
+        "notion_link": "https://app.notion.com/p/413d9194805d81f5a647e91b7b11a5c7413d9194805d81f5a647e91b7b11a5c7"}),
     ("Build the table view", "Doing", "Hord", "2026-12-16", "2026-12-09", {}),
     ("Hear back about the print proof", "Waiting", "Stromata", None, "2026-11-20", {"waiting_on": "The printer"}),
     ("Chase the plumber for a date", "Waiting", "Home & family", None, "2026-12-05", {"waiting_on": "Plumber"}),
@@ -378,10 +379,10 @@ def check(ok, what):
 AUDIT = r"""() => {
   const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
-  // Links inside a sentence of page text are exempt, as WCAG 2.5.8 allows; every other control is 44 px on touch.
+  // Links inside a sentence of page or long-property text are exempt, as WCAG 2.5.8 allows; every other control is 44 px on touch.
   // With a mouse on a computer, rows are denser (as in Notion): there the floor is WCAG 2.5.8's 24 px.
   const floor = matchMedia("(min-width: 900px) and (pointer: fine)").matches ? 24 : 43.5;
-  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading"))
+  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading, .long-v"))
     .filter((el) => el.getBoundingClientRect().height < floor).map((el) => (el.id || el.className || el.tagName) + ":" + Math.round(el.getBoundingClientRect().height));
   const red = [];
   for (const el of document.querySelectorAll("body *")) {
@@ -612,6 +613,18 @@ def run():
                     page.goto(base + "/r/" + rid(1))
                     page.wait_for_selector("#sheet-title")
                     check(page.input_value("#sheet-title") == "Sketch the lantern bracket for the porch", f"{label}: deep link opens the record")
+
+                    # A long title, a long link and a Notion mention: the row wraps, breaks and reads them in the width (11 Dec).
+                    page.goto(base + "/r/" + rid(6))
+                    page.wait_for_selector("#p-resume_note-read")
+                    page.evaluate("document.fonts.ready")
+                    t = page.eval_on_selector("#sheet-title", "e => [e.scrollHeight, e.clientHeight, e.getBoundingClientRect().right]")
+                    check(t[0] <= t[1] + 2 and t[2] <= w, f"{label}: a long title wraps in full inside the screen ({t})")
+                    note = page.locator("#p-resume_note-read")
+                    check("<mention" not in note.inner_text() and note.locator("a", has_text="the old copy guide").count() == 1,
+                          f"{label}: a Notion mention reads as a link ({note.inner_text()[-80:]!r})")
+                    audit(page, f"{label} long row")
+                    if scheme == "light": page.screenshot(path=str(SHOTS / f"long-row-{w}.png"), full_page=True)
 
                 # Nothing kept here: an unknown address or a missing row says so, with the ways back (jury, 10 Dec).
                 for gone in ["/nowhere", "/r/00000000-0000-4000-8000-0000000000ff"]:

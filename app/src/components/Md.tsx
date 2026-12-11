@@ -3,6 +3,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { A, internalPath } from "@/lib/nav";
+import { mentionsToMarkdown } from "@/lib/mentions";
 
 export function Md({ text, className }: { text: string; className?: string }) {
   return (
@@ -12,7 +13,7 @@ export function Md({ text, className }: { text: string; className?: string }) {
           const inside = href ? internalPath(href) : null;
           return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
         },
-      }}>{text}</ReactMarkdown>
+      }}>{mentionsToMarkdown(text)}</ReactMarkdown>
     </div>
   );
 }

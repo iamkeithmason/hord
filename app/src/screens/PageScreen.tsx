@@ -1,6 +1,7 @@
 // A standalone page: read in Newsreader; Edit turns it into plain markdown that autosaves.
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import { mentionsToMarkdown } from "@/lib/mentions";
 import remarkGfm from "remark-gfm";
 import { api, noteRecent, SignedOut } from "@/lib/api";
 import { areaOf, useApp } from "@/lib/app";
@@ -135,7 +136,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
                     const inside = href ? internalPath(href) : null;
                     return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
                   },
-                }}>{page.body}</ReactMarkdown>
+                }}>{mentionsToMarkdown(page.body)}</ReactMarkdown>
                 : <p className="empty">Nothing written here yet.</p>}
             </div>
           </article>

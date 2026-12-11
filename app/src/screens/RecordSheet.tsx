@@ -78,6 +78,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   useEffect(() => {
     const all = () => { for (const t of boxRef.current?.querySelectorAll("textarea") ?? []) grow(t as HTMLTextAreaElement); };
     all();
+    document.fonts?.ready.then(all); // the title face can arrive after the first measure, changing its lines
     if (!rec.id) titleRef.current?.focus();
     const ro = new ResizeObserver(all);
     if (boxRef.current) ro.observe(boxRef.current);
