@@ -7,6 +7,7 @@ import { areaOf, collectionOf, HIDDEN, useApp } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Rec, Shelf } from "@/lib/types";
+import { mentionsToPlain } from "@/lib/mentions";
 import { Icon, Stone } from "@/components/icons";
 
 // Each area's gem on its own earth tint, in the order areas were made, is the area's mark (Keith, 10 Dec). On a phone
@@ -213,7 +214,7 @@ function Parked() {
     const touched = r.properties["Last touched"] ?? r.updated_at ?? "";
     return {
       kind: "row", id: r.id, title: r.title, icon: null, updated_at: touched,
-      excerpt: String(r.properties["Resume note"] ?? "").split("\n").filter((l) => l && !l.startsWith("Find it:")).join(" "),
+      excerpt: mentionsToPlain(String(r.properties["Resume note"] ?? "")).split("\n").filter((l) => l && !l.startsWith("Find it:")).join(" "),
       where: [r.properties.Project, st(r) !== "Parked" && st(r), touched && age(touched)].filter(Boolean).join(" · ") || null,
     };
   });

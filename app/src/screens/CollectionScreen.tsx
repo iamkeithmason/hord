@@ -32,6 +32,7 @@ import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
 import { setRowOrder } from "@/lib/rows";
 import { Tip } from "@/components/ui/tooltip";
+import { mentionsToPlain } from "@/lib/mentions";
 
 const PAGE = 100;
 
@@ -54,7 +55,7 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   if (p.type === "rollup") return { text: rollupText(p, v) };
   if (Array.isArray(v)) return { text: v.join(", ") };
   if (p.type === "checkbox") return { text: v === true ? "Ticked" : "" };
-  return { text: String(v) };
+  return { text: mentionsToPlain(String(v)) };
 }
 
 // A value as a CSV cell (HORD-56): plain and complete, so the file can come back in, not dressed for the screen.
