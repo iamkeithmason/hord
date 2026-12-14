@@ -701,6 +701,13 @@ button.hit:disabled { cursor: default; }
 .page-edit { display: grid; gap: 10px; }
 .page-edit .title-in { font: var(--t-display); }
 .page-edit .body-in { font: var(--t-mono); min-height: 50vh; }
+/* HORD-85: the @ and / list, beside the caret; it never takes the focus from the text. */
+.assist { position: fixed; z-index: 30; width: calc(7 * var(--sp-20)); max-height: calc(8 * var(--sp-20)); overflow-y: auto; padding: var(--sp-2); background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); }
+.assist-item { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row-nav); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: var(--t-body); text-align: left; }
+.assist-item .lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assist-item .w { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-caption); color: var(--mute); }
+.assist-item[aria-selected="true"] { background: var(--field); }
+.assist-note { margin: 0; padding: var(--sp-3) var(--sp-4); font: var(--t-caption); color: var(--mute); }
 /* HORD-87: tools over the page's text; the Image button opens a small form beside it. */
 .page-tools { display: flex; gap: var(--sp-2); }
 .tool-btn { min-height: var(--tap); font: var(--t-label); padding: 0 var(--sp-4); }

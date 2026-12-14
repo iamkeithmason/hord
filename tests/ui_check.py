@@ -146,7 +146,9 @@ FAKE = r"""
     if (action === "outline") return outline();
     if (action === "fetch") {
       const pg = pages.find((x) => x.id === b.id); if (pg) return pageOut(pg);
-      const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found."); return { ...out(r), pinned: !!r.pinned }; }
+      const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found.");
+      return { ...out(r), pinned: !!r.pinned, linked_from: pages.filter((k) => (k.body ?? "").includes("/r/" + r.id))
+        .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) }; }
     if (action === "discard") { const i = recs.findIndex((x) => x.id === b.id); if (i >= 0) recs.splice(i, 1); return { deleted: b.id }; }
     // HORD-68: delete moves a row, a page (with the pages inside it) or a table to the bin; restore brings it back.
     if (action === "delete") {
@@ -995,12 +997,49 @@ def run():
                     page.wait_for_selector("#saved:text('Kept.')")
                     upd = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"]
                     check(upd and pic in upd[-1].get("body", ""), f"{label}: the added picture autosaves")
+                    # HORD-85: @ links a page or row; / at a line's start adds a block. The list keeps the caret in the text.
+                    page.evaluate("() => { const t = document.querySelector('#page-body'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }")
+                    page.keyboard.type("\n\nSee @plumb")
+                    page.wait_for_selector("#assist .assist-item:has-text('Chase the plumber')")
+                    check(page.evaluate("document.activeElement.id") == "page-body", f"{label}: the @ list leaves the caret in the text")
+                    mention_id = page.get_attribute("#assist .assist-item:has-text('Chase the plumber')", "id")[len("assist-"):]
+                    mention_t = page.inner_text("#assist .assist-item:has-text('Chase the plumber') .lbl")
+                    if w == 1280: page.screenshot(path=str(SHOTS / f"mention-{w}.png"))
+                    page.keyboard.press("Enter")
+                    page.wait_for_selector("#assist", state="detached")
+                    body = page.input_value("#page-body")
+                    check(body.endswith(f"\nSee [{mention_t}](/r/{mention_id})"), f"{label}: Enter drops in a link to the row ({body[-60:]!r})")
+                    page.keyboard.type(" and @")
+                    page.wait_for_selector("#assist .assist-note:has-text('Type to find')")
+                    page.keyboard.press("Escape")
+                    page.wait_for_selector("#assist", state="detached")
+                    check(page.locator("#page-body").count() == 1, f"{label}: Esc closes the list and keeps writing")
+                    page.keyboard.type("\n/sub")
+                    page.wait_for_selector("#assist-h2[aria-selected=true]")
+                    page.keyboard.press("Enter")
+                    page.keyboard.type("Next steps")
+                    check(page.input_value("#page-body").endswith(" and @\n## Next steps"), f"{label}: / turns the line into a subheading ({page.input_value('#page-body')[-30:]!r})")
+                    page.keyboard.type("\n/show")
+                    page.click("#assist-embed")
+                    page.keyboard.type("park")
+                    page.wait_for_selector("#assist-parked-actions[aria-selected=true]")
+                    page.keyboard.press("Enter")
+                    page.wait_for_selector("#assist", state="detached")
+                    check(page.input_value("#page-body").endswith("\n[Parked actions](/c/parked-actions)\n"), f"{label}: / Show a table drops in the table's link, shown in place when read ({page.input_value('#page-body')[-60:]!r})")
+                    page.locator("#page-body").blur()
+                    page.wait_for_selector("#saved:text('Kept.')")
                     check(page.inner_text("#edit-btn").strip() == "Done", f"{label}: while writing, the toggle says Done")
                     page.click("#edit-btn")
                     page.wait_for_selector("#reading em:text('thoughts')")
                     page.wait_for_function("document.querySelector('#reading img.md-img')?.complete")
                     check(page.get_attribute("#reading img.md-img", "alt") == "The hoard lantern" and page.get_attribute("#reading img.md-img", "referrerpolicy") == "no-referrer",
                           f"{label}: reading shows the picture, described, asked without a referrer")
+                    check(page.locator(f"#reading p a[href='/r/{mention_id}']", has_text="Chase the plumber").count() == 1 and page.locator('#reading .embed').count() == 1, f"{label}: the mention reads as a link")
+                    page.click(f"#reading p a[href='/r/{mention_id}']")
+                    page.wait_for_selector("#row-linked-from .hit:has-text('Notes on the second lesson')")
+                    check(True, f"{label}: the linked row lists the page under Linked from")
+                    page.go_back()
+                    page.wait_for_selector("#page-title-read")
                     check(page.inner_text("#edit-btn").strip() == "Edit", f"{label}: while reading, the toggle says Edit")
                     check(True, f"{label}: Read shows the page as written")
                     # Move the new page to another area; the trail follows.
