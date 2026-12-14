@@ -9,7 +9,7 @@ import { convert, IMPORT_TYPES, parseCsv, planColumns, retype, tooManyOptions, t
 import type { PropDef } from "@/lib/types";
 import { Icon } from "./icons";
 import { Button } from "./ui/button";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 const SHAPES = [
   { shape: "blank", label: "Blank", icon: "table", says: "A name, and when each row was kept and changed." },

@@ -1463,6 +1463,8 @@ def run():
             row = lambda t: page.locator("main .tr.row", has_text=t)
             page.click("#col-plus")
             page.wait_for_selector("#column #col-new-name")
+            check(page.locator("#side-slot #column").count() == 1 and page.locator(".scrim").count() == 0,
+                  f"{label}: a new column opens in the side column, with no scrim (HORD-72)")
             page.fill("#col-new-name", "Blocked by")
             page.check('#column input[value="relation"]')
             page.select_option("#col-rel-to", "parked-actions")

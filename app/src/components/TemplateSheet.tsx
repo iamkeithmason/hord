@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { Icon } from "./icons";
 import { Button } from "./ui/button";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 export function TemplateSheet({ open, onOpenChange, col, onSaved }: {
   open: boolean; onOpenChange: (o: boolean) => void; col: { slug: string; name: string; template?: string }; onSaved: (t: string) => void;

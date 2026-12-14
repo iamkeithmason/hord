@@ -974,10 +974,15 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 }
 @media (max-width: 600px) { .embed-rows a { grid-template-columns: minmax(0, 1fr) auto; } .embed-rows .c:nth-of-type(n+3) { display: none; } }
 
-/* A row beside its table (HORD-46, frame A): a column of the page, not a dialog. The table narrows and stays live. */
+/* A row beside its table (HORD-46, frame A): a column of the page, not a dialog. The table narrows and stays live.
+   The column's sheets (HORD-72: a column, a view, Move to, Set in bulk) open there too, over an open row until closed. */
+.side-col:empty { display: none; }
+.side-col:has(.side-sheet) > .row-panel:not(.side-sheet) { display: none; }
 @media (min-width: 900px) {
-  .shell.panel-open { grid-template-columns: var(--head) minmax(0, 1fr) var(--panel); }
-  .shell.tree-open.panel-open { grid-template-columns: var(--head) var(--tree) minmax(0, 1fr) var(--panel); }
+  .shell.panel-open, .shell:has(> .side-col:not(:empty)) { grid-template-columns: var(--head) minmax(0, 1fr) var(--panel); }
+  .shell.tree-open.panel-open, .shell.tree-open:has(> .side-col:not(:empty)) { grid-template-columns: var(--head) var(--tree) minmax(0, 1fr) var(--panel); }
+  .side-col { min-width: 0; }
+  .side-sheet:focus { outline: none; }
   .row-panel { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); overflow-y: auto; overscroll-behavior: contain;
     border-left: 1px solid var(--edge); background: var(--ground); padding-bottom: var(--sp-20); }
   .row-panel .sheet-bar { min-height: var(--sp-20); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--hair); }

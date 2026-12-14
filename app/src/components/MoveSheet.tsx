@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import { HIDDEN, useApp } from "@/lib/app";
 import { Icon, PageMark, Stone } from "./icons";
 import { Gem } from "./Cuts";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 type Target = { kind: "page"; id: string; area?: string | null; parent?: string | null } | { kind: "collection"; slug: string; area?: string | null };
 
