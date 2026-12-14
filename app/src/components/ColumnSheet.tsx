@@ -20,11 +20,12 @@ export const TYPES: { type: string; label: string; icon: string }[] = [
   { type: "checkbox", label: "Tickbox", icon: "check-square" },
   { type: "date", label: "Date", icon: "calendar-blank" },
   { type: "url", label: "Link", icon: "link" },
+  { type: "image", label: "Image", icon: "image" },
 ];
 // HORD-61: a new column may also link to another table's rows, or roll up a column of the linked rows. Neither can be
 // changed into or out of afterwards.
 const LINK_TYPES = [{ type: "relation", label: "Relation", icon: "arrow-up-right" }, { type: "rollup", label: "Rollup", icon: "sigma" }];
-const ROLL_FROM = ["title", "text", "number", "select", "status", "date", "url", "checkbox", "multi_select", "product", "unique_id", "created_time", "last_edited_time"];
+const ROLL_FROM = ["title", "text", "number", "select", "status", "date", "url", "image", "checkbox", "multi_select", "product", "unique_id", "created_time", "last_edited_time"];
 const WITH_OPTIONS = ["select", "multi_select"];
 const AUTO: Record<string, string> = {
   title: "The row's title", status: "Status", created_time: "Set when kept", last_edited_time: "Set when changed",

@@ -1,4 +1,4 @@
-// Name a view, show it as a table, a board or a calendar, and group it (HORD-18) or place it by a date (HORD-59). A new view starts here too. Filters and sorts
+// Name a view, show it as a table, a board, a calendar or a gallery (HORD-22), and group it (HORD-18) or place it by a date (HORD-59). A new view starts here too. Filters and sorts
 // live in the chips under the views (HORD-33), which apply at once.
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
@@ -16,12 +16,15 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<View["kind"]>("table");
   const [dateBy, setDateBy] = useState("");
+  const [coverBy, setCoverBy] = useState("");
   const [groupBy, setGroupBy] = useState("");
   const [freeze, setFreeze] = useState(false);
   const [busy, setBusy] = useState(false);
-  const groupable = kind === "calendar" ? [] : col.schema.filter((p) => canGroup(p, kind));
+  const groupable = kind === "calendar" || kind === "gallery" ? [] : col.schema.filter((p) => canGroup(p, kind));
   const dated = col.schema.filter((p) => p.type === "date");
   const date = dated.some((p) => p.key === dateBy) ? dateBy : dated[0]?.key ?? "";
+  const pictured = col.schema.filter((p) => p.type === "image" || p.type === "url");
+  const cover = pictured.some((p) => p.key === coverBy) ? coverBy : (pictured.find((p) => p.type === "image") ?? pictured[0])?.key ?? "";
   const group = groupable.some((p) => p.key === groupBy) ? groupBy : "";
 
   useEffect(() => {
@@ -33,6 +36,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
     setGroupBy(view ? groupProp(col, view)?.key ?? "" : "");
     setFreeze(!!cfg.freeze_title);
     setDateBy(cfg.date_by ?? "");
+    setCoverBy(cfg.cover ?? "");
     setBusy(false);
   }, [open, view]);
 
@@ -45,6 +49,8 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
     try {
       const body = kind === "calendar"
         ? { collection: col.slug, name: name.trim(), kind, date_by: date }
+        : kind === "gallery"
+        ? { collection: col.slug, name: name.trim(), kind, cover: cover || null }
         : { collection: col.slug, name: name.trim(), kind, group_by: group || (kind === "board" ? groupable[0]?.key : null), ...(kind === "table" ? { freeze_title: freeze } : {}) };
       const out = await api<View>("view", view ? { op: "update", view: view.id, ...body } : { op: "create", ...body });
       await onSaved(out.id);
@@ -65,14 +71,21 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
             <input id="view-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
           <fieldset className="field"><legend className="k">Show as</legend>
             <div className="type-pick" role="radiogroup" aria-label="Show as">
-              {(["table", "board", "calendar"] as const).map((k) => (
+              {(["table", "board", "calendar", "gallery"] as const).map((k) => (
                 <label key={k} className="type-opt"><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
-                  <Icon name={viewIcon(k)} /><span>{k === "board" ? "Board" : k === "calendar" ? "Calendar" : "Table"}</span></label>
+                  <Icon name={viewIcon(k)} /><span>{k === "board" ? "Board" : k === "calendar" ? "Calendar" : k === "gallery" ? "Gallery" : "Table"}</span></label>
               ))}
             </div>
           </fieldset>
 
-          {kind === "calendar"
+          {kind === "gallery"
+            ? <label className="field"><span className="k">Pictures from</span>
+                {pictured.length
+                  ? <select id="view-cover" value={cover} onChange={(e) => setCoverBy(e.target.value)}>
+                      {pictured.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                    </select>
+                  : <p className="w" id="view-cover-none">Add an image column, then each card shows the picture its link points at.</p>}</label>
+            : kind === "calendar"
             ? <label className="field"><span className="k">Place rows by</span>
                 {dated.length
                   ? <select id="view-date" value={date} onChange={(e) => setDateBy(e.target.value)}>

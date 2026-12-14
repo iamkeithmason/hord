@@ -256,7 +256,7 @@ FAKE = r"""
     if (action === "view") {
       if (b.op === "create" && (!b.name || !b.name.trim())) throw new Error("A view needs a name.");
       const cfg = { ...(b.filter !== undefined ? { filter: b.filter } : {}), ...(b.sort !== undefined ? { sort: b.sort } : {}), ...(b.group_by ? { group_by: b.group_by } : {}),
-        ...(b.open_as === "centre" ? { open_as: "centre" } : {}), ...(b.date_by ? { date_by: b.date_by } : {}) };
+        ...(b.open_as === "centre" ? { open_as: "centre" } : {}), ...(b.date_by ? { date_by: b.date_by } : {}), ...(b.cover ? { cover: b.cover } : {}) };
       if (b.op === "create") {
         const v = { id: "v-" + (views.length + 1), name: b.name, kind: b.kind, position: views.length, config: cfg };
         views.push(v); return v;
@@ -378,8 +378,8 @@ FAKE = r"""
 })();
 """
 
-def fake_js(schema=None, views=None):
-    rows = [[rid(i + 1), t, s, p, d, u, x] for i, (t, s, p, d, u, x) in enumerate(ROWS)]
+def fake_js(schema=None, views=None, extra=None):
+    rows = [[rid(i + 1), t, s, p, d, u, {**x, **(extra or {}).get(i, {})}] for i, (t, s, p, d, u, x) in enumerate(ROWS)]
     return FAKE % {"schema": json.dumps(schema or SCHEMA), "views": json.dumps(views or VIEWS), "rows": json.dumps(rows), "today": TODAY}
 
 class SPA(http.server.SimpleHTTPRequestHandler):
@@ -1223,6 +1223,55 @@ def run():
                 page.locator(".agenda-day .card").first.click()
                 page.wait_for_url("**/r/*")
                 check(True, f"{label}: a row opens from the agenda")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-22: a gallery view. Rows as masonry cards led by the picture their image column links to; Hord keeps only links.
+        gal_schema = SCHEMA + [{"key": "photo", "name": "Photo", "type": "image"}]
+        gal_views = VIEWS + [{"id": "v-gal", "name": "Gallery", "kind": "gallery", "position": 2, "config": {
+            "cover": "photo", "filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
+        pics = {0: {"photo": base + "/icon-512.png", "pomodoros": 3}, 1: {"photo": base + "/apple-touch-icon.png"}, 2: {"photo": base + "/missing-picture.png"}}
+        for w in (1280, 390):
+            label = f"{w} gallery"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js(schema=gal_schema, views=gal_views, extra=pics))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions?view=v-gal")
+            page.wait_for_selector("#gallery .gcard")
+            page.wait_for_function("[...document.querySelectorAll('#gallery img.gpic')].every((i) => i.complete) && document.querySelectorAll('#gallery .pic-broken').length === 1")
+            n = page.locator("#gallery .gcard").count()
+            check(n == 10, f"{label}: every open row is a card ({n})")
+            check(page.locator("#gallery img.gpic").count() == 2, f"{label}: cards with a picture's link show it")
+            check(page.locator("#gallery .pic-broken").count() == 1, f"{label}: a link that won't load shows a quiet mark")
+            check(page.get_attribute("#gallery img.gpic >> nth=0", "referrerpolicy") == "no-referrer", f"{label}: pictures load without a referrer")
+            first = page.locator("#gallery .gcard", has_text="Sketch the lantern bracket")
+            check(first.locator("img.gpic").count() == 1 and "Home & family · Parked · 3" in first.inner_text(), f"{label}: a card shows its picture and a few values ({first.inner_text()!r})")
+            xs = sorted({round(b["x"]) for b in page.eval_on_selector_all("#gallery .gcard", "(els) => els.map((e) => e.getBoundingClientRect().toJSON())")})
+            check((len(xs) >= 4) if w > 500 else (len(xs) == 2), f"{label}: cards sit in {'columns' if w > 500 else 'two columns'} ({len(xs)})")
+            audit(page, label)
+            page.screenshot(path=str(SHOTS / f"gallery-{w}-light.png"), full_page=True)
+            calls = lambda a: page.evaluate(f"window.__HORD_CALLS__.filter((c) => c.action === '{a}')")
+            if w > 500:
+                # A new view can be a gallery, taking its pictures from an image or link column.
+                page.click("#view-add")
+                page.wait_for_selector("#view-sheet")
+                page.locator("#view-sheet .type-opt", has_text="Gallery").click()
+                opts = page.locator("#view-cover option").all_inner_texts()
+                check(opts == ["Chat link", "Notion link", "Photo"], f"{label}: the sheet offers the image and link columns ({opts})")
+                check(page.input_value("#view-cover") == "photo", f"{label}: the image column is the first choice")
+                check(page.locator("#view-group").count() == 0, f"{label}: a gallery has no grouping")
+                page.fill("#view-name", "Pictures")
+                page.click("#view-save")
+                page.wait_for_selector("#view-sheet", state="detached")
+                made = [c for c in calls("view") if c.get("op") == "create"][-1]
+                check(made["kind"] == "gallery" and made["cover"] == "photo", f"{label}: the view is kept as a gallery of Photo ({made})")
+            else:
+                page.locator("#gallery .gcard", has_text="Sketch the lantern bracket").click()
+                page.wait_for_url("**/r/*")
+                page.wait_for_selector(".prop-img")
+                check(True, f"{label}: a card opens its row, which shows the picture under its field")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-73: a link cell opens its address in a new tab from an icon; pressing the cell still edits it.

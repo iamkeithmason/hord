@@ -12,7 +12,7 @@ import { MoveRowSheet } from "./MoveRowSheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 // Values a copy can carry: everything Keith sets by hand. Times, short ids and worked-out numbers come anew.
-const CARRIED = ["text", "number", "select", "status", "date", "url", "checkbox", "multi_select"];
+const CARRIED = ["text", "number", "select", "status", "date", "url", "image", "checkbox", "multi_select"];
 
 export function RowMenu({ rec, col, open, onOpenChange, onSelect }: {
   rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onSelect?: () => void;

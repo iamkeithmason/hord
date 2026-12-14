@@ -24,6 +24,7 @@ import { BulkSetSheet, eachRow } from "@/components/BulkSetSheet";
 import { MoveRowSheet } from "@/components/MoveRowSheet";
 import { CalcCell } from "@/components/CalcCell";
 import { CalendarView } from "@/components/CalendarView";
+import { GalleryView, Picture } from "@/components/GalleryView";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { CellPeek } from "@/components/CellPeek";
@@ -459,6 +460,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     if (p.type === "checkbox") return { node: v === true ? <Icon name="check-square" solid className="on" /> : "", cls: "tick", title: v === true ? "Ticked" : undefined };
     if (p.type === "relation") { const l = links(v); return { node: l.length ? <LinkChips list={l} /> : "", cls: "sel", title: l.map((x) => x.title).join(", ") || undefined }; }
     if (p.type === "rollup") { const t = rollupText(p, v); return { node: t, cls: "", title: t || undefined }; }
+    // A picture's link shows the picture, small, in its cell (HORD-22).
+    if (p.type === "image") return { node: typeof v === "string" && /^https?:\/\//i.test(v) ? <Picture src={v} className="cell-img" /> : "", cls: "img", title: v || undefined };
     const c = cellText(rec, p);
     return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : c.text || undefined };
   };
@@ -561,7 +564,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     if (EDITABLE.includes(p.type)) {
       const v = valueOf(rec, p);
       // A link opens in a new tab from its own icon; pressing the cell still edits it (HORD-73).
-      const after = p.type === "url" && typeof v === "string" && /^https?:\/\//i.test(v)
+      const after = (p.type === "url" || p.type === "image") && typeof v === "string" && /^https?:\/\//i.test(v)
         ? <a className="cell-open" href={v} target="_blank" rel="noopener noreferrer" aria-label={`Open ${p.name} for ${rec.title} in a new tab`}><Icon name="arrow-square-out" /></a>
         : undefined;
       return <EditCell key={p.key} p={p} col={col} value={v} after={after} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
@@ -632,14 +635,20 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   );
 
   // A card: the title, then one quiet line of the selects, dates and age. The column already says the status.
-  const card = (rec: Rec) => {
+  // A card's line of values: a board's shows its selects, statuses and dates; a gallery's adds numbers (a price) and
+  // multi-selects, and leaves out when it was edited.
+  const cardParts = (rec: Rec, types: string[], skip?: PropDef) => {
     const parts: { text: string; over?: boolean }[] = [];
     for (const p of col.schema) {
-      if (p === gp || p.type === "title" || !["select", "status", "date", "last_edited_time"].includes(p.type)) continue;
+      if (p === skip || p.type === "title" || !types.includes(p.type)) continue;
       if (view.config?.columns && !view.config.columns.includes(p.key) && p.type !== "last_edited_time") continue;
       const c = cellText(rec, p);
       if (c.text) parts.push(c);
     }
+    return parts;
+  };
+  const card = (rec: Rec) => {
+    const parts = cardParts(rec, ["select", "status", "date", "last_edited_time"], gp);
     return (
       <a key={rec.id} className={`card${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}>
         <span className="t">{rec.title}</span>
@@ -737,7 +746,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {found !== null && <p className="find-n" role="status">{found ? `${found} ${found === 1 ? "row matches" : "rows match"} “${find!.trim()}”` : `Nothing here matches “${find!.trim()}”.`}</p>}
           {view.kind === "calendar"
             ? <CalendarView col={col} view={view} rows={seen(rows)!} wide={wide} openId={openId} onOpen={open} onMove={moveDay} onAdd={addOnDay} />
-            : view.kind === "board" ? board : table}
+            : view.kind === "gallery"
+              ? <GalleryView col={col} view={view} rows={seen(rows)!} openId={openId} onOpen={open} meta={(r) => cardParts(r, ["select", "status", "number", "date", "multi_select"]).slice(0, 3)} />
+              : view.kind === "board" ? board : table}
           {closedTotal > 0 && view.kind !== "calendar" && (
             <button type="button" className="quiet closed-link" onClick={async () => {
               const next = !showClosed;
