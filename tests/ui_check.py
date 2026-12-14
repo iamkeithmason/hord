@@ -487,8 +487,9 @@ def run():
                     page.wait_for_function(f"document.querySelectorAll('main .tr.row').length === {before}")
                     # The title's icon buttons and the view tools share one size and one right edge.
                     rows = page.evaluate("""(() => { const r = (sel) => [...document.querySelectorAll(sel)].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.right)]; });
-                      return [r('#pin-btn, #move-btn'), r('.views .view-tool:not(.chips-tool.set)')]; })()""")
-                    check(rows[0] and rows[1] and rows[0][-1] == rows[1][-1] and {w for w, _ in rows[0] + rows[1]} == {rows[0][0][0]}, f"{label}: the two rows of icons line up ({rows})")
+                      return [r('#pin-btn, #move-btn'), r('.views .view-tool:not(.chips-tool.set)'), r('#table-new-more')]; })()""")
+                    # HORD-89: the toolbar now ends in New, which shares the title icons' right edge.
+                    check(rows[0] and rows[1] and rows[2] and rows[0][-1][1] == rows[2][-1][1] and {w for w, _ in rows[0] + rows[1]} == {rows[0][0][0]}, f"{label}: the two rows of icons line up ({rows})")
                 if w == 1280 and scheme == "light":
                     # HORD-20: the stone opens the picker; a word narrows it; a tap sets it.
                     page.click("#col-icon")
@@ -529,9 +530,17 @@ def run():
                 tones = page.eval_on_selector_all(".tr.row .td.st .pill", "els => [...new Set(els.map(e => getComputedStyle(e).backgroundColor))]")
                 check(len(tones) >= 2, f"{label}: statuses wear different tints ({len(tones)})")
                 if w >= 900:
-                    bg = page.eval_on_selector("#add", "e => getComputedStyle(e).backgroundColor")
+                    bg = page.eval_on_selector("#table-new", "e => getComputedStyle(e).backgroundColor")
                     garnet = page.evaluate("(() => { const d = document.createElement('i'); d.style.color = 'var(--garnet)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })()")
-                    check(bg == garnet, f"{label}: the + is garnet ({bg})")
+                    check(bg == garnet, f"{label}: the table's New is garnet ({bg})")
+                    # HORD-89: on a table the header has no +; New sits at the right of the toolbar, and + after the tabs adds a view.
+                    check(page.locator("#add").count() == 0, f"{label}: the header + steps aside on a table")
+                    nb, vt, va = (page.eval_on_selector(s, "e => e.getBoundingClientRect().toJSON()") for s in ("#table-new-more", "#views", "#view-add"))
+                    tabs = page.eval_on_selector_all("#views .view-tab-at", "els => Math.max(...els.map(e => e.getBoundingClientRect().right))")
+                    check(abs(nb["right"] - vt["right"]) <= 2, f"{label}: New sits at the toolbar's right edge ({nb['right']:.0f} vs {vt['right']:.0f})")
+                    check(0 <= va["left"] - tabs <= 40, f"{label}: the view + follows the last tab ({va['left'] - tabs:.0f}px)")
+                else:
+                    check(not page.locator("#table-new").is_visible(), f"{label}: the phone keeps its bar's New, not a second one")
                 audit(page, f"{label} table")
                 page.screenshot(path=str(SHOTS / f"table-{w}-{scheme}.png"), full_page=True)
 
@@ -599,11 +608,19 @@ def run():
                     check(page.locator(".tr.row", has_text="Chase the plumber").count() == 0, f"{label}: a Done row leaves the open list")
 
                     # New record from the add button: it offers a row here, a page or a table in the area (HORD-38).
-                    page.click("#add" if w >= 900 else "#bar-add")
-                    if page.locator("#add-menu").count():
-                        items = page.eval_on_selector_all("#add-menu [role=menuitem]", "els => els.map(e => e.textContent)")
-                        check(items[0].startswith("New row in"), f"{label}: the + offers a new row first ({items})")
-                        page.click("#add-default")
+                    if w >= 900:
+                        page.click("#table-new-more")
+                        page.wait_for_selector("#table-new-menu")
+                        items = page.eval_on_selector_all("#table-new-menu [role=menuitem]", "els => els.map(e => e.textContent)")
+                        check(items[:2] == ["New row", "Row template"], f"{label}: New's menu offers a row and the row template ({items})")
+                        page.keyboard.press("Escape")
+                        page.click("#table-new")
+                    else:
+                        page.click("#bar-add")
+                        if page.locator("#add-menu").count():
+                            items = page.eval_on_selector_all("#add-menu [role=menuitem]", "els => els.map(e => e.textContent)")
+                            check(items[0].startswith("New row in"), f"{label}: the + offers a new row first ({items})")
+                            page.click("#add-default")
                     page.wait_for_selector("#sheet-title")
                     page.wait_for_timeout(200)
                     check(page.evaluate("document.activeElement.id") == "sheet-title", f"{label}: a new row starts in its title (HORD-102)")
@@ -617,8 +634,8 @@ def run():
                     page.wait_for_selector(".tr.row:has-text('Try the new board')")
                     check(True, f"{label}: the new record shows in the list")
                     # HORD-96: a new row with text but no name is kept as "New row", not lost when left.
-                    page.click("#add" if w >= 900 else "#bar-add")
-                    if page.locator("#add-menu").count(): page.click("#add-default")
+                    page.click("#table-new" if w >= 900 else "#bar-add")
+                    if w < 900 and page.locator("#add-menu").count(): page.click("#add-default")
                     page.wait_for_selector("#sheet #body")
                     page.fill("#sheet #body", "Half a thought, written before the name\n" + "\n".join(f"Line {i} of a long body that goes on" for i in range(80)))
                     # HORD-106: typing in a long body keeps the scroll where it was (it jumped to the top on every keystroke).
@@ -1995,7 +2012,7 @@ def run():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
-            tabs = lambda: page.eval_on_selector_all("#views button:not(.view-tool)", "els => els.map(e => e.textContent)")
+            tabs = lambda: page.eval_on_selector_all("#views button:not(.view-tool):not(.primary)", "els => els.map(e => e.textContent)")
             check(tabs() == ["Open", "Board"], f"{label}: view tabs carry their names ({tabs()})")
             before = page.locator(".tr.row").count()
             # HORD-33: the view's filter and order show as chips that apply at once.

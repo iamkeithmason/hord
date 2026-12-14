@@ -94,7 +94,7 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
             value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
       )}
-      {head.add && <AddButton head={head} onAdd={onAdd}
+      {head.add && !head.inline && <AddButton head={head} onAdd={onAdd}
         trigger={<button type="button" className="head-add" id="add" aria-label={head.more?.length ? "New" : head.add.label} title={head.more?.length ? "New" : head.add.label}><Icon name="plus" /></button>} />}
       <DropdownMenu>
         <Tip label="More"><DropdownMenuTrigger asChild>

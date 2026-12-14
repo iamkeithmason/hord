@@ -908,6 +908,14 @@ a.rel-chip { min-height: var(--row-nav); }
 @media (min-width: 900px) and (pointer: fine) { .bar > .icon-btn, .bar > span > .icon-btn { width: var(--row); height: var(--row); } }
 /* The view tools match the title's icon buttons, so the two rows share one right edge and one rhythm (Keith, 9 Dec). */
 .views .view-tools { align-items: center; gap: 8px; }
+/* HORD-89 (Keith, 14 Dec): a table's New sits at the right of its toolbar, a garnet split button; the phone keeps its bar's New. */
+.views .table-new { display: none; align-items: center; margin-left: var(--sp-2); }
+.views .table-new .primary { gap: var(--sp-2); min-height: var(--row); margin: 0; padding: 0 var(--sp-6); border: 0; background: var(--garnet); color: var(--on-garnet); font: var(--t-body-strong); }
+.views .table-new #table-new { border-radius: var(--r-sm) 0 0 var(--r-sm); }
+.views .table-new #table-new-more { min-width: var(--row); padding: 0 var(--sp-3); justify-content: center; border-left: 1px solid var(--garnet-deep); border-radius: 0 var(--r-sm) var(--r-sm) 0; }
+.views .table-new .primary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (min-width: 900px) { .views .table-new { display: inline-flex; } }
+@media (hover: hover) and (pointer: fine) { .views .table-new .primary:hover, .views .table-new .primary[data-state="open"] { background: var(--garnet-deep); color: var(--on-garnet); } }
 .views .chips-tool { gap: var(--sp-2); }
 .views .chips-tool[aria-pressed="true"] { color: var(--ink); }
 .views .chips-tool .tool-n { font: var(--t-caption); font-variant-numeric: tabular-nums; }
