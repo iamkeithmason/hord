@@ -1198,6 +1198,28 @@ def run():
             check(not errors, f"{label}: no script errors {errors}")
             ctx.close()
 
+        # HORD-71: in a grouped table, each group shows the footer's calculations for its own rows.
+        for w in (1280,):
+            label = f"{w} group subtotals"
+            ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light")
+            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "calc": {"title": "count_all"}}}]))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .grp-calc")
+            subs = page.locator("main .grp-calc .td.t .calc-v").all_inner_texts()
+            heads = page.locator("main .gh .n").all_inner_texts()
+            check(len(subs) == len(heads) and subs == heads, f"{label}: each group counts its own rows ({subs} vs {heads})")
+            foot = page.inner_text("main .calc-row:not(.grp-calc) .td.t .calc-v")
+            check(foot == str(sum(int(x) for x in heads)), f"{label}: the footer still counts every row ({foot})")
+            page.locator("main .gh-fold").first.click()
+            check(page.locator("main .grp-calc").count() == len(heads) - 1, f"{label}: a folded group hides its subtotals")
+            page.screenshot(path=str(SHOTS / f"group-subtotals-{w}.png"))
+            audit(page, label)
+            check(not errors, f"{label}: no script errors {errors}")
+            ctx.close()
+
         # HORD-17: cells edit in place; the title still opens the row.
         for w in (1280, 390):
             label = f"{w} cells"
@@ -1684,7 +1706,7 @@ def run():
             page.wait_for_selector(".td.calc.t.set")
             sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'calc').pop()")
             check(sent["key"] == "title" and sent["calc"] == "count_all" and sent["view"] == "v-open", f"{label}: the choice is kept on the view ({sent})")
-            got = page.inner_text(".td.calc.t .calc-v")
+            got = page.inner_text(".calc-row:not(.grp-calc) .td.calc.t .calc-v")
             check(got == str(rows), f"{label}: Count all counts the rows shown ({got} of {rows})")
             page.eval_on_selector("#calc-due", "e => e.scrollIntoView({ block: 'center', inline: 'end' })")
             page.click("#calc-due")

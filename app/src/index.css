@@ -1050,6 +1050,9 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 
 /* HORD-57: the footer of calculations. Quiet: an unset cell says Calculate only when the footer is hovered (or always, on touch). */
 .tr.calc-row { border-bottom: 0; }
+/* A group's own subtotals (HORD-71): the footer's calculations for that group, read only. */
+.grp-calc .calc-btn { cursor: default; }
+@media (hover: hover) and (pointer: fine) { .grp-calc .calc-btn:hover { background: none; color: var(--mute); } }
 .td.calc { padding: 0; }
 .calc-btn { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--sp-3); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: var(--r-xs); background: none; color: var(--mute); font: var(--t-caption); cursor: pointer; white-space: nowrap; overflow: hidden; }
 .td.calc.t .calc-btn { justify-content: flex-start; }
