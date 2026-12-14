@@ -24,6 +24,7 @@ import { CalcCell } from "@/components/CalcCell";
 import { CalendarView } from "@/components/CalendarView";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
+import { CellPeek } from "@/components/CellPeek";
 import { ViewChips } from "@/components/ViewChips";
 import { LinkChips, links } from "@/components/RelationPicker";
 import { calcChoice, calcValue, rollupText } from "@/lib/calc";
@@ -577,6 +578,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   const table = (
     <div className="grid-wrap" ref={wrapRef} onScroll={edge}>
+      <CellPeek root={wrapRef} />
       <div className="grid" role="table" aria-label={col.name} data-picking={picked.length ? "" : undefined} data-freeze={view.config?.freeze_title ? "" : undefined} style={{ ["--nc" as string]: cols.length,
         ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={tableKeys}>
         <div className="tr th" role="row">

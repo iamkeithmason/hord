@@ -1785,6 +1785,43 @@ def run():
             check(True, f"{label}: and every column goes back to one line")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-100: with a mouse, resting on a cut-short cell shows its whole text in a card; a short cell shows none,
+        # and a touch screen never shows one.
+        for w in (1280, 390):
+            label = f"{w} cell peek"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            row = page.locator(".tr.row", has=page.locator("a.tl", has_text="Chase the plumber"))
+            long = "A long piece of text that runs well past the edge of its column, so the table cuts it short with an ellipsis"
+            cell = row.locator('.td:has(.cv)').first
+            cell.locator(".cv").evaluate("(e, t) => { e.textContent = t; e.setAttribute('title', t); }", long)
+            if w > 500:
+                page.mouse.move(5, 5)
+                cell.hover()
+                page.wait_for_selector(".peek", timeout=3000)
+                check(page.inner_text(".peek").strip() == long, f"{label}: the card shows the whole text")
+                check(cell.locator(".cv").get_attribute("title") is None, f"{label}: the browser's own tooltip steps aside while it shows")
+                box, peek = cell.bounding_box(), page.locator(".peek").bounding_box()
+                check(peek["y"] >= box["y"] + box["height"] - 1 and peek["height"] > box["height"], f"{label}: it sits under the cell, wrapped ({peek})")
+                audit(page, label)
+                page.mouse.move(5, 5)
+                page.wait_for_selector(".peek", state="detached", timeout=2000)
+                check(cell.locator(".cv").get_attribute("title") == long, f"{label}: it goes when the pointer leaves, and the title comes back")
+                row.locator("a.tl").hover()
+                page.wait_for_timeout(700)
+                check(page.locator(".peek").count() == 0, f"{label}: a cell that fits shows no card")
+            else:
+                cell.hover()
+                page.wait_for_timeout(700)
+                check(page.locator(".peek").count() == 0, f"{label}: a touch screen shows no card")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-54: a row's menu, from its ⋯ or a right-click: open, new tab, copy link, duplicate (with Undo), pin.
         for w in (1280, 390):
             label = f"{w} row menu"
