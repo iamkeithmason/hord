@@ -10,7 +10,7 @@ import { Icon } from "./icons";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
-export const SETTABLE = ["status", "select", "multi_select", "checkbox", "date", "number", "text", "url"];
+export const SETTABLE = ["status", "select", "multi_select", "checkbox", "date", "number", "text", "url", "image"];
 const rowsWord = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;
 
 // A few calls at a time, so a long selection doesn't queue a hundred requests at once.
@@ -40,7 +40,7 @@ export function BulkSetSheet({ open, onOpenChange, col, rows, onDone }: {
     if (!t) return null;
     if (q.type === "date") return parseDay(t) ?? undefined;
     if (q.type === "number") return Number.isFinite(Number(t)) ? Number(t) : undefined;
-    if (q.type === "url") return /^https?:\/\/\S+$/i.test(t) ? t : undefined;
+    if (q.type === "url" || q.type === "image") return /^https?:\/\/\S+$/i.test(t) ? t : undefined;
     return t;
   };
   const v = value(p);
@@ -92,10 +92,10 @@ export function BulkSetSheet({ open, onOpenChange, col, rows, onDone }: {
                 <label className="check-field"><input type="radio" name="bulk-tick" checked={tick} onChange={() => setTick(true)} /><span>Ticked</span></label>
                 <label className="check-field"><input type="radio" name="bulk-tick" checked={!tick} onChange={() => setTick(false)} /><span>Not ticked</span></label>
               </fieldset>)}
-            {p && ["date", "number", "text", "url"].includes(p.type) && (
+            {p && ["date", "number", "text", "url", "image"].includes(p.type) && (
               <label className="field"><span className="k">Value</span>
                 <input id="bulk-val" value={text} autoFocus inputMode={p.type === "number" ? "decimal" : undefined}
-                  placeholder={p.type === "date" ? "31 Dec, today, +7d" : p.type === "url" ? "https://" : "Empty clears it"} onChange={(e) => setText(e.target.value)} />
+                  placeholder={p.type === "date" ? "31 Dec, today, +7d" : p.type === "url" || p.type === "image" ? "https://" : "Empty clears it"} onChange={(e) => setText(e.target.value)} />
                 {p.type === "date" && text.trim() && <span className="w">{v ? longDate(String(v)) : "That isn't a day Hord knows."}</span>}
               </label>)}
             <div className="actions"><Button type="submit" id="bulk-go" disabled={busy || v === undefined}>

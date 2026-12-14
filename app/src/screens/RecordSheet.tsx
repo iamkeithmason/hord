@@ -23,6 +23,7 @@ import { DayPicker, OptionList } from "@/components/Pickers";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Picture } from "@/components/GalleryView";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -205,7 +206,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       return <div key={p.key} className="prop">{lab}<input id={id} type="number" inputMode="decimal" step="any" defaultValue={v ?? ""} placeholder="Empty"
         onInput={(e) => { const t = e.currentTarget.value; saver.change(`p.${p.key}`, t === "" ? null : Number(t), 1200); }} onBlur={() => saver.flush()} /></div>;
     }
-    if (p.type === "url") return <UrlProp key={p.key} p={p} v={v} saver={saver} />;
+    if (p.type === "url" || p.type === "image") return <UrlProp key={p.key} p={p} v={v} saver={saver} />;
     return <LongText key={p.key} id={id} label={p.name} icon={p.icon} value={v ?? ""} editing={editing}
       onChange={(t) => saver.change(`p.${p.key}`, t || null, 1200)} onLeave={() => saver.flush()} />;
   };
@@ -486,9 +487,10 @@ function UrlProp({ p, v, saver }: { p: PropDef; v: string | undefined; saver: Sa
           onInput={(e) => { const val = e.currentTarget.value.trim(); setUrl(val); saver.change(`p.${p.key}`, val || null, 1200); }} onBlur={() => saver.flush()} />
         {url && <a className="icon-btn" href={url} target="_blank" rel="noopener" aria-label={`Open ${p.name}`}><Icon name="arrow-square-out" /></a>}
       </div>
+      {p.type === "image" && /^https?:\/\//i.test(url) && <Picture src={url} className="prop-img" />}
     </div>
   );
 }
 
-const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "relation"];
+const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "image", "relation"];
 const isEmpty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);

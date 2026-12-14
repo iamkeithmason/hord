@@ -2,7 +2,7 @@
 // No database here, so it can be tested on its own (model_test.ts). store.ts turns the results into SQL.
 
 export type PropType =
-  | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "created_time" | "last_edited_time"
+  | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "image" | "created_time" | "last_edited_time"
   | "product" | "unique_id" | "checkbox" | "multi_select" | "relation" | "rollup";
 export type Group = "todo" | "in_progress" | "complete";
 // tint: the option's pill colour, one of TINTS (HORD-49); without one, the app colours options by their place.
@@ -120,7 +120,9 @@ function cleanValue(def: PropDef, value: unknown): unknown {
       const ids = [...new Set(list.map((x) => String(x).toLowerCase()))];
       return ids.length ? ids : null;
     }
-    case "url": {
+    // image (HORD-22): a picture's web address, kept as a link; Hord stores no files (Keith, 14 Dec).
+    case "url":
+    case "image": {
       try {
         const u = new URL(String(value));
         if (!/^https?:$/.test(u.protocol)) throw new Error();
@@ -159,17 +161,17 @@ function targetOf(def: PropDef): Target {
 }
 
 const OPS: Record<string, PropType[]> = {
-  is: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url", "checkbox"],
-  is_not: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url", "checkbox"],
+  is: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url", "image", "checkbox"],
+  is_not: ["title", "text", "number", "product", "unique_id", "select", "status", "date", "url", "image", "checkbox"],
   in: ["select", "status", "number", "product", "unique_id", "text"],
   not_in: ["select", "status", "number", "product", "unique_id", "text"],
-  is_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select", "relation"],
-  is_not_empty: ["text", "number", "product", "select", "status", "date", "url", "checkbox", "multi_select", "relation"],
+  is_empty: ["text", "number", "product", "select", "status", "date", "url", "image", "checkbox", "multi_select", "relation"],
+  is_not_empty: ["text", "number", "product", "select", "status", "date", "url", "image", "checkbox", "multi_select", "relation"],
   before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   on_or_before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   on_or_after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
-  contains: ["title", "text", "url"],
+  contains: ["title", "text", "url", "image"],
   has_any: ["multi_select"],
   has_all: ["multi_select"],
   has_none: ["multi_select"],
@@ -301,7 +303,8 @@ export function convertValue(v: unknown, type: string): unknown {
       const d = new Date(`${s}T00:00:00Z`);
       return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? s : undefined;
     }
-    case "url": {
+    case "url":
+    case "image": {
       try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.toString() : undefined; } catch { return undefined; }
     }
   }
@@ -360,7 +363,7 @@ export function calcsFor(type: PropType): string[] {
 }
 
 // A row moving to another table (HORD-54): which of its values fit the new table's columns, by name, and which are dropped.
-const SETTABLE = ["text", "number", "select", "status", "date", "url", "checkbox", "multi_select"];
+const SETTABLE = ["text", "number", "select", "status", "date", "url", "image", "checkbox", "multi_select"];
 
 export function planMove(from: PropDef[], to: PropDef[], props: Record<string, unknown>) {
   const keep: Record<string, unknown> = {};

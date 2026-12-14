@@ -9,7 +9,7 @@ import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, reco
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
 // Hiding belongs to one view, as in Notion; the column and its values stay. A new column joins every view that lists its columns.
 
-export const NEW_COLUMN_TYPES = ["text", "number", "select", "multi_select", "checkbox", "date", "url"];
+export const NEW_COLUMN_TYPES = ["text", "number", "select", "multi_select", "checkbox", "date", "url", "image"];
 const WITH_OPTIONS = ["select", "multi_select"];
 
 export async function editColumn(args: {
@@ -464,7 +464,7 @@ export async function createCollection(args: { name?: string; area?: string | nu
 const UNGROUPABLE = ["title", "unique_id"];
 const NOT_YET_GROUPABLE = ["multi_select", "checkbox"]; // a row with several tags would sit in several groups
 const BOARDABLE = ["status", "select"];
-const VIEW_KINDS = ["table", "board", "calendar"];
+const VIEW_KINDS = ["table", "board", "calendar", "gallery"];
 
 function viewShape(schema: PropDef[], args: any, current: any) {
   const cfg: any = { ...(current ?? {}) };
@@ -505,6 +505,15 @@ function viewShape(schema: PropDef[], args: any, current: any) {
       cfg.date_by = d.key;
     }
   }
+  // HORD-22: a gallery shows each row as a card led by a picture from one image (or link) column.
+  if (args.cover !== undefined) {
+    if (args.cover === null || args.cover === "") delete cfg.cover;
+    else {
+      const c = findProp(schema, args.cover);
+      if (c.type !== "image" && c.type !== "url") throw new HordError(`A gallery's cards show a picture from an image column; ${c.name} isn't one.`);
+      cfg.cover = c.key;
+    }
+  }
   // HORD-101: a table view may keep its title column in place while the rest swipe sideways. Off unless asked.
   if (args.freeze_title !== undefined) {
     if (args.freeze_title === true) cfg.freeze_title = true; else delete cfg.freeze_title;
@@ -524,19 +533,23 @@ function boardCheck(schema: PropDef[], kind: string, cfg: any) {
     if (!d) throw new HordError("A calendar needs a date column to place rows by. Add one first.");
     cfg.date_by = d.key;
   }
+  if (kind === "gallery" && !cfg.cover) {
+    const img = schema.find((p) => p.type === "image");
+    if (img) cfg.cover = img.key;
+  }
   const g = cfg.group_by && schema.find((p) => p.key === cfg.group_by);
   if (kind === "board" && g && !BOARDABLE.includes(g.type)) throw new HordError(`A board sorts cards by a status or select column; ${g.name} is neither.`);
 }
 
 export async function editView(args: {
   collection?: string; op?: string; view?: string; name?: string; kind?: string;
-  filter?: unknown; sort?: unknown; group_by?: string | null; freeze_title?: boolean | null; open_as?: string | null; date_by?: string | null; config?: unknown; position?: number;
+  filter?: unknown; sort?: unknown; group_by?: string | null; freeze_title?: boolean | null; open_as?: string | null; date_by?: string | null; cover?: string | null; config?: unknown; position?: number;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const views = await getViews(c.id);
   const kindOf = (k: unknown, fallback: string) => {
     const kind = String(k ?? fallback);
-    if (!VIEW_KINDS.includes(kind)) throw new HordError("A view is a table, a board or a calendar.");
+    if (!VIEW_KINDS.includes(kind)) throw new HordError("A view is a table, a board, a calendar or a gallery.");
     return kind;
   };
   const nameOf = (n: unknown) => {

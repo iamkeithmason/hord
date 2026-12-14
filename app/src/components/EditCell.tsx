@@ -8,7 +8,7 @@ import { links, RelationList, toggled } from "./RelationPicker";
 import { Icon } from "./icons";
 import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
-export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "relation"];
+export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "image", "relation"];
 
 // after: a control beside the cell's button while it isn't being edited, such as a link's open-in-a-new-tab (HORD-73).
 export function EditCell({ p, col, value, label, className = "", onSave, onCreate, onColumn, self, after, children }: {
@@ -175,8 +175,8 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
   return (
     <span className={`td ec editing ${className}`} role="cell">
       <input ref={field as RefObject<HTMLInputElement>} aria-label={label} defaultValue={raw} onKeyDown={keys} onBlur={() => keep(false)}
-        type={p.type === "url" ? "url" : "text"}
-        inputMode={p.type === "number" ? "decimal" : p.type === "url" ? "url" : undefined} />
+        type={p.type === "url" || p.type === "image" ? "url" : "text"}
+        inputMode={p.type === "number" ? "decimal" : p.type === "url" || p.type === "image" ? "url" : undefined} />
     </span>
   );
 }

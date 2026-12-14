@@ -8,12 +8,14 @@ export interface PropDef {
 }
 // A linked row as a relation cell shows it.
 export interface Link { id: string; title: string }
-export interface View { id: string; name: string; kind: "table" | "board" | "calendar"; position?: number; config: ViewConfig }
+export interface View { id: string; name: string; kind: "table" | "board" | "calendar" | "gallery"; position?: number; config: ViewConfig }
 export interface ViewConfig {
   columns?: string[]; filter?: FilterItem[]; sort?: { key: string; dir?: string }[];
   group_by?: string | null; freeze_title?: boolean; group_order?: string[]; rank?: string;
   // A calendar view's date column (HORD-59): rows sit on the day it holds.
   date_by?: string;
+  // A gallery view's picture column (HORD-22): each card leads with the image its link points at.
+  cover?: string;
   // How a row opens on a computer: a panel beside the table (the default since HORD-46, 10 Dec) or a dialog in the centre.
   open_as?: "centre" | "side";
   // Column widths in pixels for this view, dragged from a header's edge (HORD-40); a column not listed keeps the usual width.
