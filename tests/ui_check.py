@@ -338,7 +338,8 @@ FAKE = r"""
       return { areas: areas.filter((a) => a.slug !== "scratch").map((a) => ({ slug: a.slug, summary: summaries[a.slug] ?? "", pages: pages.filter((p) => p.area === a.slug).length, tables: (a.made ?? []).length })),
         shelves, recent: [{ ...table, area: null, change: "3 rows edited" },
           ...(recs.length ? [{ kind: "row", id: recs[0].id, title: recs[0].title, excerpt: "", where: "Parked actions", icon: "push-pin", updated_at: "%(today)sT08:00:00Z", area: null, change: "edited" }] : []),
-          ...live.map((p) => ({ ...pageItem(p), area: p.area, change: "edited" }))] };
+          ...live.map((p) => ({ ...pageItem(p), area: p.area, change: "edited" })),
+          { ...table, area: null, change: "5 rows added", updated_at: "2026-11-30T08:00:00Z" }] };
     }
     if (action === "shelf_answer") { if (b.state === "clear") delete shelfState[b.shelf]; else shelfState[b.shelf] = b.state; return { shelf: b.shelf, state: b.state }; }
     if (action === "area_summary") { summaries[b.area] = b.summary; return { area: b.area, summary: b.summary }; }
@@ -691,8 +692,11 @@ def run():
                       and "over" in pk.locator(".item-card").first.inner_text()
                       and pk.locator(".shelf-more[href='/c/parked-actions']").count() == 1,
                       f"{label}: Parked actions shows its open actions under the areas by due date, overdue first, then Doing (HORD-94), with counts and a way into the table")
-                check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and page.locator("#recent .rc", has_text="Row in Parked actions").count() == 1,
-                      f"{label}: Recent says what changed, and shows a row as a row")
+                rrow = page.locator("#recent .rc[data-kind=row]").first
+                check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and rrow.locator(".rc-k").inner_text().strip() == "Parked actions"
+                      and rrow.locator(".rc-m").inner_text() == "Edited today", f"{label}: Recent says what changed and when, and shows a row under its table")
+                check(page.locator("#recent .rc-rows").count() == 0 and page.locator("#recent .rc[data-kind=table] .rc-x").count() == 0,
+                      f"{label}: a table's card carries no list of rows (HORD-95)")
                 check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
                 check(page.locator("#new-area").count() == 1 and page.locator(".head-add").is_hidden(), f"{label}: home's only way to make something is the New area card")
                 pinned = page.eval_on_selector_all("section[aria-label=Pinned] .item-card .t", "els => els.map((e) => e.textContent)")

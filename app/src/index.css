@@ -564,19 +564,19 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .seg { display: inline-flex; padding: var(--sp-1); border-radius: var(--r); background: var(--field); }
 .seg button { min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-caption); color: var(--mute); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ground); color: var(--ink); box-shadow: var(--shadow-lift); }
-.masonry { columns: 1; column-gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
-@media (min-width: 600px) { .masonry { columns: 2; } }
-@media (min-width: 900px) { .masonry { columns: 3; } }
-@media (min-width: 1100px) { .masonry { columns: 4; } }
-.masonry > li { break-inside: avoid; margin-bottom: var(--sp-8); }
+/* Recent reads left to right, then down, newest first (HORD-95): a grid in row order, not columns that fill downwards. */
+.masonry { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
+@media (min-width: 600px) { .masonry { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .masonry { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .masonry { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.masonry > li { display: flex; min-width: 0; }
+.masonry > li > .rc { flex: 1; }
 /* Recent across the Hord (Keith, 10 Dec, 22:43): typographic cards framed in their area's colour, led by its gem. */
 .rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 1px solid var(--tint-edge); border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
 .rc-k { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-caption); color: var(--mute); } /* the gem carries the colour; words stay in ink (garnet never writes) */
 .rc-t { font: var(--t-heading); overflow-wrap: anywhere; }
 .rc-x { font: var(--t-caption); font-style: italic; color: var(--mute); }
-.rc-rows { display: grid; border-top: 1px solid var(--tint-edge); }
-.rc-rows > span { padding: var(--sp-2) 0; border-bottom: 1px solid var(--tint-edge); font: var(--t-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-m { font: var(--t-caption); color: var(--mute); }
+.rc-m { margin-top: auto; font: var(--t-caption); color: var(--mute); }
 .rc-k .gem { font: var(--t-input); } /* a size up from its caption, so the small cut reads */
 @media (pointer: fine) { .shelf-keep, .shelf-hide, .seg button { min-height: var(--sp-16); } }
 @media (hover: hover) and (pointer: fine) {
