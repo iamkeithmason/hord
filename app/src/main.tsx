@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { TEST } from "./lib/api";
 import "./index.css";
+import { restorePanelWidth } from "./components/PanelEdge";
+
+restorePanelWidth();
 
 createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
 

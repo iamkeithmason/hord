@@ -1,6 +1,7 @@
 // Hord app, v2 (Pages and design session, 9 Dec 2026): React, Vite and shadcn/ui in Hord's own theme.
 // One full-width header; beneath it, off home, a rail of areas with the area's tree (HORD-26). On a phone, a bottom
 // bar (Home, Areas, Search, New) and the areas in a drawer. Home is search first; pages read in Newsreader.
+import { PanelEdge } from "./components/PanelEdge";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, local, noteRecent, NotOwner, Offline, SignedOut, supabase, TEST } from "@/lib/api";
 import { AppContext, areaOf, collectionOf } from "@/lib/app";
@@ -264,7 +265,7 @@ export default function App() {
           {!current.home && treeOpen && <Tree here={current} onFold={toggleTree} />}
           <div className="page-col">{screen}</div>
           {/* The side column (HORD-46, 72): an open row, and the sheets that open beside the page on a computer. */}
-          {!current.home && <div className="side-col" id={SIDE_SLOT}>{sheet && panel && rowSheet}</div>}
+          {!current.home && <div className="side-col" id={SIDE_SLOT}>{sheet && panel && <><PanelEdge />{rowSheet}</>}</div>}
         </div>
         <TabBar head={head} onAreas={() => setDrawer(true)} onAdd={onAdd} />
         <Palette open={palette} onOpenChange={setPalette} addLabel={head.add?.label} onAdd={onAdd} onShortcuts={() => setKeysOpen(true)} />
