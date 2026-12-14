@@ -1,7 +1,7 @@
 /* Hord's theme for shadcn/ui and Tailwind, in the Tinted bands direction (CONCEPT.md). Groups sit in pale cool
    fields with no borders; a garnet lozenge marks each record, its fill showing state. Gold is spent, not spread:
    it appears on the active view, the one rule under the table head, and the stones' settings.
-   Garnet is a stone, never an ink: no text is ever set in garnet or any red. Newsreader is for reading;
+   Garnet fills, it never writes: it is the stone in a record and every primary button, never text in red. Newsreader is for reading;
    Hanken Grotesk for tables, labels and controls. */
 @import "tailwindcss";
 
@@ -12,8 +12,8 @@
 @theme inline {
   --color-background: var(--ground);
   --color-foreground: var(--ink);
-  --color-primary: var(--ink);
-  --color-primary-foreground: var(--ground);
+  --color-primary: var(--garnet);
+  --color-primary-foreground: var(--on-garnet);
   --color-secondary: var(--field-strong);
   --color-secondary-foreground: var(--ink);
   --color-muted: var(--field);
@@ -39,9 +39,8 @@
   --ink: light-dark(#231f20, #ecebe8);
   --mute: light-dark(#625e5f, #a9a6a4);
   --garnet: light-dark(#6b0f24, #9e2a40);
-  /* A primary button under the pointer: garnet a step deeper, ink a step further from the ground. */
+  /* A primary button under the pointer: garnet a step deeper. */
   --garnet-deep: light-dark(#560b1c, #b33650);
-  --ink-deep: light-dark(#000000, #ffffff);
   --garnet-pale: light-dark(color-mix(in srgb, #6b0f24 28%, #f6f6f4), color-mix(in srgb, #d27d8b 42%, #131516));
   --gold: light-dark(#b08a3e, #c29b4c);
   --field: light-dark(color-mix(in srgb, #5f6e6b 8%, #f6f6f4), color-mix(in srgb, #9fb0ac 8%, #131516));
@@ -75,7 +74,7 @@
   --pill-pine-wash: color-mix(in srgb, var(--pill-pine) 45%, var(--ground)); --pill-pine-edge: color-mix(in srgb, var(--pill-pine-line) 30%, transparent);
   --pill-stone-wash: color-mix(in srgb, var(--pill-stone) 45%, var(--ground)); --pill-stone-edge: color-mix(in srgb, var(--pill-stone-line) 30%, transparent);
   --focus: light-dark(#231f20, #ecebe8);
-  /* Text and glyphs on a garnet fill (the + button). */
+  /* Text and glyphs on a garnet fill (the + button and every primary button, HORD-97). */
   --on-garnet: #f6f6f4;
   --hair: light-dark(#e2e4e2, #25282a);
   /* The edge between the sidebar and the page: a step darker than a hairline. */
@@ -154,7 +153,7 @@ a { color: inherit; }
 label { font: var(--t-label); color: var(--mute); }
 input, select, textarea { background: var(--field); border: 0; border-radius: var(--r); padding: 10px 12px; min-height: var(--tap); width: 100%; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 0; }
-.primary { min-height: var(--tap); border: 0; border-radius: var(--r); background: var(--ink); color: var(--ground); font: var(--t-body-strong); font-weight: 600; padding: 0 var(--sp-8); }
+.primary { min-height: var(--tap); border: 0; border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); font: var(--t-body-strong); font-weight: 600; padding: 0 var(--sp-8); }
 .quiet { min-height: var(--tap); border: 0; background: none; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Header */
@@ -369,7 +368,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .body-in { min-height: 180px; resize: none; overflow: hidden; }
 .closers { display: flex; gap: 10px; flex-wrap: wrap; }
 .closers button { min-height: var(--tap); padding: 0 var(--sp-8); border: 0; border-radius: var(--r); background: var(--field-strong); font: var(--t-body-strong); }
-.closers button.primary { background: var(--ink); color: var(--ground); }
+.closers button.primary { background: var(--garnet); color: var(--on-garnet); }
 .err { color: var(--ink); font-weight: 600; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); background: var(--ink); color: var(--ground); padding: 10px 16px; border-radius: var(--r); font: var(--t-body); z-index: 30; display: flex; align-items: center; gap: var(--sp-4); max-width: calc(100vw - 32px); }
@@ -422,7 +421,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .head-add, .primary { transition: background-color var(--dur-state) var(--ease-state), box-shadow var(--dur-state) var(--ease-state), translate var(--dur-state) var(--ease-state), scale var(--dur-press) var(--ease-state); }
 @media (hover: hover) and (pointer: fine) {
   .head-add:hover { background: var(--garnet-deep); }
-  .primary:hover { background: var(--ink-deep); }
+  .primary:hover { background: var(--garnet-deep); }
   @media (prefers-reduced-motion: no-preference) { .head-add:hover, .primary:hover { translate: 0 var(--lift); box-shadow: var(--shadow-lift); } }
 }
 @media (prefers-reduced-motion: no-preference) { .head-add:active, .primary:active { scale: var(--press-scale); translate: 0 0; } }
