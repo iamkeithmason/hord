@@ -1195,3 +1195,14 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .td .pic-broken { color: var(--mute); }
 .prop-img { display: block; max-width: 100%; max-height: 240px; margin-top: var(--sp-4); border-radius: var(--r-sm); }
 .prop .pic-broken { display: inline-flex; margin-top: var(--sp-4); color: var(--mute); }
+
+/* HORD-24 trial: write where you read (Scratch pages). The editor is the reading text itself. */
+.live-body { white-space: pre-wrap; min-height: calc(var(--sp-20) * 3); }
+.live-body:focus { outline: none; }
+.live-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--mute); pointer-events: none; }
+.live-body ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+.live-body ul[data-type="taskList"] li { display: flex; gap: var(--sp-2); align-items: baseline; }
+.live-body ul[data-type="taskList"] li > div { flex: 1; }
+.live-body ul[data-type="taskList"] p { margin: 0; }
+.live-body .ProseMirror-selectednode { outline: 2px solid var(--ink); }
+.page-live .long-hint { margin-top: var(--sp-4); }
