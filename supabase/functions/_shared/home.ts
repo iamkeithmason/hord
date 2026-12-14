@@ -4,7 +4,7 @@
 // Kept apart from store.ts, which hord-mcp shares, so the MCP server needn't change for it.
 import { fold, HordError, newSlug } from "./model.ts";
 import { Actor, getArea, getCollection, logEvent, sql } from "./store.ts";
-import { excerpt, parseShelf, sharedNames } from "./shelves.ts";
+import { cardText, leadWithQuote, mentionTitle, parseShelf, pickShelves, sharedNames } from "./shelves.ts";
 
 const HIDDEN_AREAS = ["scratch"];
 // The Scratch table holds test rows and sits outside every area, so it is hidden by its own slug too (Keith, 10 Dec).
@@ -21,7 +21,7 @@ const iso = (d: unknown) => new Date(d as string).toISOString();
 
 function item(r: any): Item {
   return {
-    kind: r.collection_id ? "row" : "page", id: r.id, title: r.title, excerpt: excerpt(r.body ?? ""),
+    kind: r.collection_id ? "row" : "page", id: r.id, ...cardText(r.title, r.body ?? ""),
     where: r.col_name ?? r.area_name ?? null, icon: r.collection_id ? r.col_icon ?? null : r.icon ?? null, updated_at: iso(r.updated_at),
   };
 }
@@ -78,7 +78,7 @@ async function tablesWhere(where: any): Promise<Item[]> {
   return cols.map((c: any) => ({
     kind: "table", id: c.slug, title: c.name, excerpt: "", where: c.area_name ?? null, icon: c.icon ?? null,
     updated_at: iso(c.updated_at), rows: c.rows, new_today: c.new_today,
-    row_titles: titles.filter((t: any) => t.collection_id === c.id).map((t: any) => t.title),
+    row_titles: titles.filter((t: any) => t.collection_id === c.id).map((t: any) => leadWithQuote(t.title)),
   }));
 }
 
@@ -102,14 +102,16 @@ export async function home() {
   }
 
   // Suggested: names shared by three or more recent pages and rows, not already kept or hidden. At most two at a time.
-  const texts = await sql`select r.id, r.title, r.body from hord.records r left join hord.collections c on c.id = r.collection_id
+  const texts = await sql`select r.id, r.title, r.body, r.collection_id from hord.records r left join hord.collections c on c.id = r.collection_id
     left join hord.areas a on a.id = coalesce(r.area_id, c.area_id)
     where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and coalesce(c.slug, '') <> all(${HIDDEN_TABLES}) order by r.updated_at desc limit 1500`;
   const skip = answers.map((x) => x.rule.replace(/^mentions:/, ""));
-  for (const s of sharedNames(texts.map((t: any) => ({ id: t.id, text: `${t.title}\n${t.body ?? ""}` })), 3, skip).slice(0, 2)) {
+  // HORD-74: a name must reach more than one table (pages count as one), and near-twin shelves merge.
+  const named = sharedNames(texts.map((t: any) => ({ id: t.id, text: `${leadWithQuote(t.title)}\n${leadWithQuote(t.body ?? "")}`, group: t.collection_id })), 3, skip, 2);
+  for (const s of pickShelves(named, 2)) {
     const key = `mentions:${s.name}`;
     const { items, total } = await shelfItems(key, SHELF);
-    shelves.push({ key, kind: "suggested", title: `Pages that mention ${s.name}`, items, total });
+    shelves.push({ key, kind: "suggested", title: mentionTitle(s.names), items, total });
   }
 
   return { areas, shelves, recent: await recent() };
@@ -170,10 +172,10 @@ async function recent(): Promise<Item[]> {
       const acts = new Set(run.map((x) => x.action));
       out.push({ kind: "table", id: e.c_slug, title: e.c_name, excerpt: "", where: e.area_name ?? null, icon: e.c_icon ?? null, updated_at: iso(e.at),
         area: e.area ?? null, change: acts.size === 1 ? verb(e.action, run.length) : `${run.length} rows changed`,
-        row_titles: run.slice(0, 4).map((x) => x.r_title) });
+        row_titles: run.slice(0, 4).map((x) => leadWithQuote(x.r_title)) });
     } else for (const x of run) {
       out.push(x.record_id
-        ? { kind: x.r_col ? "row" : "page", id: x.record_id, title: x.r_title, excerpt: excerpt(x.body ?? "", 160),
+        ? { kind: x.r_col ? "row" : "page", id: x.record_id, ...cardText(x.r_title, x.body ?? "", 160),
           where: x.r_col ? x.c_name : x.area_name ?? null, icon: x.r_col ? x.c_icon ?? null : x.r_icon ?? null, updated_at: iso(x.at),
           area: x.area ?? null, change: verb(x.action) }
         : { kind: "table", id: x.c_slug, title: x.c_name, excerpt: "", where: x.area_name ?? null, icon: x.c_icon ?? null, updated_at: iso(x.at),
