@@ -259,7 +259,6 @@ FAKE = r"""
       if (b.group_by === null || b.group_by === "") { v.config.group_by = null; delete v.config.group_order; } // HORD-92: kept as an explicit none
       if (b.freeze_title !== undefined) { if (b.freeze_title) v.config.freeze_title = true; else delete v.config.freeze_title; }
       if (b.open_as === "side" || b.open_as === null) delete v.config.open_as;
-      if (b.wrap !== undefined) { if (!b.wrap || !b.wrap.length) delete v.config.wrap; else v.config.wrap = b.wrap; } // HORD-99
       return v;
     }
     if (action === "set_icon") {
@@ -1773,16 +1772,15 @@ def run():
             page.click(".view-tab[aria-current=true]")
             item = page.locator("#view-menu-wrap")
             check(item.inner_text().strip() == "Wrap all text", f"{label}: the view menu offers Wrap all text ({item.inner_text()!r})")
+            n0 = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'wrap').length")
             item.click()
-            page.wait_for_function("(window.__HORD_CALLS__.filter((c) => c.op === 'update' && 'wrap' in c).pop() || {}).wrap")
-            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'update' && 'wrap' in c).pop()")
-            page.wait_for_function("document.querySelectorAll('.tr.row .td.wrap').length > 0")
-            cells = page.evaluate("document.querySelector('.tr.row').querySelectorAll('.td.wrap').length")
-            check(len(sent["wrap"]) > 1 and "project" in sent["wrap"] and cells >= 2, f"{label}: every column wraps ({sent['wrap']}, {cells} cells)")
+            page.wait_for_function("document.querySelector('.tr.row').querySelectorAll('.td.wrap').length >= 2")
+            sent = page.evaluate(f"window.__HORD_CALLS__.filter((c) => c.op === 'wrap').slice({n0})")
+            check(len(sent) >= 2 and all(c["on"] is True and c["view"] == "v-open" for c in sent) and "project" in [c["key"] for c in sent],
+                  f"{label}: every column wraps ({[c['key'] for c in sent]})")
             page.click(".view-tab[aria-current=true]")
             check(page.locator("#view-menu-wrap").inner_text().strip() == "Keep all to one line", f"{label}: then it offers Keep all to one line")
             page.click("#view-menu-wrap")
-            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.op === 'update' && 'wrap' in c).pop().wrap === null")
             page.wait_for_function("document.querySelectorAll('.tr.row .td.wrap').length === 0")
             check(True, f"{label}: and every column goes back to one line")
             check(not errors, f"{label}: no script errors {errors[:2]}")

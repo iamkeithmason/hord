@@ -63,13 +63,29 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onE
     catch { toast("This browser wouldn't copy. The link is in the address bar once the view is open."); }
   }
 
-  // Wrap every column of a table view at once, or put them all back to one line (HORD-99). Undo restores the list as it was.
+  // Wrap every column of a table view at once, or put them all back to one line (HORD-99), one column at a time
+  // through the column op the column menu uses. Undo restores the list as it was.
   const keys0: string[] = view.config?.wrap ?? [];
   const cols = columns(col, view).map((p) => p.key);
   const allWrap = cols.length > 0 && cols.every((k) => keys0.includes(k));
-  const wrapAll = () => run({ op: "update", view: view.id, wrap: allWrap ? null : cols },
-    () => [allWrap ? `Every column keeps to one line in ${view.name}.` : `Every column wraps in ${view.name}.`, view.id,
-      () => api("view", { collection: col.slug, op: "update", view: view.id, wrap: keys0.length ? keys0 : null })]);
+  const setWraps = async (want: (k: string) => boolean) => {
+    for (const k of cols) {
+      const on = want(k);
+      if (on !== keys0.includes(k)) await api("column", { collection: col.slug, op: "wrap", key: k, view: view.id, on });
+    }
+  };
+  async function wrapAll() {
+    setOpen(false);
+    const go = async () => {
+      await setWraps(() => !allWrap);
+      await onChanged(view.id);
+      toast(allWrap ? `Every column keeps to one line in ${view.name}.` : `Every column wraps in ${view.name}.`, { undo: async () => {
+        for (const k of cols) await api("column", { collection: col.slug, op: "wrap", key: k, view: view.id, on: keys0.includes(k) });
+        await onChanged(view.id);
+      } });
+    };
+    try { await go(); } catch (e) { fail(e, go); }
+  }
 
   const show = (o: boolean) => { if (o) { setName(view.name); skip.current = false; } setOpen(o); };
   const label = viewIcon(view.kind);

@@ -509,13 +509,6 @@ function viewShape(schema: PropDef[], args: any, current: any) {
   if (args.freeze_title !== undefined) {
     if (args.freeze_title === true) cfg.freeze_title = true; else delete cfg.freeze_title;
   }
-  // Wrap every column at once, or none (HORD-99): the whole list of keys that wrap in this view. One column at a time
-  // stays the column op "wrap".
-  if (args.wrap !== undefined) {
-    if (args.wrap === null || (Array.isArray(args.wrap) && !args.wrap.length)) delete cfg.wrap;
-    else if (!Array.isArray(args.wrap)) throw new HordError("wrap is a list of columns.");
-    else cfg.wrap = [...new Set(args.wrap.map((k: unknown) => findProp(schema, String(k)).key))];
-  }
   // How a row opens on a computer (HORD-46): beside the table by default; a view may ask for the centre instead.
   if (args.open_as !== undefined) {
     if (args.open_as === null || args.open_as === "side") delete cfg.open_as;
