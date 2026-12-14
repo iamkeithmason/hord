@@ -300,6 +300,21 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .sheet-bar .saved { margin-left: auto; font: var(--t-caption); color: var(--mute); padding-right: 8px; }
 .sheet-body { padding: 0 var(--gap); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
 .icon-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr)); gap: var(--sp-2); }
+/* HORD-68: a table asks before it goes to the bin, beside its button; the bin lists what can come back. */
+.bin-ask { width: min(calc(8 * var(--sp-20)), calc(100vw - 2 * var(--sp-8))); display: grid; gap: var(--sp-6); padding: var(--sp-8); font: var(--t-body); color: var(--ink); }
+.bin-ask p { margin: 0; }
+.bin-ask-do { display: flex; justify-content: flex-end; gap: var(--sp-4); }
+.bin-ask-do button:not(.primary) { min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body); }
+.bin .title-h { display: flex; align-items: center; gap: var(--sp-4); }
+.bin-note { color: var(--mute); font: var(--t-body); }
+.bin-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.bin-item { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--tap); padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair); font: var(--t-body); }
+.bin-item > .ic { flex: none; color: var(--mute); }
+.bin-what { flex: 1; min-width: 0; display: grid; }
+.bin-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.bin-meta { color: var(--mute); font: var(--t-caption); }
+.bin-restore { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body); }
+@media (hover: hover) and (pointer: fine) { .bin-restore:hover, .bin-ask-do button:not(.primary):hover { background: var(--field-strong); } }
 /* The icon picker as a popover beside the icon it changes (HORD-27): search on top, the grid scrolls beneath. */
 .popover { z-index: 20; background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 .icon-pop { width: min(calc(10 * var(--tap)), calc(100vw - 2 * var(--sp-8))); max-height: min(calc(10 * var(--tap)), var(--radix-popover-content-available-height)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: var(--sp-6); }

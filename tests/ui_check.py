@@ -135,7 +135,8 @@ FAKE = r"""
     loose: [{ ...col, pinned: colPinned, views }, scratch],
     pinned: [...(colPinned ? [{ kind: "collection", id: "parked-actions", title: "Parked actions", icon: "push-pin" }] : []),
       ...pages.filter((p) => p.pinned).map((p) => ({ kind: "page", id: p.id, title: p.title, icon: p.icon ?? null, where: "Work" }))] });
-  let pn = 900;
+  let pn = 900, bn = 0;
+  const bin = [];
   window.__HORD_TEST__ = { today: "%(today)s", api: async (action, b) => {
     calls.push({ action, ...b });
     await new Promise((r) => setTimeout(r, 20));
@@ -146,7 +147,28 @@ FAKE = r"""
     if (action === "fetch") {
       const pg = pages.find((x) => x.id === b.id); if (pg) return pageOut(pg);
       const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found."); return { ...out(r), pinned: !!r.pinned }; }
-    if (action === "delete") { const i = recs.findIndex((x) => x.id === b.id); if (i >= 0) recs.splice(i, 1); return { deleted: b.id }; }
+    if (action === "discard") { const i = recs.findIndex((x) => x.id === b.id); if (i >= 0) recs.splice(i, 1); return { deleted: b.id }; }
+    // HORD-68: delete moves a row, a page (with the pages inside it) or a table to the bin; restore brings it back.
+    if (action === "delete") {
+      const id = "00000000-0000-4000-b000-" + String(++bn).padStart(12, "0"), at = new Date().toISOString();
+      if (b.collection) { bin.push({ id, kind: "table", title: "Parked actions", deleted_at: at, count: recs.length, table_name: "Parked actions" }); return { binned: id, kind: "table", rows: recs.length }; }
+      const ri = recs.findIndex((x) => x.id === b.id);
+      if (ri >= 0) { const [r] = recs.splice(ri, 1); bin.push({ id, kind: "row", title: r.title, deleted_at: at, count: 1, table_name: "Parked actions", keep: [r] }); return { binned: id, kind: "row", inside: 0 }; }
+      const tree = (pid) => [pid, ...pages.filter((k) => k.parent === pid).flatMap((k) => tree(k.id))];
+      const ids = tree(b.id), gone = pages.filter((x) => ids.includes(x.id));
+      if (!gone.length) throw new Error("Record not found.");
+      for (const g of gone) pages.splice(pages.indexOf(g), 1);
+      bin.push({ id, kind: "page", title: gone[0].title, deleted_at: at, count: gone.length, area_name: areas.find((a) => a.slug === gone[0].area).name, keep: gone });
+      return { binned: id, kind: "page", inside: gone.length - 1 };
+    }
+    if (action === "bin") return [...bin].reverse().map(({ keep, ...x }) => x);
+    if (action === "restore") {
+      const i = bin.findIndex((x) => x.id === b.bin); if (i < 0) throw new Error("That's no longer in the bin.");
+      const [x] = bin.splice(i, 1);
+      if (x.kind === "table") return { restored: "table", collection: "parked-actions" };
+      if (x.kind === "row") { recs.push(...x.keep); return { restored: "row", id: x.keep[0].id, collection: "parked-actions" }; }
+      pages.push(...x.keep); return { restored: "page", id: x.keep[0].id, collection: null };
+    }
     if (action === "search") {
       const ws = b.query.toLowerCase().split(/\s+/).filter(Boolean);
       const hit = (t) => ws.every((w) => t.toLowerCase().includes(w));
@@ -487,7 +509,7 @@ def run():
                     page.wait_for_function(f"document.querySelectorAll('main .tr.row').length === {before}")
                     # The title's icon buttons and the view tools share one size and one right edge.
                     rows = page.evaluate("""(() => { const r = (sel) => [...document.querySelectorAll(sel)].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.right)]; });
-                      return [r('#pin-btn, #move-btn'), r('.views .view-tool:not(.chips-tool.set)'), r('#table-new-more')]; })()""")
+                      return [r('#pin-btn, #move-btn, #table-bin'), r('.views .view-tool:not(.chips-tool.set)'), r('#table-new-more')]; })()""")
                     # HORD-89: the toolbar now ends in New, which shares the title icons' right edge.
                     check(rows[0] and rows[1] and rows[2] and rows[0][-1][1] == rows[2][-1][1] and {w for w, _ in rows[0] + rows[1]} == {rows[0][0][0]}, f"{label}: the two rows of icons line up ({rows})")
                 if w == 1280 and scheme == "light":
@@ -1860,7 +1882,7 @@ def run():
                 plumber().locator(".row-more").click()
             page.wait_for_selector("#row-menu #row-menu-copy")
             check(True, f"{label}: {'a right-click' if w > 500 else 'the ⋯'} opens the row's menu")
-            check(page.locator("#row-menu [role=menuitem]", has_text="Delete").count() == 0, f"{label}: the menu offers no delete")
+            check(page.locator("#row-menu #row-menu-bin").count() == 1, f"{label}: the menu offers Move to bin (HORD-68)")
             audit(page, label)
             page.click("#row-menu-copy")
             page.wait_for_function("document.querySelectorAll('.tr.row a.tl').length && [...document.querySelectorAll('.tr.row a.tl')].filter((a) => a.textContent.startsWith('Chase the plumber')).length === 2")
@@ -1999,6 +2021,67 @@ def run():
                 check(cur() == "Board", f"{label}: a right-click on another tab opens that view and its menu")
                 page.keyboard.press("Escape")
                 page.wait_for_selector("#view-menu", state="detached")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-68: delete moves a row, a page or a table to the bin, with Undo; the bin restores it.
+        for w in (1280,):
+            label = f"{w} bin"
+            ctx = browser.new_context(viewport={"width": w, "height": 860}, color_scheme="light")
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            n = lambda t: page.locator(".tr.row a.tl", has_text=t).count()
+            row = lambda t: page.locator(".tr.row", has=page.locator("a.tl", has_text=t))
+            row("Chase the plumber").locator(".td").nth(1).click(button="right")
+            page.click("#row-menu-bin")
+            page.wait_for_function("![...document.querySelectorAll('.tr.row a.tl')].some((a) => a.textContent.startsWith('Chase the plumber'))")
+            page.wait_for_selector("#toast:has-text('to the bin')")
+            msg = page.locator("#toast .msg").inner_text()
+            check(msg.startswith("Moved Chase the plumber") and page.locator("#toast-undo").count() == 1, f"{label}: a row goes to the bin at once, with Undo ({msg})")
+            page.click("#toast-undo")
+            page.wait_for_function("[...document.querySelectorAll('.tr.row a.tl')].some((a) => a.textContent.startsWith('Chase the plumber'))")
+            check(n("Chase the plumber") == 1, f"{label}: Undo brings the row back")
+            row("Chase the plumber").locator(".td").nth(1).click(button="right")
+            page.click("#row-menu-bin")
+            page.wait_for_function("![...document.querySelectorAll('.tr.row a.tl')].some((a) => a.textContent.startsWith('Chase the plumber'))")
+            page.click("#more-btn"); page.click("#open-bin")
+            page.wait_for_selector("#bin-list .bin-item")
+            check("Chase the plumber" in page.inner_text("#bin-list") and "Row in Parked actions" in page.inner_text("#bin-list"), f"{label}: the bin lists the row and where it lived")
+            audit(page, f"{label} list")
+            page.screenshot(path=str(SHOTS / f"bin-{w}.png"))
+            page.locator(".bin-item", has_text="Chase the plumber").get_by_role("button", name="Restore").click()
+            page.wait_for_selector("#bin-empty")
+            check(any(c["action"] == "restore" for c in page.evaluate("window.__HORD_CALLS__")), f"{label}: Restore brings a row back from the bin")
+            # A page goes with the pages inside it, and the bin brings it back.
+            page.goto(base + "/r/" + "00000000-0000-4000-9000-000000000001")
+            page.wait_for_selector("#page-bin")
+            page.click("#page-bin")
+            page.wait_for_selector("#toast:has-text('Moved Lessons from the course and 1 page inside it to the bin.')")
+            check(page.evaluate("location.pathname") == "/a/work", f"{label}: a binned page leaves for its area ({page.evaluate('location.pathname')})")
+            page.click("#toast-undo")
+            page.wait_for_selector("#page-title-read:has-text('Lessons from the course')")
+            check(True, f"{label}: Undo brings the page back and opens it")
+            # A table asks first, beside its button.
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            page.click("#table-bin")
+            page.wait_for_selector("#table-bin-ask")
+            ask, btn = page.locator("#table-bin-ask").bounding_box(), page.locator("#table-bin").bounding_box()
+            check("Move Parked actions to the bin" in page.inner_text("#table-bin-ask") and abs(ask["y"] - (btn["y"] + btn["height"])) < 16,
+                  f"{label}: a table asks first, beside its button")
+            audit(page, f"{label} ask")
+            page.click("#table-bin-no")
+            page.wait_for_selector("#table-bin-ask", state="detached")
+            check(not any(c["action"] == "delete" and c.get("collection") for c in page.evaluate("window.__HORD_CALLS__")), f"{label}: Keep it leaves the table alone")
+            page.click("#table-bin"); page.click("#table-bin-yes")
+            page.wait_for_selector("#toast:has-text('Moved Parked actions to the bin.')")
+            check(page.evaluate("location.pathname") == "/", f"{label}: a binned table leaves for its area or home")
+            page.click("#toast-undo")
+            page.wait_for_function("location.pathname === '/c/parked-actions'")
+            check(True, f"{label}: Undo restores the table and opens it")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-18: shape a view on screen (filter, order, group, table or board) and add a new one.

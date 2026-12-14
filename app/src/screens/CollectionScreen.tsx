@@ -9,6 +9,7 @@ import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
@@ -120,6 +121,19 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const editColumn = (t: ColumnTarget) => { setColTarget(t); setColOpen(true); };
   const summary = collectionOf(outline, slug);
   const home = summary?.area ? areaOf(outline, summary.area) : null;
+  const [binAsk, setBinAsk] = useState(false);
+  async function tableToBin() {
+    if (!col) return;
+    const name = col.name, slug = col.slug, back = home ? `/a/${home.slug}` : "/";
+    try {
+      const out: any = await api("delete", { collection: slug });
+      setBinAsk(false);
+      await refreshOutline().catch(() => {});
+      go(back);
+      toast(`Moved ${name} to the bin.`, { undo: async () => { const r: any = await api("restore", { bin: out.binned }); await refreshOutline().catch(() => {}); go(`/c/${r.collection}`); } });
+    } catch (e) { fail(e); }
+  }
+
   async function togglePin() {
     try {
       const on = !summary?.pinned;
@@ -702,6 +716,17 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         <Tip label={summary?.pinned ? "Unpin" : "Pin to home"}><button type="button" className="icon-btn" id="pin-btn" aria-label={summary?.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!summary?.pinned} onClick={togglePin}>
           {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button></Tip>
         <Tip label="Move to an area"><button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button></Tip>
+        {/* HORD-68: a table asks first, beside its button, then goes to the bin whole (views and rows). */}
+        <Popover open={binAsk} onOpenChange={setBinAsk}>
+          <Tip label="Move to bin"><PopoverTrigger asChild><button type="button" className="icon-btn" id="table-bin" aria-label="Move this table to the bin"><Icon name="trash" /></button></PopoverTrigger></Tip>
+          <PopoverContent align="end" className="bin-ask" id="table-bin-ask" aria-label="Move this table to the bin?">
+            <p>Move <b>{col.name}</b> to the bin, with its {summary?.records ?? rows?.length ?? 0} {(summary?.records ?? rows?.length ?? 0) === 1 ? "row" : "rows"} and views? You can restore it from the bin.</p>
+            <div className="bin-ask-do">
+              <button type="button" id="table-bin-no" onClick={() => setBinAsk(false)}>Keep it</button>
+              <button type="button" className="primary" id="table-bin-yes" onClick={tableToBin}>Move to bin</button>
+            </div>
+          </PopoverContent>
+        </Popover>
       </TopBar>
       {view.kind === "table" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} order={cols.map((p) => p.key)} onChanged={columnsChanged} />}
       <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />

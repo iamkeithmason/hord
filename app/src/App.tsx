@@ -21,6 +21,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Icon } from "@/components/icons";
 import { isMissing, Missing } from "@/screens/Missing";
 import { ShelfScreen } from "@/screens/ShelfScreen";
+import { BinScreen } from "@/screens/BinScreen";
 import { Palette, Shortcuts } from "@/components/Palette";
 
 type Base =
@@ -29,7 +30,8 @@ type Base =
   | { kind: "area"; slug: string }
   | { kind: "page"; page: Rec; isNew?: boolean; key: string }
   | { kind: "missing"; what?: string }
-  | { kind: "shelf"; key: string };
+  | { kind: "shelf"; key: string }
+  | { kind: "bin" };
 
 const here = () => location.pathname + location.search;
 
@@ -162,6 +164,7 @@ export default function App() {
       if (p === "/") { setSheet(null); setBase({ kind: "home" }); return; }
       if ((m = p.match(/^\/c\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "collection", slug: m[1] }); return; }
       if ((m = p.match(/^\/a\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "area", slug: m[1] }); return; }
+      if (p === "/bin") { setSheet(null); setBase({ kind: "bin" }); return; }
       if ((m = p.match(/^\/s\/(.+)$/))) { setSheet(null); setBase({ kind: "shelf", key: decodeURIComponent(m[1]) }); return; }
       if (p === "/new-page") {
         const parent = url.searchParams.get("parent");
@@ -233,6 +236,7 @@ export default function App() {
   else if (base?.kind === "collection") screen = <CollectionScreen key={base.slug} slug={base.slug} version={version} onNew={() => go("/r/new")} />;
   else if (base?.kind === "area") screen = <AreaScreen key={base.slug} slug={base.slug} />;
   else if (base?.kind === "shelf") screen = <ShelfScreen key={base.key} shelfKey={base.key} />;
+  else if (base?.kind === "bin") screen = <BinScreen key={path} />;
   else if (base?.kind === "missing") screen = <Missing key={path} what={base.what} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;
 

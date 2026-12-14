@@ -554,3 +554,107 @@ export async function setIcon(args: { collection?: string; area?: string; id?: s
 }
 
 export { groupOf };
+
+// HORD-68 (Keith, 14 Dec 2026): delete moves things to a bin you can restore from. A row, a page with the pages
+// inside it, or a table with its views and rows (and any pages inside those rows) is copied whole into hord.bin,
+// then removed, so every read elsewhere stays as it is. Restore puts the copy back with its old ids.
+// hord-mcp never calls these: Claude keeps no delete.
+const REC_COLS = ["id", "collection_id", "title", "props", "body", "created_at", "updated_at", "source_ref", "area_id", "parent_id", "pinned", "num", "icon"];
+
+async function withDescendants(tx: any, roots: string[]) {
+  return await tx`with recursive t as (
+      select r.*, 0 as depth from hord.records r where r.id = any(${roots}::uuid[])
+      union all select r.*, t.depth + 1 from hord.records r join t on r.parent_id = t.id)
+    select ${tx(REC_COLS)}, depth from t order by depth`;
+}
+
+function recJson(rows: any[]) {
+  return rows.map(({ depth: _d, ...r }) => r);
+}
+
+export async function binRecord(ref: string, who: Actor) {
+  const { record, collection: c } = await fetchRecord(ref);
+  const kind = c ? "row" : "page";
+  const out = await sql.begin(async (tx: any) => {
+    const rows = await withDescendants(tx, [record.id]);
+    const [b] = await tx`insert into hord.bin (kind, title, area_id, collection_id, payload, deleted_by)
+      values (${kind}, ${record.title ?? ""}, ${record.area_id ?? null}, ${c?.id ?? null}, ${tx.json({ records: recJson(rows) })}, ${who.actor})
+      returning id, kind, title, deleted_at`;
+    // Children first, so the parent_id restriction holds.
+    for (const r of [...rows].reverse()) await tx`delete from hord.records where id = ${r.id}`;
+    return { ...b, inside: rows.length - 1 };
+  });
+  await logEvent(who, "bin", null, c?.id ?? null, { id: record.id, title: record.title, bin: out.id, kind });
+  return { binned: out.id, kind, title: out.title, inside: out.inside };
+}
+
+export async function binCollection(ref: string, who: Actor) {
+  const c = await getCollection(ref);
+  const [link] = await sql`select c.name, p->>'name' as col from hord.collections c, jsonb_array_elements(c.schema) p
+    where c.id <> ${c.id} and p->>'type' = 'relation' and p->>'to' = ${c.id} limit 1`;
+  if (link) throw new HordError(`${link.name} links to this table through its "${link.col}" column. Remove that column first.`);
+  const out = await sql.begin(async (tx: any) => {
+    const [col] = await tx`select id, slug, name, description, schema, created_at, updated_at, icon, area_id, pinned, template from hord.collections where id = ${c.id}`;
+    const views = await tx`select id, collection_id, name, kind, config, position from hord.views where collection_id = ${c.id}`;
+    const roots = (await tx`select id from hord.records where collection_id = ${c.id}`).map((r: any) => r.id);
+    const rows = roots.length ? await withDescendants(tx, roots) : [];
+    const [b] = await tx`insert into hord.bin (kind, title, area_id, collection_id, payload, deleted_by)
+      values ('table', ${col.name}, ${col.area_id ?? null}, ${c.id}, ${tx.json({ collection: col, views, records: recJson(rows) })}, ${who.actor})
+      returning id`;
+    for (const r of [...rows].reverse()) await tx`delete from hord.records where id = ${r.id}`;
+    await tx`delete from hord.collections where id = ${c.id}`;
+    return { id: b.id, rows: roots.length };
+  });
+  await logEvent(who, "bin", null, null, { collection: c.id, name: c.name, bin: out.id, kind: "table", rows: out.rows });
+  return { binned: out.id, kind: "table", title: c.name, rows: out.rows };
+}
+
+export async function listBin() {
+  return await sql`select b.id, b.kind, b.title, b.deleted_at, a.slug as area, a.name as area_name,
+      coalesce(c.name, b.payload->'collection'->>'name') as table_name,
+      jsonb_array_length(coalesce(b.payload->'records', '[]'::jsonb)) as count
+    from hord.bin b left join hord.areas a on a.id = b.area_id left join hord.collections c on c.id = b.collection_id
+    order by b.deleted_at desc limit 200`;
+}
+
+export async function restoreBin(id: string, who: Actor) {
+  if (!UUID_RE_BIN.test(String(id ?? ""))) throw new HordError("restore takes a bin id.");
+  const out = await sql.begin(async (tx: any) => {
+    const [b] = await tx`select * from hord.bin where id = ${id} for update`;
+    if (!b) throw new HordError("That's no longer in the bin.", "not_found");
+    const p = b.payload;
+    if (b.kind === "table") {
+      const col = p.collection;
+      const [clash] = await tx`select 1 from hord.collections where slug = ${col.slug}`;
+      const slug = clash ? `${col.slug}-${String(Date.now()).slice(-4)}` : col.slug;
+      await tx`insert into hord.collections (id, slug, name, description, schema, created_at, updated_at, icon, area_id, pinned, template)
+        select x.id, ${slug}, x.name, x.description, x.schema, x.created_at, x.updated_at, x.icon,
+          (select id from hord.areas where id = x.area_id), x.pinned, x.template
+        from jsonb_populate_record(null::hord.collections, ${tx.json(col)}) x`;
+      if (p.views?.length) await tx`insert into hord.views (id, collection_id, name, kind, config, position)
+        select x.id, x.collection_id, x.name, x.kind, x.config, x.position from jsonb_populate_recordset(null::hord.views, ${tx.json(p.views)}) x`;
+    } else if (b.collection_id) {
+      const [here] = await tx`select 1 from hord.collections where id = ${b.collection_id}`;
+      if (!here) throw new HordError("Its table is in the bin too. Restore the table first.");
+    }
+    // Rows come back in order, parents first; a page whose parent has gone lands at the top of its area,
+    // and a number taken since goes to the next free one.
+    for (const r of p.records ?? []) {
+      await tx`insert into hord.records (${tx(REC_COLS)})
+        select x.id, x.collection_id, x.title, x.props, x.body, x.created_at, x.updated_at, x.source_ref,
+          (select id from hord.areas where id = x.area_id),
+          (select id from hord.records where id = x.parent_id), x.pinned,
+          case when exists (select 1 from hord.records o where o.collection_id = x.collection_id and o.num = x.num) then null else x.num end,
+          x.icon
+        from jsonb_populate_record(null::hord.records, ${tx.json(r)}) x`;
+    }
+    await tx`delete from hord.bin where id = ${id}`;
+    return b;
+  });
+  const first = out.payload.records?.[0];
+  await logEvent(who, "restore", out.kind === "table" ? null : first?.id ?? null, out.collection_id ?? null, { bin: id, kind: out.kind, title: out.title });
+  return out.kind === "table"
+    ? { restored: "table", collection: (await getCollection(out.collection_id)).slug }
+    : { restored: out.kind, id: first?.id, collection: out.collection_id ? (await getCollection(out.collection_id)).slug : null };
+}
+const UUID_RE_BIN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
