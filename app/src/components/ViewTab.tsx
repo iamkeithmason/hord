@@ -4,6 +4,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
+import { columns } from "@/lib/model";
 import type { Collection, View } from "@/lib/types";
 import { Icon, viewIcon } from "./icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
@@ -62,6 +63,14 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onE
     catch { toast("This browser wouldn't copy. The link is in the address bar once the view is open."); }
   }
 
+  // Wrap every column of a table view at once, or put them all back to one line (HORD-99). Undo restores the list as it was.
+  const keys0: string[] = view.config?.wrap ?? [];
+  const cols = columns(col, view).map((p) => p.key);
+  const allWrap = cols.length > 0 && cols.every((k) => keys0.includes(k));
+  const wrapAll = () => run({ op: "update", view: view.id, wrap: allWrap ? null : cols },
+    () => [allWrap ? `Every column keeps to one line in ${view.name}.` : `Every column wraps in ${view.name}.`, view.id,
+      () => api("view", { collection: col.slug, op: "update", view: view.id, wrap: keys0.length ? keys0 : null })]);
+
   const show = (o: boolean) => { if (o) { setName(view.name); skip.current = false; } setOpen(o); };
   const label = viewIcon(view.kind);
 
@@ -80,6 +89,8 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onE
             onChange={(e) => setName(e.target.value)} onKeyDown={keys} onBlur={rename} />
         </div>
         <DropdownMenuItem id="view-menu-edit" onSelect={() => onSettings()}><Icon name="sliders-horizontal" />Table or board, grouping</DropdownMenuItem>
+        {view.kind === "table" && cols.length > 0 && <DropdownMenuItem id="view-menu-wrap" onSelect={() => wrapAll()}>
+          <Icon name={allWrap ? "text-align-justify" : "arrows-in-line-horizontal"} />{allWrap ? "Keep all to one line" : "Wrap all text"}</DropdownMenuItem>}
         <DropdownMenuItem id="view-menu-copy" onSelect={() => duplicate()}><Icon name="copy" />Duplicate</DropdownMenuItem>
         <DropdownMenuItem id="view-menu-link" onSelect={() => copyLink()}><Icon name="link" />Copy link</DropdownMenuItem>
         {onExport && <DropdownMenuItem id="view-menu-csv" onSelect={() => onExport()}><Icon name="download-simple" />Download as CSV</DropdownMenuItem>}
