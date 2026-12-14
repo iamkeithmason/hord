@@ -49,7 +49,16 @@ export class Saver {
   }
 }
 
+// A box grows to its text. HORD-106 (Keith, 14 Dec): measuring meant squashing the box to one line for a moment,
+// which shrank the panel or page around it, so the browser pulled the scroll back up and every keystroke in a long
+// text jumped to its top. Now every scroller around the box keeps its place while the box is measured.
 export function grow(t: HTMLTextAreaElement | null) {
   if (!t) return;
-  t.style.height = "auto"; t.style.height = `${t.scrollHeight + 2}px`;
+  const kept: [Element, number][] = [];
+  for (let e: Element | null = t.parentElement; e; e = e.parentElement) if (e.scrollTop) kept.push([e, e.scrollTop]);
+  const root = document.scrollingElement;
+  if (root && root.scrollTop && !kept.some(([e]) => e === root)) kept.push([root, root.scrollTop]);
+  t.style.height = "auto";
+  t.style.height = `${t.scrollHeight + 2}px`;
+  for (const [e, top] of kept) if (e.scrollTop !== top) e.scrollTop = top;
 }

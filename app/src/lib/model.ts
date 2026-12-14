@@ -4,7 +4,10 @@ import { dayNum, londonToday } from "./dates";
 
 export const propByKey = (c: Collection, k?: string) => c.schema.find((p) => p.key === k);
 export const statusProp = (c: Collection) => c.schema.find((p) => p.type === "status");
-export const groupProp = (c: Collection, v: View) => propByKey(c, v.config?.group_by) ?? statusProp(c);
+// A view groups by its group_by. With none set it falls back to the status, as views always have; a null means the
+// grouping was taken away (HORD-92), which a board can't do.
+export const groupProp = (c: Collection, v: View) =>
+  v.config?.group_by === null && v.kind !== "board" ? undefined : propByKey(c, v.config?.group_by ?? undefined) ?? statusProp(c);
 
 export const valueOf = (rec: Rec, p: PropDef): any => (p.type === "title" ? rec.title
   : p.type === "created_time" ? rec.created_at ?? rec.properties?.[p.name]

@@ -11,7 +11,7 @@ export interface Link { id: string; title: string }
 export interface View { id: string; name: string; kind: "table" | "board" | "calendar"; position?: number; config: ViewConfig }
 export interface ViewConfig {
   columns?: string[]; filter?: FilterItem[]; sort?: { key: string; dir?: string }[];
-  group_by?: string; group_order?: string[]; rank?: string;
+  group_by?: string | null; freeze_title?: boolean; group_order?: string[]; rank?: string;
   // A calendar view's date column (HORD-59): rows sit on the day it holds.
   date_by?: string;
   // How a row opens on a computer: a panel beside the table (the default since HORD-46, 10 Dec) or a dialog in the centre.

@@ -14,7 +14,7 @@ Checks, at 360, 390, 412 and 1280 px, light and dark:
   closed rows one tap away; autosave from the record sheet; Done; a new record; a deep link.
 Pages and areas: home is search first, with pinned and recent; areas in a sidebar from 900 px and a drawer
 on the phone; an area lists its tables and pages; a page reads in Newsreader, edits as markdown and autosaves;
-a new page is kept once it has a name.
+a new page is kept once anything is written, as New page until named (HORD-96).
 """
 import json, os, socket, subprocess, sys, threading, http.server, functools
 from pathlib import Path
@@ -256,7 +256,8 @@ FAKE = r"""
       const v = views.find((x) => x.id === b.view);
       const keep = v.config.group_by === b.group_by ? { group_order: v.config.group_order } : {};
       Object.assign(v, { name: b.name ?? v.name, kind: b.kind ?? v.kind, config: { ...v.config, ...cfg, ...(b.group_by !== undefined ? keep : {}) } });
-      if (b.group_by === null || b.group_by === "") delete v.config.group_by;
+      if (b.group_by === null || b.group_by === "") { v.config.group_by = null; delete v.config.group_order; } // HORD-92: kept as an explicit none
+      if (b.freeze_title !== undefined) { if (b.freeze_title) v.config.freeze_title = true; else delete v.config.freeze_title; }
       if (b.open_as === "side" || b.open_as === null) delete v.config.open_as;
       return v;
     }
@@ -455,7 +456,11 @@ def run():
                 if w < 900:
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 400")
                     x = page.evaluate("document.querySelector('a.tl').getBoundingClientRect().left")
-                    check(abs(x) < 20, f"{label}: the Action column stays pinned when swiped ({round(x)})")
+                    check(x < -100, f"{label}: the Action column swipes away with the rest unless the view keeps it (HORD-101) ({round(x)})")
+                    page.evaluate("document.querySelector('.grid').setAttribute('data-freeze', '')")
+                    x = page.evaluate("document.querySelector('a.tl').getBoundingClientRect().left")
+                    check(abs(x) < 20, f"{label}: a view that keeps it pins the Action column when swiped ({round(x)})")
+                    page.evaluate("document.querySelector('.grid').removeAttribute('data-freeze')")
                     page.evaluate("document.querySelector('.grid-wrap').scrollLeft = 0")
                 st = page.evaluate("(() => { const r = document.querySelector('#col-icon .st').getBoundingClientRect(); return r.width * r.height; })()")
                 check(st > 50, f"{label}: the collection icon draws")
@@ -481,7 +486,7 @@ def run():
                     page.wait_for_function(f"document.querySelectorAll('main .tr.row').length === {before}")
                     # The title's icon buttons and the view tools share one size and one right edge.
                     rows = page.evaluate("""(() => { const r = (sel) => [...document.querySelectorAll(sel)].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.right)]; });
-                      return [r('#pin-btn, #move-btn'), r('.views .view-tool')]; })()""")
+                      return [r('#pin-btn, #move-btn'), r('.views .view-tool:not(.chips-tool.set)')]; })()""")
                     check(rows[0] and rows[1] and rows[0][-1] == rows[1][-1] and {w for w, _ in rows[0] + rows[1]} == {rows[0][0][0]}, f"{label}: the two rows of icons line up ({rows})")
                 if w == 1280 and scheme == "light":
                     # HORD-20: the stone opens the picker; a word narrows it; a tap sets it.
@@ -599,6 +604,8 @@ def run():
                         check(items[0].startswith("New row in"), f"{label}: the + offers a new row first ({items})")
                         page.click("#add-default")
                     page.wait_for_selector("#sheet-title")
+                    page.wait_for_timeout(200)
+                    check(page.evaluate("document.activeElement.id") == "sheet-title", f"{label}: a new row starts in its title (HORD-102)")
                     page.fill("#sheet-title", "Try the new board on the phone")
                     page.locator("#sheet-title").blur()
                     page.wait_for_selector("#saved:text('Kept.')")
@@ -608,6 +615,25 @@ def run():
                     page.wait_for_selector("#sheet", state="hidden")
                     page.wait_for_selector(".tr.row:has-text('Try the new board')")
                     check(True, f"{label}: the new record shows in the list")
+                    # HORD-96: a new row with text but no name is kept as "New row", not lost when left.
+                    page.click("#add" if w >= 900 else "#bar-add")
+                    if page.locator("#add-menu").count(): page.click("#add-default")
+                    page.wait_for_selector("#sheet #body")
+                    page.fill("#sheet #body", "Half a thought, written before the name\n" + "\n".join(f"Line {i} of a long body that goes on" for i in range(80)))
+                    # HORD-106: typing in a long body keeps the scroll where it was (it jumped to the top on every keystroke).
+                    sc = "(() => { let e = document.getElementById('body'); while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e || document.scrollingElement; })()"
+                    page.evaluate(f"{sc}.scrollTop = 1200")
+                    bx = page.locator("#sheet #body").bounding_box()
+                    page.mouse.click(bx["x"] + bx["width"] / 2, 500)
+                    before = page.evaluate(f"{sc}.scrollTop")
+                    page.keyboard.type("abc"); page.keyboard.press("Enter"); page.keyboard.type("more")
+                    after = page.evaluate(f"{sc}.scrollTop")
+                    check(before > 600 and abs(after - before) < 40, f"{label}: typing in a long body keeps its place ({before} -> {after})")
+                    page.locator("#sheet .sheet-bar .icon-btn").first.click()
+                    page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'create').length >= 2")
+                    made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"][-1]["records"][0]
+                    check(made["title"] == "New row" and made["body"].startswith("Half a thought"), f"{label}: a row with no name is kept as New row ({made['title']})")
+                    page.wait_for_selector("#sheet", state="hidden")
 
                     # Deep link.
                     page.goto(base + "/r/" + rid(1))
@@ -659,9 +685,12 @@ def run():
                 check(order[:2] == ["home-areas", "recent"], f"{label}: Recent across the Hord sits right under the areas ({order})")
                 pk = page.locator("#parked")
                 check(pk.locator(".shelf-k").inner_text() == "10 open · 2 doing · 3 waiting" and pk.locator(".item-card").count() == 8
-                      and pk.locator(".item-card .t").first.inner_text() in ("Build the table view", "Rewrite the onboarding screen copy with a much longer title that has to wrap over several lines on a small phone")
+                      and pk.locator(".item-card .t").all_inner_texts()[:6] == ["File the autumn receipts", "Send the revised quote to the bakery",
+                          "Read chapter four of the grammar and note the new endings", "Build the table view", "Collect three reference maps for the coast",
+                          "Rewrite the onboarding screen copy with a much longer title that has to wrap over several lines on a small phone"]
+                      and "over" in pk.locator(".item-card").first.inner_text()
                       and pk.locator(".shelf-more[href='/c/parked-actions']").count() == 1,
-                      f"{label}: Parked actions shows its open actions under the areas, Doing first, with counts and a way into the table")
+                      f"{label}: Parked actions shows its open actions under the areas by due date, overdue first, then Doing (HORD-94), with counts and a way into the table")
                 check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and page.locator("#recent .rc", has_text="Row in Parked actions").count() == 1,
                       f"{label}: Recent says what changed, and shows a row as a row")
                 check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
@@ -817,7 +846,8 @@ def run():
                     page.click("#tree-btn")
                     page.wait_for_selector("#tree")
                     check(page.locator("#tree-btn").count() == 0, f"{label}: one fold control at a time")
-                    page.click("#area-switch")
+                    check(page.get_attribute("#area-go", "href") == "/a/work", f"{label}: the area's name in the trail goes to the area (HORD-88)")
+                    page.click("#area-switch-btn")
                     page.wait_for_selector("#area-menu")
                     check(page.locator("#area-menu a", has_text="Lurûn").count() == 1, f"{label}: the area switcher lists the areas")
                     names = page.eval_on_selector_all("#area-menu [role=menuitem]", "els => els.map(e => e.textContent)")
@@ -855,11 +885,16 @@ def run():
                     check(items == ["New page", "New table"], f"{label}: in an area the + offers New page and New table ({items})")
                     page.click("#add-default")
                     page.wait_for_selector("#page-title")
-                    page.fill("#page-title", "Notes on the second lesson")
-                    page.locator("#page-title").blur()
+                    # HORD-96: text written before the name keeps the page, called New page until it has one.
+                    page.fill("#page-body", "A first line")
+                    page.locator("#page-body").blur()
                     page.wait_for_selector("#saved:text('Kept.')")
                     made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create_page"]
-                    check(made and made[-1]["area"] == "work" and made[-1]["title"] == "Notes on the second lesson", f"{label}: a new page is kept in its area")
+                    check(made and made[-1]["area"] == "work" and made[-1]["title"] == "New page", f"{label}: a new page with text but no name is kept in its area as New page")
+                    page.fill("#page-title", "Notes on the second lesson")
+                    page.locator("#page-title").blur()
+                    page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update' && c.title === 'Notes on the second lesson')")
+                    check(True, f"{label}: then its name keeps")
                     check("/r/" in page.url, f"{label}: a new page gets its address once kept")
                     page.fill("#page-body", "# Heading\\n\\nSome *thoughts*.")
                     page.locator("#page-body").blur()
@@ -1899,6 +1934,26 @@ def run():
             check(set(opts) <= {"project", "status"}, f"{label}: a board groups only by a column with options ({opts})")
             page.click('#view-sheet .type-opt:has-text("Table")')
             page.select_option("#view-group", "status")
+            page.click("#view-save")
+            page.wait_for_selector("#view-sheet", state="detached")
+            page.wait_for_function("[...document.querySelectorAll('main .grp .gh h2')].some((e) => e.textContent === 'Doing')")
+            # HORD-92: taking the grouping away keeps; the table reads as one list. HORD-101: the title column can be kept in place.
+            page.click("#view-edit")
+            page.wait_for_selector("#view-sheet #view-name")
+            check(page.input_value("#view-group") == "status" and not page.is_checked("#view-freeze"), f"{label}: the sheet shows the grouping in use, and the title column not kept in place")
+            page.select_option("#view-group", "")
+            page.check("#view-freeze")
+            page.click("#view-save")
+            page.wait_for_selector("#view-sheet", state="detached")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+            page.wait_for_function("document.querySelectorAll('main .gh').length === 0")
+            check(sent.get("group_by") is None and sent.get("freeze_title") is True and page.locator("main .grid[data-freeze]").count() == 1,
+                  f"{label}: No grouping saves and shows one list without headings; the title column keeps its place ({sent.get('group_by')}, {sent.get('freeze_title')})")
+            page.click("#view-edit")
+            page.wait_for_selector("#view-sheet #view-name")
+            check(page.input_value("#view-group") == "", f"{label}: the sheet says No grouping once it's gone")
+            page.select_option("#view-group", "status")
+            page.uncheck("#view-freeze")
             page.click("#view-save")
             page.wait_for_selector("#view-sheet", state="detached")
             page.wait_for_function("[...document.querySelectorAll('main .grp .gh h2')].some((e) => e.textContent === 'Doing')")

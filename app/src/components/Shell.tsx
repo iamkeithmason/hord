@@ -18,15 +18,18 @@ export interface Here { area?: string | null; collection?: string | null; id?: s
 // The + (HORD-38): one action goes straight there; several open a small menu with the screen's own first,
 // so Enter takes it. Shared by the header and the phone's bottom bar.
 function AddButton({ head, onAdd, trigger, side = "bottom" }: { head: Head; onAdd: () => void; trigger: ReactElement<{ onClick?: () => void }>; side?: "top" | "bottom" }) {
+  // HORD-102: once a choice is made, the menu doesn't hand focus back to the +, so a new row's title keeps it.
+  const chose = useRef(false);
   if (!head.add) return trigger;
   if (!head.more?.length) return cloneElement(trigger, { onClick: onAdd });
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(o) => { if (o) chose.current = false; }}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent id="add-menu" side={side} align="end">
-        <DropdownMenuItem id="add-default" onSelect={onAdd}><Icon name={head.add.icon ?? "plus"} />{head.add.label}</DropdownMenuItem>
+      <DropdownMenuContent id="add-menu" side={side} align="end"
+        onCloseAutoFocus={(e) => { if (chose.current) e.preventDefault(); }}>
+        <DropdownMenuItem id="add-default" onSelect={() => { chose.current = true; onAdd(); }}><Icon name={head.add.icon ?? "plus"} />{head.add.label}</DropdownMenuItem>
         <DropdownMenuSeparator />
-        {head.more.map((m) => <DropdownMenuItem key={m.id} id={m.id} onSelect={m.run}><Icon name={m.icon} />{m.label}</DropdownMenuItem>)}
+        {head.more.map((m) => <DropdownMenuItem key={m.id} id={m.id} onSelect={() => { chose.current = true; m.run(); }}><Icon name={m.icon} />{m.label}</DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -58,13 +61,16 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
       <nav className="trail" id="trail" aria-label="Where you are">
         <A href="/" className="wordmark" aria-label="Hord, home"><img src="/icons/emblem.svg" alt="" />Hord</A>
         <span className="sep" aria-hidden="true">/</span>
+        {/* HORD-88: a split button, as GitHub's and Supabase's are. The name goes to the area; the caret opens the switcher. */}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className="switch" id="area-switch">
+          <span className="switch" id="area-switch">
+            <A href={area ? `/a/${area.slug}` : "/"} className="switch-go" id="area-go" aria-current={here.home || (area && path === `/a/${area.slug}`) ? "page" : undefined}>
               {area ? <><Gem slugs={slugs} slug={area.slug} /><span className="lbl">{area.name}</span></> : <span className="lbl">{here.home ? "All areas" : "Across areas"}</span>}
-              <Icon name="caret-down" className="caret" solid />
-            </button>
-          </DropdownMenuTrigger>
+            </A>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="switch-more" id="area-switch-btn" aria-label="Switch area"><Icon name="caret-down" className="caret" solid /></button>
+            </DropdownMenuTrigger>
+          </span>
           <DropdownMenuContent id="area-menu">
             <DropdownMenuItem asChild><A href="/" aria-current={here.home ? "true" : undefined}><Icon name="house" /><span className="lbl">All areas</span>{here.home && <Icon name="check" className="tick" />}</A></DropdownMenuItem>
             <DropdownMenuSeparator />

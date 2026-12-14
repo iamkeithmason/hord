@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { areaOf, collectionOf, HIDDEN, useApp } from "@/lib/app";
-import { age } from "@/lib/dates";
+import { age, duePhrase } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Rec, Shelf } from "@/lib/types";
 import { mentionsToPlain } from "@/lib/mentions";
@@ -189,7 +189,9 @@ function Recent({ items, slugs, names }: { items: Item[]; slugs: string[]; names
 
 // Parked actions (Keith, 10 Dec, 23:44): the table outside the areas that park-this fills and the Monday briefing reads
 // lost its place when home went wide. Its open actions come back as a shelf under the areas: what is being done first,
-// then what was touched last, with how many are open and waiting, and the way into the whole table.
+// then what was touched last, with how many are open and waiting, and the way into the whole table. HORD-94 (Keith,
+// 11 Dec): they come in order of due date, overdue first, so the shelf reads as what to do next; undated ones follow,
+// what is being done first, then what was touched last.
 export const PARKED = "parked-actions";
 const PARKED_CARDS = 8;
 
@@ -209,13 +211,15 @@ function Parked() {
   const st = (r: Rec) => String(r.properties.Status ?? "");
   const waiting = rows.filter((r) => st(r) === "Waiting").length;
   const doing = rows.filter((r) => st(r) === "Doing");
-  const shown = [...doing, ...rows.filter((r) => st(r) !== "Doing")].slice(0, PARKED_CARDS);
+  const due = (r: Rec) => String(r.properties.Due ?? "").slice(0, 10);
+  const dated = rows.filter(due).sort((a, b) => due(a).localeCompare(due(b)));
+  const shown = [...dated, ...doing.filter((r) => !due(r)), ...rows.filter((r) => st(r) !== "Doing" && !due(r))].slice(0, PARKED_CARDS);
   const items: Item[] = shown.map((r) => {
     const touched = r.properties["Last touched"] ?? r.updated_at ?? "";
     return {
       kind: "row", id: r.id, title: r.title, icon: null, updated_at: touched,
       excerpt: mentionsToPlain(String(r.properties["Resume note"] ?? "")).split("\n").filter((l) => l && !l.startsWith("Find it:")).join(" "),
-      where: [r.properties.Project, st(r) !== "Parked" && st(r), touched && age(touched)].filter(Boolean).join(" · ") || null,
+      where: [r.properties.Project, st(r) !== "Parked" && st(r), due(r) ? duePhrase(due(r)).text : touched && age(touched)].filter(Boolean).join(" · ") || null,
     };
   });
   const meta = [`${total} open`, doing.length && `${doing.length} doing`, waiting && `${waiting} waiting`].filter(Boolean).join(" · ");
