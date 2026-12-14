@@ -22,6 +22,8 @@ import { Icon } from "@/components/icons";
 import { isMissing, Missing } from "@/screens/Missing";
 import { ShelfScreen } from "@/screens/ShelfScreen";
 import { BinScreen } from "@/screens/BinScreen";
+import { ClipScreen } from "@/screens/ClipScreen";
+import { prefill } from "@/lib/clipper";
 import { Palette, Shortcuts } from "@/components/Palette";
 
 type Base =
@@ -31,7 +33,8 @@ type Base =
   | { kind: "page"; page: Rec; isNew?: boolean; key: string }
   | { kind: "missing"; what?: string }
   | { kind: "shelf"; key: string }
-  | { kind: "bin" };
+  | { kind: "bin" }
+  | { kind: "clip" };
 
 const here = () => location.pathname + location.search;
 
@@ -165,6 +168,7 @@ export default function App() {
       if ((m = p.match(/^\/c\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "collection", slug: m[1] }); return; }
       if ((m = p.match(/^\/a\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "area", slug: m[1] }); return; }
       if (p === "/bin") { setSheet(null); setBase({ kind: "bin" }); return; }
+      if (p === "/clip") { setSheet(null); setBase({ kind: "clip" }); return; }
       if ((m = p.match(/^\/s\/(.+)$/))) { setSheet(null); setBase({ kind: "shelf", key: decodeURIComponent(m[1]) }); return; }
       if (p === "/new-page") {
         const parent = url.searchParams.get("parent");
@@ -176,12 +180,16 @@ export default function App() {
         return;
       }
       if (p === "/r/new") {
-        const slug = base?.kind === "collection" ? base.slug : local.get("collection") ?? "parked-actions";
+        // ?in=<table> and values (HORD-70): the clipper opens a New row already filled in from a shop page.
+        const into = url.searchParams.get("in");
+        const slug = into && /^[a-z0-9-]+$/.test(into) ? into : base?.kind === "collection" ? base.slug : local.get("collection") ?? "parked-actions";
         const col = await collection(slug);
         const sp = col.schema.find((x) => x.type === "status");
         const first = sp?.options?.find((o) => o.group === "todo") ?? sp?.options?.[0];
+        const given = into ? prefill(col, url.searchParams) : null;
         if (base?.kind !== "collection" || base.slug !== slug) setBase({ kind: "collection", slug });
-        setSheet({ col, rec: { id: null as unknown as string, collection: slug, title: "", properties: first && sp ? { [sp.name]: first.name } : {}, body: col.template ?? "" } });
+        setSheet({ col, rec: { id: null as unknown as string, collection: slug, title: given?.title ?? "",
+          properties: { ...(first && sp ? { [sp.name]: first.name } : {}), ...(given?.properties ?? {}) }, body: col.template ?? "", ...(given ? { clipped: true } : {}) } });
         return;
       }
       if ((m = p.match(/^\/r\/([0-9a-f-]{36})$/i))) {
@@ -237,6 +245,7 @@ export default function App() {
   else if (base?.kind === "area") screen = <AreaScreen key={base.slug} slug={base.slug} />;
   else if (base?.kind === "shelf") screen = <ShelfScreen key={base.key} shelfKey={base.key} />;
   else if (base?.kind === "bin") screen = <BinScreen key={path} />;
+  else if (base?.kind === "clip") screen = <ClipScreen />;
   else if (base?.kind === "missing") screen = <Missing key={path} what={base.what} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;
 

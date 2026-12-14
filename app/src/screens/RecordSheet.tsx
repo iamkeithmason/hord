@@ -58,6 +58,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   const state = useRef({ id: first.id, rec: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const [clipKept, setClipKept] = useState(false); // HORD-70: the clipped row has been kept (by its button or an edit)
   const editing = useRef(0); // long fields open for editing: Esc then cancels the edit, not the row
 
   const saver = useMemo(() => new Saver(
@@ -67,7 +68,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
         const props = { ...s.rec.properties, ...(patch.properties ?? {}) };
         const clean = Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null && v !== ""));
         const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title: named(patch.title ?? s.rec.title), properties: clean, body: patch.body ?? s.rec.body ?? "" }] });
-        s.id = made.id; s.rec = made;
+        s.id = made.id; s.rec = made; setClipKept(true);
         history.replaceState({}, "", `/r/${made.id}`);
         rowChanged(made, true);
       } else {
@@ -127,6 +128,13 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
   });
+
+  // HORD-70: a row filled in by the clipper is kept by a press, not by arriving: the name goes in, the rest with it.
+  async function keepClip() {
+    saver.change("title", titleRef.current?.value.trim() || NEW_ROW, 0);
+    await saver.flush();
+    if (state.current.id) { setClipKept(true); toast(`Kept in ${col.name}.`); }
+  }
 
   async function close() {
     if (!state.current.id && saver.patch && !wrote(saver.patch)) saver.drop(); // a new record with nothing in it is simply dropped
@@ -257,6 +265,11 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={!first.id && rec.title === NEW_ROW ? "" : rec.title}
         aria-label={col.schema.find((p) => p.type === "title")?.name ?? "Title"} placeholder={rec.id ? undefined : "What's worth keeping?"}
         onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
+      {/* HORD-70: up top, so the check and the keep are one glance. */}
+      {!rec.id && first.clipped && !clipKept && <div className="clip-keep" id="clip-keep">
+        <p className="note">Filled in from the page you were on. Check it, then keep it. Closing without keeping drops it.</p>
+        <button type="button" className="primary" id="clip-keep-btn" onClick={keepClip}><Icon name="check" />Keep in {col.name}</button>
+      </div>}
       {lay(filled)}
       {empty.length > 0 && (
         <Collapsible open={showEmpty} onOpenChange={setShowEmpty} className="props-fold">
@@ -278,7 +291,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
             <Button key={o.name} variant={i === 0 ? "default" : "secondary"} onClick={() => setStatus(sp, o.name, `Kept. Marked ${o.name}.`, true)}>{o.name}</Button>
           ))}
       </div>}
-      {!rec.id && <p className="note">It's kept as soon as you write anything. With no name it's called {NEW_ROW}.</p>}
+      {!rec.id && !first.clipped && <p className="note">It's kept as soon as you write anything. With no name it's called {NEW_ROW}.</p>}
     </div>
   );
 

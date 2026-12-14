@@ -626,6 +626,15 @@ button.hit:disabled { cursor: default; }
 /* ---------- Area: its tables and pages, each a quiet row ---------- */
 /* Nothing kept here: the plain line and the two ways back. */
 .missing p { font: var(--t-body); color: var(--mute); margin: var(--sp-4) 0 var(--sp-10); }
+/* HORD-70: the clipper's page. The button is the bookmarklet itself, dragged to the bookmarks bar. */
+.clip { max-width: calc(16 * var(--sp-20)); }
+.clip p { font: var(--t-body); margin: var(--sp-4) 0 var(--sp-8); }
+.clip p.w { color: var(--mute); }
+.clip .list-h { margin-top: var(--sp-12); }
+.clip-btn { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); padding: 0 var(--sp-8) 0 var(--sp-6); border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); font: var(--t-body-strong); text-decoration: none; cursor: grab; }
+.clip-steps { margin: 0; padding-left: var(--sp-10); display: grid; gap: var(--sp-4); font: var(--t-body); }
+.clip-keep { display: grid; gap: var(--sp-4); justify-items: start; }
+.clip-keep .primary { display: inline-flex; align-items: center; gap: var(--sp-3); }
 .missing-ways { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-4); }
 .missing-ways a { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); padding: 0 var(--sp-8) 0 var(--sp-6); border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body-strong); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .missing-ways a:hover { background: var(--field-strong); } }
