@@ -443,10 +443,11 @@ export async function pageOut(r: any) {
 
 // HORD-12: pages and rows whose text links here (/r/<id>), newest first. Worked out on read, so
 // nothing is stored and a removed link drops out at once.
+// Pages and rows whose text links here: an @-mention (HORD-85) or any /r/ link, in the body or a long text property.
 export async function linkedFrom(id: string) {
   const rows = await sql`select r.id, r.title, r.icon, r.collection_id, c.name as collection_name, a.name as area_name
     from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
-    where r.id <> ${id} and position(${"/r/" + id} in coalesce(r.body, '')) > 0
+    where r.id <> ${id} and (r.body like ${"%/r/" + id + "%"} or r.props::text like ${"%/r/" + id + "%"})
     order by r.updated_at desc limit 20`;
   return rows.map((x: any) => ({
     id: x.id, title: x.title, icon: x.icon ?? null,

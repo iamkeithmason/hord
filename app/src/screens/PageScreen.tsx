@@ -18,6 +18,7 @@ import { TopBar } from "@/components/TopBar";
 import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
 import { ImageInsert } from "@/components/ImageInsert";
+import { TextAssist } from "@/components/TextAssist";
 import { mdImg } from "@/components/Md";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
@@ -152,6 +153,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
             <div className="page-tools" role="toolbar" aria-label="Add to the page"><ImageInsert box={bodyRef} fresh={() => !touched.current} /></div>
             <textarea ref={bodyRef} className="body-in field" id="page-body" aria-label="Page text, in markdown" placeholder="Write in markdown" defaultValue={page.body ?? ""} onPaste={pasteRich} onFocus={() => { touched.current = true; }}
               onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
+            <TextAssist box={bodyRef} self={page.id} embeds />
+            <p className="long-hint">Type @ to link a page or row, or / at the start of a line for headings, lists and more.</p>
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
           </div>
         ) : (

@@ -17,7 +17,8 @@ import type { Collection, Link, PropDef, Rec } from "@/lib/types";
 import { rollupText } from "@/lib/calc";
 import { links, RelationList, toggled } from "@/components/RelationPicker";
 import { useWide } from "@/lib/wide";
-import { Icon, Pill, Stone } from "@/components/icons";
+import { Icon, PageMark, Pill, Stone } from "@/components/icons";
+import { TextAssist } from "@/components/TextAssist";
 import { Md } from "@/components/Md";
 import { DayPicker, OptionList } from "@/components/Pickers";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -215,7 +216,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
         onInput={(e) => { const t = e.currentTarget.value; saver.change(`p.${p.key}`, t === "" ? null : Number(t), 1200); }} onBlur={() => saver.flush()} /></div>;
     }
     if (p.type === "url" || p.type === "image") return <UrlProp key={p.key} p={p} v={v} saver={saver} />;
-    return <LongText key={p.key} id={id} label={p.name} icon={p.icon} value={v ?? ""} editing={editing}
+    return <LongText key={p.key} id={id} label={p.name} icon={p.icon} value={v ?? ""} editing={editing} self={rec.id}
       onChange={(t) => saver.change(`p.${p.key}`, t || null, 1200)} onLeave={() => saver.flush()} />;
   };
   // Short properties sit together as rows; each long one takes the full width below them.
@@ -282,7 +283,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       )}
       {times.length > 0 && <p className="row-times" id="row-times">{times.join(" · ")}</p>}
       <hr className="row-rule" />
-      <LongText id="body" label="Text" hideLabel value={rec.body ?? ""} editing={editing} startOpen={!rec.id} reading
+      <LongText id="body" label="Text" hideLabel value={rec.body ?? ""} editing={editing} self={rec.id} startOpen={!rec.id} reading
         onChange={(t) => saver.change("body", t, 1500)} onLeave={() => saver.flush()} />
       {sp && <div className="closers">
         {isClosed
@@ -291,6 +292,13 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
             <Button key={o.name} variant={i === 0 ? "default" : "secondary"} onClick={() => setStatus(sp, o.name, `Kept. Marked ${o.name}.`, true)}>{o.name}</Button>
           ))}
       </div>}
+      {/* HORD-85: pages and rows whose text links here (an @-mention or any /r/ link). */}
+      {rec.id && !!rec.linked_from?.length && (
+        <section className="inside" id="row-linked-from" aria-label="Linked from"><h2 className="list-h">Linked from</h2><ul className="list">{rec.linked_from.map((k) => (
+          <li key={k.id}><A className="hit" href={`/r/${k.id}`}>{k.kind === "page" ? <PageMark icon={k.icon} /> : <Stone name={k.icon ?? undefined} />}<span className="tx"><span className="t">{k.title}</span>
+            {k.where && <span className="w">{k.where}</span>}</span></A></li>
+        ))}</ul></section>
+      )}
       {!rec.id && !first.clipped && <p className="note">It's kept as soon as you write anything. With no name it's called {NEW_ROW}.</p>}
     </div>
   );
@@ -323,9 +331,9 @@ function PropName({ p }: { p: PropDef }) {
   return <>{p.icon && <Icon name={p.icon} className="pk-ic" />}{p.name}</>;
 }
 
-function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabel, startOpen, reading }: {
+function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabel, startOpen, reading, self }: {
   id: string; label: string; icon?: string; value: string; onChange: (t: string) => void; onLeave: () => void;
-  editing: { current: number }; hideLabel?: boolean; startOpen?: boolean; reading?: boolean;
+  editing: { current: number }; hideLabel?: boolean; startOpen?: boolean; reading?: boolean; self?: string | null;
 }) {
   const [open, setOpen] = useState(!!startOpen);
   const [text, setText] = useState(value);
@@ -362,7 +370,8 @@ function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabe
             if (text !== before.current) { setText(before.current); onChange(before.current); }
             leave();
           }} />
-        <span className="long-hint" aria-hidden="true">Markdown. Shows formatted when you leave the box. Esc to cancel.</span>
+        <TextAssist box={box} self={self} />
+        <span className="long-hint" aria-hidden="true">Markdown. @ links a page or row; / at a line's start adds a heading or list. Shows formatted when you leave the box. Esc to cancel.</span>
       </> : text.trim()
         ? <div className={`long-v${reading ? " reading" : ""}`} id={`${id}-read`}
           onClick={(e) => { if (!(e.target as HTMLElement).closest("a") && !getSelection()?.toString()) start(); }}>

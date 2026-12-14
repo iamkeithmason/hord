@@ -5,7 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, binCollection, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, getCollection, getViews, importRecords, listCollections,
+  Actor, binCollection, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord, withLinks,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
@@ -38,7 +38,8 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     const { record, collection } = await fetchRecord(b.id);
     if (!collection) return pageOut(record);
     const [linked] = await withLinks([record], collection);
-    return { ...recordOut(linked, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at };
+    return { ...recordOut(linked, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at,
+      linked_from: await linkedFrom(record.id) }; // HORD-85: rows list what links to them too
   },
   outline: async () => outline(),
   area: async (b) => areaIndex(b),
