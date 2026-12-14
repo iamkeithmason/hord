@@ -5,11 +5,17 @@ import remarkGfm from "remark-gfm";
 import { A, internalPath } from "@/lib/nav";
 import { mentionsToMarkdown } from "@/lib/mentions";
 import { rehypeLines } from "@/lib/anchor";
+import { Picture } from "./GalleryView";
+
+// A picture in the text comes from its link alone, asked without a referrer; one that won't load shows a quiet mark.
+export const mdImg = ({ src, alt }: { src?: string | unknown; alt?: string }) =>
+  typeof src === "string" && src ? <Picture src={src} alt={alt ?? ""} className="md-img" /> : null;
 
 export function Md({ text, className }: { text: string; className?: string }) {
   return (
     <div className={className}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeLines]} components={{
+        img: mdImg,
         a: ({ href, children }) => {
           const inside = href ? internalPath(href) : null;
           return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
