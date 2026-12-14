@@ -16,7 +16,7 @@ Pages and areas: home is search first, with pinned and recent; areas in a sideba
 on the phone; an area lists its tables and pages; a page reads in Newsreader, edits as markdown and autosaves;
 a new page is kept once anything is written, as New page until named (HORD-96).
 """
-import json, os, socket, subprocess, sys, threading, http.server, functools
+import json, os, socket, subprocess, sys, threading, http.server, functools, re, urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -1247,6 +1247,68 @@ def run():
                 page.locator(".agenda-day .card").first.click()
                 page.wait_for_url("**/r/*")
                 check(True, f"{label}: a row opens from the agenda")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-70: the Gift wishlist clipper. A bookmarklet reads a shop page in the browser and opens a filled-in New row.
+        shop_ld = """<html><head><title>Lantern | Shop</title><link rel="canonical" href="https://shop.test/p/lantern">
+          <meta property="og:title" content="Not this name"><meta property="og:image" content="https://shop.test/og.jpg">
+          <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Shop"},
+          {"@type":["Product"],"name":"Brass hand lantern","image":["/img/lantern.jpg"],"offers":{"@type":"Offer","price":"24.50","priceCurrency":"GBP"}}]}</script>
+          </head><body>Lantern</body></html>"""
+        shop_og = """<html><head><title>Fallback title</title><meta property="og:title" content="Linen apron">
+          <meta property="product:price:amount" content="1,299.00"><meta name="twitter:image" content="https://cdn.shop.test/apron.png">
+          </head><body><span itemprop="price">£9</span></body></html>"""
+        for w in (1280, 390):
+            label = f"{w} clipper"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            ctx.route("https://shop.test/**", lambda r: r.fulfill(status=200, content_type="text/html",
+                      body=shop_ld if "/lantern" in r.request.url else shop_og))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/clip")
+            page.wait_for_selector("#clipper[href^='javascript:']")
+            href = page.get_attribute("#clipper", "href")
+            check(page.locator("#clipper-copy").count() == 1, f"{label}: the clipper page offers the code to copy for an iPad")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"clip-{w}.png"))
+            code = urllib.parse.unquote(href[len("javascript:"):])
+            run_clip = "code => { const got = []; window.open = (u) => { got.push(u); return {}; }; (0, eval)(code); return got; }"
+            page.goto("https://shop.test/p/lantern?ref=ad")
+            got = page.evaluate(run_clip, code)
+            q = urllib.parse.urlparse(got[0]) if got else None
+            a = dict(urllib.parse.parse_qsl(q.query)) if q else {}
+            check(q and f"{q.scheme}://{q.netloc}" == base and q.path == "/r/new", f"{label}: the clipper opens Hord's New row ({got})")
+            check(a.get("in") == "gift-wishlist" and a.get("title") == "Brass hand lantern" and a.get("price") == "24.5"
+                  and a.get("image") == "https://shop.test/img/lantern.jpg" and a.get("link") == "https://shop.test/p/lantern"
+                  and re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.get("added", "")), f"{label}: a shop's product data gives name, price, picture and link ({a})")
+            page.goto("https://shop.test/p/apron")
+            got = page.evaluate(run_clip, code)
+            a = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(got[0]).query)) if got else {}
+            check(a.get("title") == "Linen apron" and a.get("price") == "1299" and a.get("image") == "https://cdn.shop.test/apron.png"
+                  and a.get("link") == "https://shop.test/p/apron", f"{label}: without product data it reads the page's tags ({a})")
+            # The New row opens filled in, and is kept only when Keith presses Keep.
+            fill = "/r/new?in=parked-actions&title=Brass%20hand%20lantern&pomodoros=24.5&chat_link=https%3A%2F%2Fshop.test%2Fp%2Flantern&due=2026-12-14&bogus=x&project=Nowhere"
+            page.goto(base + fill)
+            page.wait_for_selector("#clip-keep")
+            check(page.input_value("#sheet-title") == "Brass hand lantern", f"{label}: the name comes in as the row's title")
+            check(page.locator("#p-pomodoros").count() == 1 and page.locator("#p-chat_link").count() == 1, f"{label}: the given values fill their properties")
+            check(not [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"], f"{label}: nothing is kept on arrival")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"clip-row-{w}.png"))
+            page.click("#sheet-close")
+            page.wait_for_selector("#sheet", state="detached")
+            check(not [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"], f"{label}: closing without keeping drops it")
+            page.goto(base + fill)
+            page.wait_for_selector("#clip-keep-btn")
+            page.click("#clip-keep-btn")
+            page.wait_for_selector("#clip-keep", state="detached")
+            made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"]
+            rec = made[-1]["records"][0] if made else {}
+            props = rec.get("properties", {})
+            check(rec.get("title") == "Brass hand lantern" and props.get("Pomodoros") == 24.5 and props.get("Chat link") == "https://shop.test/p/lantern"
+                  and props.get("Due") == "2026-12-14" and "Project" not in props and made[-1]["collection"] == "parked-actions",
+                  f"{label}: Keep keeps the row with what came in, and drops what doesn't fit ({rec})")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-22: a gallery view. Rows as masonry cards led by the picture their image column links to; Hord keeps only links.
