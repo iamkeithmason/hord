@@ -692,6 +692,17 @@ button.hit:disabled { cursor: default; }
 .page-edit { display: grid; gap: 10px; }
 .page-edit .title-in { font: var(--t-display); }
 .page-edit .body-in { font: var(--t-mono); min-height: 50vh; }
+/* HORD-87: tools over the page's text; the Image button opens a small form beside it. */
+.page-tools { display: flex; gap: var(--sp-2); }
+.tool-btn { min-height: var(--tap); font: var(--t-label); padding: 0 var(--sp-4); }
+.img-pop { width: calc(8 * var(--sp-20)); max-width: calc(100vw - 2 * var(--sp-8)); max-height: var(--radix-popover-content-available-height); overflow-y: auto; padding: var(--sp-6); }
+.img-form { display: grid; gap: var(--sp-4); }
+.img-form .field { display: grid; gap: var(--sp-2); }
+.img-form .k { font: var(--t-label); color: var(--mute); }
+.img-form .w { margin: 0; font: var(--t-caption); color: var(--mute); }
+.img-form .primary:disabled { opacity: .5; }
+.img-peek { display: block; max-width: 100%; max-height: calc(4 * var(--sp-20)); border-radius: var(--r-sm); object-fit: contain; justify-self: start; }
+.md-img { display: block; max-width: 100%; height: auto; border-radius: var(--r-sm); }
 .inside { margin-top: var(--sp-16); }
 .meta { font: var(--t-caption); color: var(--mute); margin-top: var(--sp-12); }
 }

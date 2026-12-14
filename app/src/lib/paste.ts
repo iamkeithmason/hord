@@ -165,11 +165,14 @@ export function pasteRich(e: ClipboardEvent<HTMLTextAreaElement>) {
   const plain = e.clipboardData.getData("text/plain");
   if (!md || md === plain.trim()) return;
   e.preventDefault();
-  const t = e.currentTarget;
+  insertAtCaret(e.currentTarget, md);
+}
+
+/** Puts text where the caret is in a textarea, on the undo stack, firing input so autosave and growing see it. */
+export function insertAtCaret(t: HTMLTextAreaElement, text: string) {
   t.focus();
-  // insertText keeps the paste on the undo stack and fires input, so autosave sees it.
-  if (!document.execCommand("insertText", false, md)) {
-    t.setRangeText(md, t.selectionStart, t.selectionEnd, "end");
+  if (!document.execCommand("insertText", false, text)) {
+    t.setRangeText(text, t.selectionStart, t.selectionEnd, "end");
     t.dispatchEvent(new Event("input", { bubbles: true }));
   }
 }

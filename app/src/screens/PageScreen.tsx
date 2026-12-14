@@ -17,6 +17,8 @@ import { IconSheet } from "@/components/IconSheet";
 import { TopBar } from "@/components/TopBar";
 import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
+import { ImageInsert } from "@/components/ImageInsert";
+import { mdImg } from "@/components/Md";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
 
@@ -147,6 +149,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           <div className="page-edit">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
+            <div className="page-tools" role="toolbar" aria-label="Add to the page"><ImageInsert box={bodyRef} fresh={() => !touched.current} /></div>
             <textarea ref={bodyRef} className="body-in field" id="page-body" aria-label="Page text, in markdown" placeholder="Write in markdown" defaultValue={page.body ?? ""} onPaste={pasteRich} onFocus={() => { touched.current = true; }}
               onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
@@ -167,6 +170,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
                     }
                     return <p>{children}</p>;
                   },
+                  img: mdImg,
                   a: ({ href, children }) => {
                     const inside = href ? internalPath(href) : null;
                     return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;

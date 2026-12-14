@@ -974,9 +974,33 @@ def run():
                       const e = new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true });
                       t.dispatchEvent(e); return e.defaultPrevented; }""")
                     check(plain is False, f"{label}: plain text paste is left to the browser")
+                    # HORD-87: the Image button takes a picture's address and drops it in at the caret, in a paragraph of its own.
+                    page.evaluate("() => { const t = document.querySelector('#page-body'); t.focus(); t.setSelectionRange(9, 9); }")
+                    page.click("#image-btn")
+                    page.wait_for_selector("#image-pop")
+                    check(page.is_disabled("#image-add"), f"{label}: Add picture waits for an address")
+                    page.fill("#image-url", "not a link")
+                    check(page.is_disabled("#image-add"), f"{label}: Add picture needs a web address")
+                    page.fill("#image-url", base + "/icon-512.png")
+                    page.fill("#image-alt", "The [hoard] lantern")
+                    page.wait_for_function("document.querySelector('#image-pop img.img-peek')?.complete")
+                    check(page.get_attribute("#image-pop img.img-peek", "referrerpolicy") == "no-referrer", f"{label}: the form shows the picture before adding it")
+                    if w == 1280: page.screenshot(path=str(SHOTS / f"image-insert-{w}.png"))
+                    page.click("#image-add")
+                    page.wait_for_selector("#image-pop", state="detached")
+                    body = page.input_value("#page-body")
+                    pic = f"![The hoard lantern]({base}/icon-512.png)"
+                    check(body == "# Heading\n\n" + pic + "\n\n" + want[len("# Heading"):], f"{label}: the picture goes in at the caret on its own line ({body[:80]!r})")
+                    page.locator("#page-body").blur()
+                    page.wait_for_selector("#saved:text('Kept.')")
+                    upd = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"]
+                    check(upd and pic in upd[-1].get("body", ""), f"{label}: the added picture autosaves")
                     check(page.inner_text("#edit-btn").strip() == "Done", f"{label}: while writing, the toggle says Done")
                     page.click("#edit-btn")
                     page.wait_for_selector("#reading em:text('thoughts')")
+                    page.wait_for_function("document.querySelector('#reading img.md-img')?.complete")
+                    check(page.get_attribute("#reading img.md-img", "alt") == "The hoard lantern" and page.get_attribute("#reading img.md-img", "referrerpolicy") == "no-referrer",
+                          f"{label}: reading shows the picture, described, asked without a referrer")
                     check(page.inner_text("#edit-btn").strip() == "Edit", f"{label}: while reading, the toggle says Edit")
                     check(True, f"{label}: Read shows the page as written")
                     # Move the new page to another area; the trail follows.
