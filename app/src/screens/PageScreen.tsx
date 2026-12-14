@@ -1,6 +1,7 @@
 // A standalone page: read in Newsreader; Edit turns it into plain markdown that autosaves.
 import { pasteRich } from "../lib/paste";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { caretAnchor, rehypeLines, restoreAnchor, type Anchor } from "@/lib/anchor";
 import ReactMarkdown from "react-markdown";
 import { mentionsToMarkdown } from "@/lib/mentions";
 import remarkGfm from "remark-gfm";
@@ -32,6 +33,13 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const state = useRef({ id: first.id as string | null, page: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  // HORD-112: where the caret was in the body, so the formatted text comes back at the same place.
+  const touched = useRef(false), anchor = useRef<Anchor | null>(null);
+  useLayoutEffect(() => {
+    if (editing || !anchor.current) return;
+    restoreAnchor(document.getElementById("reading"), anchor.current);
+    anchor.current = null;
+  }, [editing]);
   const area = areaOf(outline, page.area);
   // A page begun here and kept as "New page" (HORD-96) still shows an empty name box, so typing names it.
   const unnamed = !first.id && page.title === "New page";
@@ -74,7 +82,11 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   }, []);
 
   async function toggleEdit() {
-    if (editing) { await saver.flush(); if (saver.patch) return; }
+    if (editing) {
+      await saver.flush(); if (saver.patch) return;
+      anchor.current = touched.current ? caretAnchor(bodyRef.current) : null;
+      touched.current = false;
+    }
     setEditing(!editing);
   }
 
@@ -118,7 +130,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           <div className="page-edit">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
-            <textarea ref={bodyRef} className="body-in field" id="page-body" aria-label="Page text, in markdown" placeholder="Write in markdown" defaultValue={page.body ?? ""} onPaste={pasteRich}
+            <textarea ref={bodyRef} className="body-in field" id="page-body" aria-label="Page text, in markdown" placeholder="Write in markdown" defaultValue={page.body ?? ""} onPaste={pasteRich} onFocus={() => { touched.current = true; }}
               onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
           </div>
@@ -127,7 +139,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
             <h1 className="page-title" id="page-title-read">{page.title}</h1>
             <div className="reading" id="reading">
               {page.body?.trim()
-                ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+                ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeLines]} components={{
                   // A line that is only a link to a table shows the table itself (HORD-26 step 4).
                   p: ({ node, children }) => {
                     const kids = (node?.children ?? []).filter((k: any) => !(k.type === "text" && !String(k.value).trim()));

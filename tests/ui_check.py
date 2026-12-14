@@ -629,6 +629,14 @@ def run():
                     page.keyboard.type("abc"); page.keyboard.press("Enter"); page.keyboard.type("more")
                     after = page.evaluate(f"{sc}.scrollTop")
                     check(before > 600 and abs(after - before) < 40, f"{label}: typing in a long body keeps its place ({before} -> {after})")
+                    # HORD-112: leaving the box shows the text formatted with the edited line where the caret was.
+                    cy = page.evaluate("(() => { const t = document.getElementById('body'); const m = document.createElement('div'); const s = getComputedStyle(t); for (const k of ['boxSizing','width','font','letterSpacing','lineHeight','padding','border']) m.style[k] = s[k]; Object.assign(m.style, {position:'absolute', visibility:'hidden', whiteSpace:'pre-wrap', overflowWrap:'break-word'}); m.textContent = t.value.slice(0, t.selectionStart); const k = document.createElement('span'); k.textContent = '|'; m.appendChild(k); document.body.appendChild(m); const y = t.getBoundingClientRect().top + k.offsetTop; m.remove(); return y; })()")
+                    page.evaluate("document.getElementById('body').blur()")
+                    page.wait_for_selector("#body-read")
+                    ry = page.evaluate("(() => { const w = document.createTreeWalker(document.getElementById('body-read'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const i = n.data.indexOf('more'); if (i >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 4); return r.getBoundingClientRect().top; } } return null; })()")
+                    check(ry is not None and abs(ry - cy) < 40, f"{label}: leaving the box keeps the edited line in view where it was ({cy:.0f} -> {ry})")
+                    page.click("#body-read")
+                    page.wait_for_selector("#sheet #body")
                     page.locator("#sheet .sheet-bar .icon-btn").first.click()
                     page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'create').length >= 2")
                     made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"][-1]["records"][0]
