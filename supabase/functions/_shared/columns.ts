@@ -485,7 +485,9 @@ function viewShape(schema: PropDef[], args: any, current: any) {
     }
   }
   if (args.group_by !== undefined) {
-    if (args.group_by === null || args.group_by === "") { delete cfg.group_by; delete cfg.group_order; }
+    // HORD-92: "no grouping" is kept as an explicit null. A table view with no group_by at all still groups by its
+    // status, as it always has, so only a null says the grouping was taken away.
+    if (args.group_by === null || args.group_by === "") { cfg.group_by = null; delete cfg.group_order; }
     else {
       const g = findProp(schema, args.group_by);
       if (UNGROUPABLE.includes(g.type)) throw new HordError(`Every row has its own ${g.name}, so it can't group them. Pick another column.`);
@@ -502,6 +504,10 @@ function viewShape(schema: PropDef[], args: any, current: any) {
       if (d.type !== "date") throw new HordError(`A calendar places rows by a date column; ${d.name} isn't one.`);
       cfg.date_by = d.key;
     }
+  }
+  // HORD-101: a table view may keep its title column in place while the rest swipe sideways. Off unless asked.
+  if (args.freeze_title !== undefined) {
+    if (args.freeze_title === true) cfg.freeze_title = true; else delete cfg.freeze_title;
   }
   // How a row opens on a computer (HORD-46): beside the table by default; a view may ask for the centre instead.
   if (args.open_as !== undefined) {
@@ -524,7 +530,7 @@ function boardCheck(schema: PropDef[], kind: string, cfg: any) {
 
 export async function editView(args: {
   collection?: string; op?: string; view?: string; name?: string; kind?: string;
-  filter?: unknown; sort?: unknown; group_by?: string | null; open_as?: string | null; date_by?: string | null; config?: unknown; position?: number;
+  filter?: unknown; sort?: unknown; group_by?: string | null; freeze_title?: boolean | null; open_as?: string | null; date_by?: string | null; config?: unknown; position?: number;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const views = await getViews(c.id);

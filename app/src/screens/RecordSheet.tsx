@@ -24,6 +24,13 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
+// HORD-96 (Keith, 11 Dec): a row half written and then left was lost, because it was only kept once it had a name.
+// Now anything written keeps it, and a row with no name is called "New row" until it gets one.
+export const NEW_ROW = "New row";
+const named = (t: string | undefined) => (t ?? "").trim() ? t! : NEW_ROW;
+const hasValue = (v: unknown) => v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length);
+export const wrote = (p: Patch) => !!(p.title ?? "").trim() || !!(p.body ?? "").trim() || Object.values(p.properties ?? {}).some(hasValue);
+
 export type RowMode = "panel" | "centre" | "phone";
 
 // How this table's rows open here: its current view decides on a computer (side unless it asks for the centre).
@@ -56,12 +63,12 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       if (!s.id) {
         const props = { ...s.rec.properties, ...(patch.properties ?? {}) };
         const clean = Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null && v !== ""));
-        const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title: patch.title ?? s.rec.title, properties: clean, body: patch.body ?? s.rec.body ?? "" }] });
+        const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title: named(patch.title ?? s.rec.title), properties: clean, body: patch.body ?? s.rec.body ?? "" }] });
         s.id = made.id; s.rec = made;
         history.replaceState({}, "", `/r/${made.id}`);
         rowChanged(made, true);
       } else {
-        s.rec = await api<Rec>("update", { id: s.id, ...patch });
+        s.rec = await api<Rec>("update", { id: s.id, ...patch, ...(patch.title !== undefined ? { title: named(patch.title) } : {}) });
         rowChanged(s.rec);
       }
       // Worked-out values (a product, a short id) change on the server: show the new ones.
@@ -70,7 +77,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       }
     },
     (text, err) => setSaved({ text, err }),
-    (patch) => !!state.current.id || !!(patch.title ?? state.current.rec.title).trim(), // a new record is kept once it has a name
+    (patch) => !!state.current.id || wrote(patch), // a new record is kept as soon as anything is written in it (HORD-96)
     (e) => { if (e instanceof SignedOut) { onSignedOut(); return true; } return false; },
   ), []);
 
@@ -119,7 +126,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   });
 
   async function close() {
-    if (!state.current.id && saver.patch && !(saver.patch.title ?? "").trim()) saver.drop(); // an unnamed new record is simply dropped
+    if (!state.current.id && saver.patch && !wrote(saver.patch)) saver.drop(); // a new record with nothing in it is simply dropped
     await saver.flush();
     if (saver.patch && !confirm("This change hasn't been kept yet. Close anyway?")) return;
     onClose(saver.kept, col.slug, state.current.id);
@@ -244,7 +251,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     <div className="sheet-body" key={rec.id ?? "new"} ref={boxRef}>
       <p className="row-crumb"><Stone name={col.icon} /><span>{col.name}</span>
         {shortId && rec.properties?.[shortId.name] && <><span aria-hidden="true">·</span><span id={`p-${shortId.key}`}>{rec.properties[shortId.name]}</span></>}</p>
-      <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={rec.title}
+      <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={!first.id && rec.title === NEW_ROW ? "" : rec.title}
         aria-label={col.schema.find((p) => p.type === "title")?.name ?? "Title"} placeholder={rec.id ? undefined : "What's worth keeping?"}
         onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
       {lay(filled)}
@@ -268,7 +275,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
             <Button key={o.name} variant={i === 0 ? "default" : "secondary"} onClick={() => setStatus(sp, o.name, `Kept. Marked ${o.name}.`, true)}>{o.name}</Button>
           ))}
       </div>}
-      {!rec.id && <p className="note">It's kept as soon as it has a name.</p>}
+      {!rec.id && <p className="note">It's kept as soon as you write anything. With no name it's called {NEW_ROW}.</p>}
     </div>
   );
 
@@ -284,7 +291,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   return (
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
       <SheetContent side={mode === "centre" ? "centre" : "right"} id="sheet" overlayClassName="sheet-scrim" aria-describedby={undefined}
-        onOpenAutoFocus={(e) => { if (rec.id) e.preventDefault(); }}
+        onOpenAutoFocus={(e) => { e.preventDefault(); if (!rec.id) titleRef.current?.focus(); }} /* a new row starts in its title (HORD-102) */
         onEscapeKeyDown={(e) => { if (editing.current) e.preventDefault(); }}>
         <SheetTitle className="sr-only">{rec.title || "New record"}</SheetTitle>
         {bar}{body}

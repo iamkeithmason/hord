@@ -66,9 +66,10 @@ function draw(cut: Cut, more: number): { lines: string[]; clip?: string } {
       return { lines: out };
     }
     case "fan": {
-      const out: string[] = [];
-      for (let k = 1; k <= R + 1; k++) { const r = (46 * k) / (R + 1); out.push(`M${f(50 - r)} 92A${f(r)} ${f(r)} 0 0 1 ${f(50 + r)} 92`); }
-      out.push(...radials(50, 92, 46, 12 + more * 4, 180, 180), line([4, 92], [96, 92]));
+      // A half circle, its flat edge at 73 so the shape sits in the middle of its box (HORD-93; it sat on the floor).
+      const out: string[] = [], B = 73;
+      for (let k = 1; k <= R + 1; k++) { const r = (46 * k) / (R + 1); out.push(`M${f(50 - r)} ${B}A${f(r)} ${f(r)} 0 0 1 ${f(50 + r)} ${B}`); }
+      out.push(...radials(50, B, 46, 12 + more * 4, 180, 180), line([4, B], [96, B]));
       return { lines: out };
     }
     case "pear": {
@@ -116,7 +117,7 @@ function small(cut: Cut): { lines: string[]; clip?: string } {
       const box = (h: number, r: number) => `M${f(50 - h + r)} ${f(50 - h)}H${f(50 + h - r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 + h)} ${f(50 - h + r)}V${f(50 + h - r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 + h - r)} ${f(50 + h)}H${f(50 - h + r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 - h)} ${f(50 + h - r)}V${f(50 - h + r)}A${f(r)} ${f(r)} 0 0 1 ${f(50 - h + r)} ${f(50 - h)}Z`;
       return { lines: [box(42, 16), box(20, 8)] };
     }
-    case "fan": return { lines: ["M6 86A44 44 0 0 1 94 86", "M28 86A22 22 0 0 1 72 86", line([4, 86], [96, 86]), ...radials(50, 86, 44, 4, 180 + 36, 180)] };
+    case "fan": return { lines: ["M6 72A44 44 0 0 1 94 72", "M28 72A22 22 0 0 1 72 72", line([4, 72], [96, 72]), ...radials(50, 72, 44, 4, 180 + 36, 180)] }; // centred, HORD-93
     case "pear": {
       const pear = (s2: number) => { const P = (x: number, y: number) => `${f(50 + (x - 50) * s2)} ${f(70 + (y - 70) * s2)}`, r = f(26 * s2);
         return `M${P(50, 6)}C${P(62, 26)} ${P(76, 42)} ${P(76, 64)}A${r} ${r} 0 0 1 ${P(24, 64)}C${P(24, 42)} ${P(38, 26)} ${P(50, 6)}Z`; };

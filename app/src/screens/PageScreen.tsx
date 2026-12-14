@@ -17,6 +17,9 @@ import { MoveSheet } from "@/components/MoveSheet";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
 
+// HORD-96: a page with text but no name is kept as "New page" rather than lost.
+const named = (t: string | undefined) => (t ?? "").trim() ? t! : "New page";
+
 export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec; isNew?: boolean; onSignedOut: () => void }) {
   const { outline, refreshOutline, toast, fail } = useApp();
   const { go } = useNav();
@@ -29,24 +32,26 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const area = areaOf(outline, page.area);
+  // A page begun here and kept as "New page" (HORD-96) still shows an empty name box, so typing names it.
+  const unnamed = !first.id && page.title === "New page";
 
   const saver = useMemo(() => new Saver(
     async (patch: Patch) => {
       const s = state.current;
       let out: PageRec;
       if (!s.id) {
-        out = await api<PageRec>("create_page", { area: s.page.area, parent: s.page.parent?.id ?? undefined, title: patch.title ?? s.page.title, body: patch.body ?? s.page.body ?? "" });
+        out = await api<PageRec>("create_page", { area: s.page.area, parent: s.page.parent?.id ?? undefined, title: named(patch.title ?? s.page.title), body: patch.body ?? s.page.body ?? "" });
         s.id = out.id;
         history.replaceState({}, "", `/r/${out.id}`);
       } else {
-        out = await api<PageRec>("update", { id: s.id, ...patch });
+        out = await api<PageRec>("update", { id: s.id, ...patch, ...(patch.title !== undefined ? { title: named(patch.title) } : {}) });
       }
       s.page = { ...s.page, ...out };
       setPage(s.page);
       if (patch.title !== undefined || !first.id) refreshOutline().catch(() => {});
     },
     (text, err) => setSaved({ text, err }),
-    (patch) => !!state.current.id || !!(patch.title ?? "").trim(), // a new page is kept once it has a name
+    (patch) => !!state.current.id || !!(patch.title ?? "").trim() || !!(patch.body ?? "").trim(), // kept as soon as anything is written (HORD-96)
     (e) => { if (e instanceof SignedOut) { onSignedOut(); return true; } return false; },
   ), []);
 
@@ -110,11 +115,11 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
             : <button type="button" id="page-icon" className="add-icon"><Icon name="smiley" />Add icon</button>} />}
         {editing ? (
           <div className="page-edit">
-            <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={page.title}
+            <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
             <textarea ref={bodyRef} className="body-in field" id="page-body" aria-label="Page text, in markdown" placeholder="Write in markdown" defaultValue={page.body ?? ""}
               onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
-            {!page.id && <p className="note">It's kept as soon as it has a name.</p>}
+            {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
           </div>
         ) : (
           <article>

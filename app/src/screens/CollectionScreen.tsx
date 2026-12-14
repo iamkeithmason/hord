@@ -136,6 +136,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [closedNext, setClosedNext] = useState<number | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [find, setFind] = useState<string | null>(null); // null: the find box is shut
+  // HORD-91: the filter and sort chips show or hide from a toggle beside the view tools, remembered per table on this device.
+  const [chipsOn, setChipsOn] = useState(() => local.get(`chips.${slug}`) !== "0");
+  useEffect(() => { setChipsOn(local.get(`chips.${slug}`) !== "0"); }, [slug]);
+  const toggleChips = () => { const on = !chipsOn; setChipsOn(on); local.set(`chips.${slug}`, on ? "1" : "0"); };
   const [rowMenu, setRowMenu] = useState<string | null>(null); // the row whose menu is open (HORD-54)
   // Ticked rows (HORD-58): while any are ticked, the bulk bar takes the view toolbar's place.
   const [picked, setPicked] = useState<string[]>([]);
@@ -342,8 +346,19 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => { e.stopPropagation(); if (view.config?.widths?.[p.key]) keepWidth(p.key, null); }} />
   );
+  // HORD-90: the header's tickbox ticks every row shown, or clears them once all are ticked.
+  const tickAll = () => {
+    const list = shownIds();
+    const all = list.length > 0 && list.every((id) => picked.includes(id));
+    return (
+      <label className="row-tick"><input type="checkbox" id="tick-all" tabIndex={-1} checked={all} aria-label={all ? "Clear the ticks" : "Tick every row shown"}
+        ref={(el) => { if (el) el.indeterminate = !all && picked.length > 0; }}
+        onChange={() => { setPicked(all ? [] : list); anchor.current = null; }} /></label>
+    );
+  };
   const colHead = (p: PropDef, extra = "") => wide ? (
-    <ColumnMenu key={p.key} col={col} view={view} prop={p} order={order} extra={extra} onChanged={columnsChanged} openSheet={editColumn} onDropOn={dropColumn} handle={handle(p)} />
+    <ColumnMenu key={p.key} col={col} view={view} prop={p} order={order} extra={extra} onChanged={columnsChanged} openSheet={editColumn} onDropOn={dropColumn}
+      handle={p.type === "title" ? <>{handle(p)}{tickAll()}</> : handle(p)} />
   ) : (
     <span key={p.key} className={`td colh${extra}`} role="columnheader">
       <button type="button" aria-label={`${p.name}, column options`} onClick={() => editColumn({ kind: "edit", prop: p })}><span className="lbl">{p.name}</span></button>
@@ -352,6 +367,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const gp = groupProp(col, view);
   const gs: RowGroup[] = rows ? [...groups(col, view, seen(rows)!), ...(showClosed && closed ? closedGroups(col, seen(closed)!) : [])]
     .filter((g) => !words.length || g.rows.length) : [];
+  const heads = !!gp || gs.length > 1; // an ungrouped view (HORD-92) reads as one list, with no heading
   const found = words.length ? gs.reduce((n, g) => n + g.rows.length, 0) : null;
   // Tick a row; Shift ticks every row between it and the last one ticked, in the order shown (HORD-58).
   const shownIds = () => gs.filter((g) => !folded.includes(g.name)).flatMap((g) => g.rows.map((r) => r.id));
@@ -536,7 +552,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   const table = (
     <div className="grid-wrap" ref={wrapRef} onScroll={edge}>
-      <div className="grid" role="table" aria-label={col.name} data-picking={picked.length ? "" : undefined} style={{ ["--nc" as string]: cols.length,
+      <div className="grid" role="table" aria-label={col.name} data-picking={picked.length ? "" : undefined} data-freeze={view.config?.freeze_title ? "" : undefined} style={{ ["--nc" as string]: cols.length,
         ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={tableKeys}>
         <div className="tr th" role="row">
           {titleProp ? colHead(titleProp, " t") : <span className="td t" role="columnheader">Title</span>}
@@ -545,8 +561,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         </div>
         {gs.map((g) => (
           <section key={g.name} className="grp" role="rowgroup" aria-label={g.name}>
-            {groupHead(g, true)}
-            {folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
+            {heads && groupHead(g, true)}
+            {heads && folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
               <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}${rowMenu === rec.id ? " menu" : ""}${picked.includes(rec.id) ? " picked" : ""}`} role="row"
                 aria-selected={picked.length ? picked.includes(rec.id) : undefined}
                 onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable]")) return; e.preventDefault(); setRowMenu(rec.id); }}>
@@ -557,7 +573,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
                   onSelect={view.kind === "board" ? undefined : () => tickRow(rec.id, false, true)} /></span>
               </div>
             )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
-            {!folded.includes(g.name) && !words.length && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
+            {!(heads && folded.includes(g.name)) && !words.length && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
           </section>
         ))}
         {/* HORD-57: a footer of calculations, one per column, worked out from the rows this view shows. */}
@@ -616,6 +632,13 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             <ViewTab key={v.id} col={col} view={v} current={v.id === view.id} onPick={() => pickView(v)} onChanged={columnsChanged} onSettings={() => setViewOpen("edit")} onExport={exportView} />
           ))}
           <span className="view-tools">
+          {view.id !== "all" && (() => {
+            const n = (view.config?.filter?.length ?? 0) + (view.config?.sort?.length ?? 0);
+            const what = `${n ? `${n} ${n === 1 ? "filter or sort" : "filters and sorts"}` : "Filters and sorts"}`;
+            return <Tip label={chipsOn ? "Hide filters and sorts" : "Show filters and sorts"}><button type="button" className={`view-tool chips-tool${n ? " set" : ""}`} id="chips-toggle"
+              aria-label={`${what}, ${chipsOn ? "shown" : "hidden"}`} aria-pressed={chipsOn} onClick={toggleChips}>
+              <Icon name="funnel-simple" />{n > 0 && <span className="tool-n">{n}</span>}</button></Tip>;
+          })()}
           {find === null
             ? <Tip label="Find in this view"><button ref={findBtn} type="button" className="view-tool" id="find-btn" aria-label={`Find in ${view.name}`} onClick={() => setFind("")}><Icon name="magnifying-glass" /></button></Tip>
             : <span className="find-box"><Icon name="magnifying-glass" />
@@ -628,7 +651,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {view.id !== "all" && <Tip label="View settings"><button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, layout, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button></Tip>}
           </span>
         </nav>
-        {view.id !== "all" && <ViewChips col={col} view={view} onChanged={columnsChanged} />}</>
+        {view.id !== "all" && chipsOn && <ViewChips col={col} view={view} onChanged={columnsChanged} />}</>
       }>
         <h1 className="title-h"><IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
           onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))}

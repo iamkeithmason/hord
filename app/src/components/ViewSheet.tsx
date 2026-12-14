@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
-import { canGroup } from "@/lib/model";
+import { canGroup, groupProp } from "@/lib/model";
 import type { Collection, View } from "@/lib/types";
 import { Icon, viewIcon } from "./icons";
 import { Button } from "./ui/button";
@@ -17,6 +17,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   const [kind, setKind] = useState<View["kind"]>("table");
   const [dateBy, setDateBy] = useState("");
   const [groupBy, setGroupBy] = useState("");
+  const [freeze, setFreeze] = useState(false);
   const [busy, setBusy] = useState(false);
   const groupable = kind === "calendar" ? [] : col.schema.filter((p) => canGroup(p, kind));
   const dated = col.schema.filter((p) => p.type === "date");
@@ -28,7 +29,9 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
     const cfg = view?.config ?? {};
     setName(view?.name ?? (col.views.some((v) => v.name === "Table") ? `View ${col.views.length + 1}` : "Table"));
     setKind(view?.kind ?? "table");
-    setGroupBy(cfg.group_by ?? "");
+    // What the view groups by now, which may be its status without a group_by set (HORD-92: it showed "No grouping").
+    setGroupBy(view ? groupProp(col, view)?.key ?? "" : "");
+    setFreeze(!!cfg.freeze_title);
     setDateBy(cfg.date_by ?? "");
     setBusy(false);
   }, [open, view]);
@@ -42,7 +45,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
     try {
       const body = kind === "calendar"
         ? { collection: col.slug, name: name.trim(), kind, date_by: date }
-        : { collection: col.slug, name: name.trim(), kind, group_by: group || (kind === "board" ? groupable[0]?.key : null) };
+        : { collection: col.slug, name: name.trim(), kind, group_by: group || (kind === "board" ? groupable[0]?.key : null), ...(kind === "table" ? { freeze_title: freeze } : {}) };
       const out = await api<View>("view", view ? { op: "update", view: view.id, ...body } : { op: "create", ...body });
       await onSaved(out.id);
       onOpenChange(false);
@@ -81,6 +84,8 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
                   {kind === "table" && <option value="">No grouping</option>}
                   {groupable.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
                 </select></label>}
+          {kind === "table" && <label className="check-field"><input type="checkbox" id="view-freeze" checked={freeze} onChange={(e) => setFreeze(e.target.checked)} />
+            Keep the title column in place when the table swipes sideways</label>}
 
           <div className="actions"><Button type="submit" id="view-save" disabled={busy || !name.trim()}>{view ? "Save view" : "Add view"}</Button></div>
           {view && <p className="w">Filter and order rows from the chips under the views; show or hide columns from Properties.</p>}
