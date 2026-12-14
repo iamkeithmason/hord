@@ -901,6 +901,28 @@ def run():
                     page.wait_for_selector("#saved:text('Kept.')")
                     upd = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"]
                     check(upd and upd[-1].get("body") == "# Heading\\n\\nSome *thoughts*.", f"{label}: page text autosaves")
+                    # HORD-107: HTML on the clipboard pastes as markdown, at the cursor, and autosaves.
+                    pasted = page.evaluate("""() => {
+                      const t = document.querySelector('#page-body'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+                      const d = new DataTransfer();
+                      d.setData('text/html', '<meta charset=utf-8><h2>From the web</h2><p>A <strong>bold</strong> and <em>quiet</em> line with <a href="https://example.com/a b">a link</a>.<br>Next line.</p><ul><li>One</li><li>Two<ul><li>Two and a half</li></ul></li></ul><ol start="3"><li>Third</li></ol><blockquote><p>Said once.</p></blockquote><p><img src="https://img.test/x.png" alt="A view"><img src="data:image/png;base64,AA"></p><p><span style="font-weight:700">Docs bold</span> <code>a_b</code></p><table><tr><th>Week</th><th>Topic</th></tr><tr><td>1</td><td>Framing</td></tr></table><script>x</script>');
+                      d.setData('text/plain', 'From the web');
+                      t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+                      return t.value; }""")
+                    want = ("# Heading\\n\\nSome *thoughts*.## From the web\n\nA **bold** and *quiet* line with [a link](https://example.com/a%20b).  \nNext line.\n\n"
+                            "- One\n- Two\n  - Two and a half\n\n3. Third\n\n> Said once.\n\n![A view](https://img.test/x.png)\n\n**Docs bold** `a_b`\n\n"
+                            "| Week | Topic |\n| --- | --- |\n| 1 | Framing |")
+                    check(pasted == want, f"{label}: a web page pastes as markdown ({pasted!r})")
+                    page.locator("#page-body").blur()
+                    page.wait_for_selector("#saved:text('Kept.')")
+                    upd = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"]
+                    check(upd and upd[-1].get("body") == want, f"{label}: pasted markdown autosaves")
+                    plain = page.evaluate("""() => {
+                      const t = document.querySelector('#page-body'); const before = t.value; t.focus();
+                      const d = new DataTransfer(); d.setData('text/plain', 'just text');
+                      const e = new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true });
+                      t.dispatchEvent(e); return e.defaultPrevented; }""")
+                    check(plain is False, f"{label}: plain text paste is left to the browser")
                     check(page.inner_text("#edit-btn").strip() == "Done", f"{label}: while writing, the toggle says Done")
                     page.click("#edit-btn")
                     page.wait_for_selector("#reading em:text('thoughts')")
