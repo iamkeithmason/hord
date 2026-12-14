@@ -20,7 +20,7 @@ A hoard for the things worth keeping: you anchor onto something and hold on to i
   3. One stone per cell: one thing per record, one value per field.
   4. Light from beneath: smiths set patterned gold foil behind each garnet; a record shows what it holds before its fields.
   5. Few colours: garnet and gold carry the meaning. Options in a table wear quiet earth tints as pills (rose, amber, moss, clay, plum, ochre, pine, stone), so a column scans at a glance (Keith, 9 Dec 2026). The text on a pill stays ink. No blue, because dark and royal blue belong to Stromata.
-  6. Garnet fills, it never writes: it is the stone in a record and the one primary button (+, the emblem's "add to the hoard"), always as a solid with light text on it (Keith, 9 Dec 2026). A group's heading is its option's pill alone, with no stone beside it (Keith, 9 Dec). Running text is never set in red: red-and-black rubrication belongs to the prayer book and the manuscript (Stromata, the Daily Office idea).
+  6. Garnet fills, it never writes: it is the stone in a record, the + button (the emblem's "add to the hoard") and every primary button, always as a solid with light text on it (Keith, 9 Dec 2026; every primary button, HORD-97, 11 Dec). A group's heading is its option's pill alone, with no stone beside it (Keith, 9 Dec). Running text is never set in red: red-and-black rubrication belongs to the prayer book and the manuscript (Stromata, the Daily Office idea).
   7. Ornament comes from disciplined repetition, never applied decoration.
 
 ## The scenes
@@ -76,7 +76,7 @@ Register guard: plain modern English. Old English lives in names only, never in 
 
 ### Principles
 
-1. **Setting over spreadsheet.** Records are set, not ruled: each sits beside its stone, groups sit in pale cool fields, and cells fit their content. No gridlines, no zebra striping, no borders around groups.
+1. **Setting over spreadsheet.** Records are set, not ruled: each sits beside its stone, groups sit in pale stone fields, and cells fit their content. No gridlines, no zebra striping, no borders around groups.
 2. **Stone before facets.** A record leads with what it holds (the image, the title, the price); fields come second. Use cards over rows wherever a collection allows.
 3. **Kept over captured.** Saving ends in a calm settling, not a celebration. No counts, badges or streaks demanding attention.
 4. **Growth over streaks.** The hoard shows what has accumulated over time, like a training log, and never nags for daily use.
@@ -88,7 +88,7 @@ Deep garnet with light coming up through it.
 
 The gold is the goldsmith's: worked metal, wire-thin cell walls, the gold of a buckle or a sword fitting made to be handled and used. Burnished, not polished. It is never the gold of leaf on a manuscript, a stained-glass window or an altar, which is Stromata's gold: sacred, flat and luminous.
 
-The ground is light. The emblem and brand imagery sit on a light ground, which sets Hord apart from Stromata's dark imagery; inside the app, light or dark follows the system setting, as Hopper does. The light ground is cool and clear, like daylight on a museum plinth, never warm cream, which drifts toward parchment. (proposed)
+The ground is light. The emblem and brand imagery sit on a light ground, which sets Hord apart from Stromata's dark imagery; inside the app, light or dark follows the system setting, as Hopper does. The light ground is warm daylight: a near-white with a trace of warmth (#fbfaf6) under brown-black ink (#332a21), so the earth tints and the garnet sit in their own light (Keith, 14 Dec 2026, HORD-97, superseding the cool ground). It stays near-white and never becomes cream, which drifts toward parchment: Hopper's paper (#F6EFE1) and the creams of AI brands are the line it doesn't cross.
 
 Nothing glossy or glassy in the modern sense.
 
@@ -122,13 +122,13 @@ Keith's rule: visual references are checked against his other projects so they d
 
 - **Hopper:** risograph printshop, playful. Hord is its older, quieter sibling, so it shouldn't share print textures.
 - **Paideia:** woodcut, acorn-adjacent. Avoid woodcut and nut or seed imagery.
-- **Stromata:** a patristics library, the closest neighbour, so the line needs to be sharpest here. Stromata's world is the scriptorium, the library and the illuminated manuscript: an antique book face (IM Fell), book covers for texts, lancet windows for authors, a parchment-style ground, dark imagery, dark and royal blue, and the gold of the illuminated page, the stained-glass window and the altar. Hord avoids all of these. Its gold is the goldsmith's, its ground is light and cool, its shapes are cut cells rather than pointed arches, and its world is the buried hoard rather than the library. (proposed: the cell-not-arch and cool-ground distinctions)
+- **Stromata:** a patristics library, the closest neighbour, so the line needs to be sharpest here. Stromata's world is the scriptorium, the library and the illuminated manuscript: an antique book face (IM Fell), book covers for texts, lancet windows for authors, a parchment-style ground, dark imagery, dark and royal blue, and the gold of the illuminated page, the stained-glass window and the altar. Hord avoids all of these. Its gold is the goldsmith's, its ground is near-white (warm daylight, never parchment), its shapes are cut cells rather than pointed arches, and its world is the buried hoard rather than the library. (proposed: the cell-not-arch distinction)
 - **Lurûn Chronicle:** the Beowulf, Silmarillion and KJV register. Keep Hord's sentences plain.
 - **Daily Office:** the Book of Common Prayer idea, whose natural treatment is red-and-black rubrication. Hord keeps garnet off its text. (proposed)
 
 ## Decided
 
-- **Direction:** Tinted bands (round two): groups in pale cool fields with no borders, records marked by a small garnet lozenge whose fill shows state, gold only in settings. Ring list's cleanliness is the standard to keep.
+- **Direction:** Tinted bands (round two): groups in pale fields with no borders, records marked by a small garnet lozenge whose fill shows state, gold only in settings. Ring list's cleanliness is the standard to keep.
 
 - **Hopper boundary:** Hopper keeps references with simple organisation; Hord keeps written and structured content to sort, filter and work with. This goes in the README.
 - **Sharing:** besides the AI, Hord's only sharing is read-only links to a view, such as a list of Christmas gift ideas.

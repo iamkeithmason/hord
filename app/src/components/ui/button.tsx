@@ -1,4 +1,4 @@
-// shadcn/ui Button, in Hord's theme: ink on the ground for the main action, pale fields for the rest.
+// shadcn/ui Button, in Hord's theme: garnet for the main action (HORD-97), pale fields for the rest.
 import * as React from "react";
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -9,7 +9,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground hover:bg-[var(--garnet-deep)]",
         secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
         ghost: "bg-transparent hover:bg-accent text-muted-foreground hover:text-foreground",
         link: "bg-transparent text-muted-foreground underline underline-offset-3",
