@@ -434,6 +434,23 @@ def build():
     if not (APP / "node_modules").exists(): subprocess.run(["npm", "ci"], cwd=APP, check=True)
     subprocess.run(["npm", "run", "build"], cwd=APP, check=True, stdout=subprocess.DEVNULL)
 
+def tiny_pdf(lines, title="", author=""):
+    """A one-page PDF whose text layer holds `lines` (y, text); no lines makes a page with no text, like a scan."""
+    ops = "".join(f"BT /F1 12 Tf 72 {y} Td ({t}) Tj ET\n" for y, t in lines)
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            f"<< /Length {len(ops)} >>\nstream\n{ops}endstream",
+            f"<< /Title ({title}) /Author ({author}) >>"]
+    out, offs = "%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out)); out += f"{i} 0 obj\n{o}\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{o:010d} 00000 n \n" for o in offs)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R /Info 6 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    return out.encode("latin-1")
+
+
 def run():
     build()
     base = serve()
@@ -636,7 +653,7 @@ def run():
                         page.click("#table-new-more")
                         page.wait_for_selector("#table-new-menu")
                         items = page.eval_on_selector_all("#table-new-menu [role=menuitem]", "els => els.map(e => e.textContent)")
-                        check(items[:2] == ["New row", "Row template"], f"{label}: New's menu offers a row and the row template ({items})")
+                        check(items[:3] == ["New row", "Row from a PDF", "Row template"], f"{label}: New's menu offers a row, a row from a PDF and the row template ({items})")
                         page.keyboard.press("Escape")
                         page.click("#table-new")
                     else:
@@ -1348,6 +1365,42 @@ def run():
             check(rec.get("title") == "Brass hand lantern" and props.get("Pomodoros") == 24.5 and props.get("Chat link") == "https://shop.test/p/lantern"
                   and props.get("Due") == "2026-12-14" and "Project" not in props and made[-1]["collection"] == "parked-actions",
                   f"{label}: Keep keeps the row with what came in, and drops what doesn't fit ({rec})")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-86: a row from a PDF's own text, read in the browser; only the text is kept, and only on Keep.
+        for w in (1280, 390):
+            label = f"{w} pdf"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("#pdf-file", state="attached")
+            if w >= 900:
+                page.click("#table-new-more")
+                check(page.locator("#new-pdf-item").count() == 1, f"{label}: New offers a row from a PDF")
+                page.keyboard.press("Escape")
+            pdf = tiny_pdf([(700, "The first line of a para-"), (686, "graph that runs on."), (640, "A second paragraph.")], title="On Hoards", author="A. Writer")
+            page.set_input_files("#pdf-file", files=[{"name": "on-hoards.pdf", "mimeType": "application/pdf", "buffer": pdf}])
+            page.wait_for_selector("#clip-keep", timeout=60000)
+            check(page.input_value("#sheet-title") == "On Hoards", f"{label}: the PDF's title names the row")
+            body = page.input_value("#body")
+            check(body == "The first line of a paragraph that runs on.\n\nA second paragraph.", f"{label}: its text becomes the body, in paragraphs ({body!r})")
+            check("on-hoards.pdf: 1 page" in page.inner_text("#clip-keep"), f"{label}: the sheet says what was read")
+            check(not [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"], f"{label}: nothing is kept until Keep")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"pdf-row-{w}.png"))
+            page.click("#clip-keep-btn")
+            page.wait_for_selector("#clip-keep", state="detached")
+            made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"]
+            rec = made[-1]["records"][0] if made else {}
+            check(rec.get("title") == "On Hoards" and rec.get("body", "").startswith("The first line"), f"{label}: Keep keeps the row with the text ({rec.get('title')!r})")
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("#pdf-file", state="attached")
+            page.set_input_files("#pdf-file", files=[{"name": "scan.pdf", "mimeType": "application/pdf", "buffer": tiny_pdf([])}])
+            page.wait_for_selector(".toast:has-text('no text in it')", timeout=60000)
+            check(page.locator("#sheet").count() == 0, f"{label}: a scan with no text says so and opens nothing")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-22: a gallery view. Rows as masonry cards led by the picture their image column links to; Hord keeps only links.
