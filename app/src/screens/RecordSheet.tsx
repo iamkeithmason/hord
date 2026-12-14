@@ -3,6 +3,7 @@
 // A view may ask for the centre instead (a dialog). On a phone it fills the screen. Every change autosaves.
 // Inside: the title wraps in full; short properties sit as rows, ICE on one line; long text reads as markdown in a
 // full-width block and turns into a growing box while edited; the body sits under a hairline in the reading face.
+import { pasteRich } from "../lib/paste";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -323,7 +324,7 @@ function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabe
         {icon && <Icon name={icon} className="pk-ic" />}{label}<Icon name="pencil-simple" /></button>}
       {open ? <>
         <textarea ref={box} id={id} className={reading ? "body-in" : "long-in"} aria-label={label} defaultValue={text}
-          placeholder={reading ? "Write in markdown" : "Empty"}
+          placeholder={reading ? "Write in markdown" : "Empty"} onPaste={pasteRich}
           onInput={(e) => { grow(e.currentTarget); setText(e.currentTarget.value); onChange(e.currentTarget.value); }}
           onBlur={leave}
           onKeyDown={(e) => {
