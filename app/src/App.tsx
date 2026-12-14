@@ -53,9 +53,9 @@ export default function App() {
     moreRuns.current = Object.fromEntries((h.more ?? []).map((m) => [m.id, m.run]));
     const moreKey = (m?: Head["more"]) => (m ?? []).map((x) => x.id + x.label).join("|");
     setHeadState((prev) => {
-      const same = prev.title === h.title && prev.add?.label === h.add?.label && moreKey(prev.more) === moreKey(h.more)
+      const same = prev.title === h.title && !!prev.inline === !!h.inline && prev.add?.label === h.add?.label && moreKey(prev.more) === moreKey(h.more)
         && JSON.stringify(prev.trail) === JSON.stringify(h.trail);
-      return same ? prev : { trail: h.trail, title: h.title, add: h.add ? { label: h.add.label, icon: h.add.icon, run: () => addRun.current?.() } : undefined,
+      return same ? prev : { trail: h.trail, title: h.title, inline: h.inline, add: h.add ? { label: h.add.label, icon: h.add.icon, run: () => addRun.current?.() } : undefined,
         more: h.more?.map((m) => ({ ...m, run: () => moreRuns.current[m.id]?.() })) };
     });
   }, []);

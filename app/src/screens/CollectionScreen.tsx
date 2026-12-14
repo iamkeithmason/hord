@@ -9,6 +9,7 @@ import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
 import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
@@ -645,7 +646,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         add={{ label: `New row in ${col.name}`, icon: "rows-plus-bottom", run: () => onNew(col) }}
         more={[...(home ? [{ id: "add-page", label: `New page in ${home.name}`, icon: "file-plus", run: () => go(`/new-page?area=${home.slug}`) },
           { id: "add-table", label: `New table in ${home.name}`, icon: "table", run: () => go(`/a/${home.slug}?new=table`) }] : []),
-          { id: "row-template", label: col.template ? "Row template (set)" : "Row template", icon: "file-text", run: () => setTemplating(true) }]} after={
+          { id: "row-template", label: col.template ? "Row template (set)" : "Row template", icon: "file-text", run: () => setTemplating(true) }]} inline after={
         picked.length && view.kind === "table" ? (
           <div id="bulk-bar" className="views bulk-bar" role="toolbar" aria-label="Ticked rows">
             <span className="bulk-n" role="status">{picked.length} selected</span>
@@ -659,6 +660,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {col.views.map((v) => (
             <ViewTab key={v.id} col={col} view={v} current={v.id === view.id} onPick={() => pickView(v)} onChanged={columnsChanged} onSettings={() => setViewOpen("edit")} onExport={exportView} />
           ))}
+          <Tip label="Add a view"><button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button></Tip>
           <span className="view-tools">
           {view.id !== "all" && (() => {
             const n = (view.config?.filter?.length ?? 0) + (view.config?.sort?.length ?? 0);
@@ -675,8 +677,20 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
                   onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); setFind(null); requestAnimationFrame(() => findBtn.current?.focus()); } }}
                   onBlur={(e) => { if (!e.currentTarget.value.trim()) setFind(null); }} /></span>}
           {view.kind === "table" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
-          <Tip label="Add a view"><button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button></Tip>
           {view.id !== "all" && <Tip label="View settings"><button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, layout, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button></Tip>}
+          <span className="table-new">
+            <button type="button" className="primary" id="table-new" onClick={() => onNew(col)}><Icon name="plus" />New</button>
+            <DropdownMenu>
+              <Tip label="More ways to add"><DropdownMenuTrigger asChild><button type="button" className="primary" id="table-new-more" aria-label="More ways to add"><Icon name="caret-down" /></button></DropdownMenuTrigger></Tip>
+              <DropdownMenuContent id="table-new-menu" align="end">
+                <DropdownMenuItem id="new-row-item" onSelect={() => onNew(col)}><Icon name="rows-plus-bottom" />New row</DropdownMenuItem>
+                <DropdownMenuItem id="new-template-item" onSelect={() => setTemplating(true)}><Icon name="file-text" />{col.template ? "Row template (set)" : "Row template"}</DropdownMenuItem>
+                {home && <><DropdownMenuSeparator />
+                  <DropdownMenuItem id="new-page-item" onSelect={() => go(`/new-page?area=${home.slug}`)}><Icon name="file-plus" />New page in {home.name}</DropdownMenuItem>
+                  <DropdownMenuItem id="new-table-item" onSelect={() => go(`/a/${home.slug}?new=table`)}><Icon name="table" />New table in {home.name}</DropdownMenuItem></>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </span>
           </span>
         </nav>
         {view.id !== "all" && chipsOn && <ViewChips col={col} view={view} onChanged={columnsChanged} />}</>
