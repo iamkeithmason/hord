@@ -1,5 +1,6 @@
 // A row's menu (HORD-54): from the ⋯ at the row's end, or a right-click anywhere on the row, as in Notion. Open, open
-// in a new tab, select (to edit several rows at once, HORD-58), copy link, duplicate, pin and move to another table. No delete: a row is closed by its status. A duplicate can be taken back.
+// in a new tab, select (to edit several rows at once, HORD-58), copy link, duplicate, pin, move to another table and
+// move to the bin (HORD-68: at once, with Undo, and restorable from the bin). A duplicate can be taken back.
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -42,9 +43,18 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect }: {
       }
       const [made]: any = await api("create", { collection: col.slug, records: [{ title: rec.title, properties, body: full.body ?? "" }] });
       rowChanged({ ...made, collection: col.slug }, true);
-      toast(`Duplicated ${rec.title}.`, { undo: async () => { await api("delete", { id: made.id }); rowChanged({ ...made, collection: col.slug }, true); } });
+      toast(`Duplicated ${rec.title}.`, { undo: async () => { await api("discard", { id: made.id }); rowChanged({ ...made, collection: col.slug }, true); } });
     };
     try { await go1(); } catch (e) { fail(e, go1); }
+  }
+
+  async function toBin() {
+    const run = async () => {
+      const out: any = await api("delete", { id: rec.id });
+      rowChanged({ ...rec, collection: col.slug }, true);
+      toast(`Moved ${rec.title || "the row"} to the bin.`, { undo: async () => { await api("restore", { bin: out.binned }); rowChanged({ ...rec, collection: col.slug }, true); } });
+    };
+    try { await run(); } catch (e) { fail(e, run); }
   }
 
   async function pin() {
@@ -73,6 +83,8 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect }: {
         <DropdownMenuItem id="row-menu-pin" onSelect={pin}>
           {pinned ? <PinnedIcon /> : <Icon name="push-pin" />}{pinned ? "Unpin from home" : "Pin to home"}</DropdownMenuItem>
         <DropdownMenuItem id="row-menu-move" onSelect={() => setMoving(true)}><Icon name="arrow-bend-up-right" />Move to another table</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem id="row-menu-bin" onSelect={toBin}><Icon name="trash" />Move to bin</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     {moving && <MoveRowSheet rows={[rec]} col={col} open={moving} onOpenChange={setMoving} />}

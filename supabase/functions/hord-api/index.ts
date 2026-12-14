@@ -5,7 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, createPage, createRecords, deleteRecord, fetchRecord, getCollection, getViews, importRecords, listCollections,
+  Actor, binCollection, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord, withLinks,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
@@ -61,7 +61,11 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     const out: any = await updateRecord(b.id, b, APP);
     return out.collection ? out : pageOut((await fetchRecord(b.id)).record);
   },
-  delete: async (b) => deleteRecord(b.id, APP),
+  // HORD-68: delete moves to the bin; discard removes for good, only to undo something just made (a duplicate).
+  delete: async (b) => b.collection && !b.id ? binCollection(b.collection, APP) : binRecord(b.id, APP),
+  discard: async (b) => deleteRecord(b.id, APP),
+  bin: async () => listBin(),
+  restore: async (b) => restoreBin(b.bin, APP),
   import: async (b, who) => {
     if (who !== "invoke") throw new HordError("The import needs the invoke token.", "forbidden");
     return importRecords(await getCollection(b.collection), b.records);

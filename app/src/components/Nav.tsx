@@ -40,6 +40,7 @@ export function Nav({ current, onPick, onSignOut }: { current: { area?: string |
       {loose.length > 0 && <h3>Across areas</h3>}
       {loose.map((c) => <A key={c.slug} href={`/c/${c.slug}`} aria-current={here(`/c/${c.slug}`)}><Stone name={c.icon} /><span className="lbl">{c.name}</span></A>)}
       <div className="foot">
+        <A href="/bin" className="nav-link" id="drawer-bin" aria-current={here("/bin")}><Icon name="trash" /><span className="lbl">Bin</span></A>
         <button type="button" className="nav-link" onClick={onSignOut}><Icon name="sign-out" /><span className="lbl">Sign out on this device</span></button>
       </div>
     </nav>

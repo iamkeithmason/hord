@@ -15,6 +15,7 @@ import type { Rec } from "@/lib/types";
 import { Icon, PageMark, PinnedIcon, Stone } from "@/components/icons";
 import { IconSheet } from "@/components/IconSheet";
 import { TopBar } from "@/components/TopBar";
+import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
@@ -90,6 +91,20 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
     setEditing(!editing);
   }
 
+  // HORD-68: a page goes to the bin at once, with the pages inside it; Undo or the bin brings it back.
+  async function toBin() {
+    if (!page.id) return;
+    try {
+      await saver.flush(); if (saver.patch) return;
+      const out: any = await api("delete", { id: page.id });
+      const id = page.id, name = page.title || "the page";
+      await refreshOutline().catch(() => {});
+      go(page.parent ? `/r/${page.parent.id}` : area ? `/a/${area.slug}` : "/");
+      toast(`Moved ${name}${out.inside ? ` and ${out.inside} ${out.inside === 1 ? "page" : "pages"} inside it` : ""} to the bin.`,
+        { undo: async () => { await api("restore", { bin: out.binned }); await refreshOutline().catch(() => {}); go(`/r/${id}`); } });
+    } catch (e) { fail(e); }
+  }
+
   async function togglePin() {
     if (!page.id) return;
     try {
@@ -117,6 +132,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           {page.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>}
         {page.id && <button type="button" className="icon-btn" id="move-btn" aria-label="Move" onClick={() => setMoving(true)}>
           <Icon name="arrows-out-cardinal" /></button>}
+        {page.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="page-bin" aria-label="Move to bin" onClick={toBin}>
+          <Icon name="trash" /></button></Tip>}
         {/* HORD-15: the toggle says what it does, in words: Edit while reading, Done while writing. */}
         <button type="button" className={`word-btn${editing ? " on" : ""}`} id="edit-btn" onClick={toggleEdit}>
           <Icon name={editing ? "check" : "pencil-simple"} />{editing ? "Done" : "Edit"}</button>

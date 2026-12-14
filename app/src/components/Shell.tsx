@@ -103,6 +103,7 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
         <DropdownMenuContent align="end" id="more-menu">
           <DropdownMenuItem id="open-palette" onSelect={onPalette}><Icon name="command" /><span className="lbl">Go to or do…</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></DropdownMenuItem>
           <DropdownMenuItem id="open-shortcuts" onSelect={onShortcuts}><Icon name="keyboard" /><span className="lbl">Keyboard shortcuts and writing</span><kbd>?</kbd></DropdownMenuItem>
+          <DropdownMenuItem id="open-bin" onSelect={() => go("/bin")}><Icon name="trash" /><span className="lbl">Bin</span></DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem id="sign-out" onSelect={onSignOut}><Icon name="sign-out" /><span className="lbl">Sign out on this device</span></DropdownMenuItem>
         </DropdownMenuContent>
