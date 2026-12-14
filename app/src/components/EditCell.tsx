@@ -10,8 +10,9 @@ import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 
 export const EDITABLE = ["text", "number", "select", "multi_select", "checkbox", "status", "date", "url", "relation"];
 
-export function EditCell({ p, col, value, label, className = "", onSave, onCreate, onColumn, self, children }: {
-  p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>; self?: string;
+// after: a control beside the cell's button while it isn't being edited, such as a link's open-in-a-new-tab (HORD-73).
+export function EditCell({ p, col, value, label, className = "", onSave, onCreate, onColumn, self, after, children }: {
+  p: PropDef; col: Collection; value: unknown; label: string; className?: string; onSave: (v: unknown) => Promise<void>; self?: string; after?: ReactNode;
   onCreate?: (name: string, picked?: string[]) => Promise<void>; onColumn?: OnColumn; children: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
@@ -81,7 +82,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
   if (!editing) {
     return (
       <span className={`td ec ${className}`} role="cell">
-        <button ref={btn} type="button" data-cell={label} onClick={() => { setPicked(tags); setLinked(links(value)); escaped.current = false; setEditing(true); }}>{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}. Change</span></button>
+        <button ref={btn} type="button" data-cell={label} onClick={() => { setPicked(tags); setLinked(links(value)); escaped.current = false; setEditing(true); }}>{children}<span className="sr-only">{raw ? "" : "Empty"}, {label}. Change</span></button>{after}
       </span>
     );
   }

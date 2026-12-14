@@ -1172,6 +1172,32 @@ def run():
                 check(True, f"{label}: a row opens from the agenda")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-73: a link cell opens its address in a new tab from an icon; pressing the cell still edits it.
+        for w in (1280, 390):
+            label = f"{w} link cells"
+            ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light", **({"has_touch": True, "is_mobile": True} if w < 900 else {}))
+            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "columns": ["title", "notion_link", "status"]}}]))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            a = page.locator("main .tr.row", has_text="Rewrite the onboarding").locator(".cell-open")
+            check(a.count() == 1 and a.get_attribute("target") == "_blank" and "noopener" in (a.get_attribute("rel") or "")
+                  and a.get_attribute("href", timeout=2000).startswith("https://app.notion.com/"), f"{label}: a link cell carries an open-in-a-new-tab link")
+            check(page.locator("main .tr.row", has_text="Sketch the lantern").locator(".cell-open").count() == 0, f"{label}: an empty link cell has no icon")
+            if w >= 900:
+                check(a.evaluate("e => getComputedStyle(e).opacity") == "0", f"{label}: with a mouse the icon waits for the row's hover")
+                page.locator("main .tr.row", has_text="Rewrite the onboarding").hover()
+                page.wait_for_function("getComputedStyle(document.querySelector('main .cell-open')).opacity === '1'")
+                check(True, f"{label}: hovering the row shows the icon")
+                page.screenshot(path=str(SHOTS / f"link-cell-{w}.png"))
+            else:
+                check(a.evaluate("e => getComputedStyle(e).opacity") == "1", f"{label}: on touch the icon always shows")
+            audit(page, label)
+            check(not errors, f"{label}: no script errors {errors}")
+            ctx.close()
+
         # HORD-17: cells edit in place; the title still opens the row.
         for w in (1280, 390):
             label = f"{w} cells"
