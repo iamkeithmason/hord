@@ -1052,6 +1052,8 @@ def run():
             if w > 500:
                 check(not page.locator("main .tr.row .row-tick").first.is_visible() or page.eval_on_selector("main .tr.row .row-tick", "e => getComputedStyle(e).opacity") == "0", f"{label}: the tickbox waits for the row's hover")
                 rows.nth(0).hover()
+                band = rows.nth(0).evaluate("e => { const t = e.querySelector('.row-tick'), r = t.getBoundingClientRect(), c = e.getBoundingClientRect(); return { tick: getComputedStyle(t).backgroundColor, row: getComputedStyle(e).backgroundColor, inside: r.left >= c.left - 1 || getComputedStyle(t).backgroundColor === getComputedStyle(e).backgroundColor }; }")
+                check(band["tick"] == band["row"] and band["inside"], f"{label}: the hovered row's band holds its tickbox ({band})")
                 rows.nth(0).locator(".row-tick input").click()
                 rows.nth(2).hover()
                 rows.nth(2).locator(".row-tick input").click(modifiers=["Shift"])
