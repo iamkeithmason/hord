@@ -37,6 +37,7 @@ import { useWide } from "@/lib/wide";
 import { setRowOrder } from "@/lib/rows";
 import { Tip } from "@/components/ui/tooltip";
 import { mentionsToPlain } from "@/lib/mentions";
+import { pdfDraft } from "@/lib/drafts";
 
 const PAGE = 100;
 
@@ -146,6 +147,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [col, setCol] = useState<Collection | null>(null);
   const [missing, setMissing] = useState(false);
   const [templating, setTemplating] = useState(false);
+  const pdfIn = useRef<HTMLInputElement>(null); // HORD-86: a row from a PDF's text
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Rec[] | null>(null);
   const [closedTotal, setClosedTotal] = useState(0);
@@ -702,11 +704,22 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {view.kind === "table" && view.id !== "all" && <PropertiesPopover col={col} view={view} shown={cols} hidden={hiddenCols} onChanged={columnsChanged} />}
           {view.id !== "all" && <Tip label="View settings"><button type="button" className="view-tool" id="view-edit" aria-label={`${view.name}: name, layout, grouping`} onClick={() => setViewOpen("edit")}><Icon name="sliders-horizontal" /></button></Tip>}
           <span className="table-new">
+            <input ref={pdfIn} id="pdf-file" type="file" accept="application/pdf,.pdf" hidden onChange={async (e) => {
+              const f = e.currentTarget.files?.[0]; e.currentTarget.value = "";
+              if (!f) return;
+              toast(`Reading ${f.name}…`);
+              try {
+                const out = await pdfDraft(f, col);
+                if (!out) { toast("This PDF is pictures of pages, with no text in it to read. Scans wait for OCR."); return; }
+                go(`/r/new?in=${col.slug}&draft=pdf`);
+              } catch (err) { toast(`Couldn't read that PDF: ${(err as Error).message}`); }
+            }} />
             <button type="button" className="primary" id="table-new" onClick={() => onNew(col)}><Icon name="plus" />New</button>
             <DropdownMenu>
               <Tip label="More ways to add"><DropdownMenuTrigger asChild><button type="button" className="primary" id="table-new-more" aria-label="More ways to add"><Icon name="caret-down" /></button></DropdownMenuTrigger></Tip>
               <DropdownMenuContent id="table-new-menu" align="end">
                 <DropdownMenuItem id="new-row-item" onSelect={() => onNew(col)}><Icon name="rows-plus-bottom" />New row</DropdownMenuItem>
+                <DropdownMenuItem id="new-pdf-item" onSelect={() => pdfIn.current?.click()}><Icon name="file-pdf" />Row from a PDF</DropdownMenuItem>
                 <DropdownMenuItem id="new-template-item" onSelect={() => setTemplating(true)}><Icon name="file-text" />{col.template ? "Row template (set)" : "Row template"}</DropdownMenuItem>
                 {home && <><DropdownMenuSeparator />
                   <DropdownMenuItem id="new-page-item" onSelect={() => go(`/new-page?area=${home.slug}`)}><Icon name="file-plus" />New page in {home.name}</DropdownMenuItem>

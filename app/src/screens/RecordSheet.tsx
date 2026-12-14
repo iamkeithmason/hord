@@ -268,7 +268,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
         onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
       {/* HORD-70: up top, so the check and the keep are one glance. */}
       {!rec.id && first.clipped && !clipKept && <div className="clip-keep" id="clip-keep">
-        <p className="note">Filled in from the page you were on. Check it, then keep it. Closing without keeping drops it.</p>
+        <p className="note">{typeof first.clipped === "string" ? first.clipped : "Filled in from the page you were on. Check it, then keep it."} Closing without keeping drops it.</p>
         <button type="button" className="primary" id="clip-keep-btn" onClick={keepClip}><Icon name="check" />Keep in {col.name}</button>
       </div>}
       {lay(filled)}

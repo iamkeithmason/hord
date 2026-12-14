@@ -33,7 +33,7 @@ export interface Collection extends CollectionSummary { id?: string; schema: Pro
 export interface Rec {
   id: string; collection: string | null; title: string; properties: Record<string, any>; body?: string; link?: string;
   created_at?: string; updated_at?: string;
-  clipped?: boolean; // a new row filled in from a shop page (HORD-70): kept only when Keith says so
+  clipped?: boolean | string; // a new row filled in elsewhere (HORD-70 shop page, HORD-86 PDF; a string is its note): kept only when Keith says so
   // Pages only
   area?: string | null; parent?: { id: string; title: string } | null; children?: PageRef[]; linked_from?: LinkRef[]; pinned?: boolean; icon?: string | null;
 }

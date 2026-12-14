@@ -24,6 +24,7 @@ import { ShelfScreen } from "@/screens/ShelfScreen";
 import { BinScreen } from "@/screens/BinScreen";
 import { ClipScreen } from "@/screens/ClipScreen";
 import { prefill } from "@/lib/clipper";
+import { takeDraft } from "@/lib/drafts";
 import { Palette, Shortcuts } from "@/components/Palette";
 
 type Base =
@@ -186,10 +187,12 @@ export default function App() {
         const col = await collection(slug);
         const sp = col.schema.find((x) => x.type === "status");
         const first = sp?.options?.find((o) => o.group === "todo") ?? sp?.options?.[0];
-        const given = into ? prefill(col, url.searchParams) : null;
+        const draft = into && url.searchParams.get("draft") ? takeDraft(slug) : null; // HORD-86: a row read from a PDF
+        const given = draft ?? (into ? prefill(col, url.searchParams) : null);
         if (base?.kind !== "collection" || base.slug !== slug) setBase({ kind: "collection", slug });
         setSheet({ col, rec: { id: null as unknown as string, collection: slug, title: given?.title ?? "",
-          properties: { ...(first && sp ? { [sp.name]: first.name } : {}), ...(given?.properties ?? {}) }, body: col.template ?? "", ...(given ? { clipped: true } : {}) } });
+          properties: { ...(first && sp ? { [sp.name]: first.name } : {}), ...(given?.properties ?? {}) }, body: draft?.body ?? col.template ?? "",
+          ...(draft ? { clipped: draft.note } : given ? { clipped: true } : {}) } });
         return;
       }
       if ((m = p.match(/^\/r\/([0-9a-f-]{36})$/i))) {
