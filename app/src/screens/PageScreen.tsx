@@ -7,6 +7,11 @@ import { mentionsToMarkdown } from "@/lib/mentions";
 import remarkGfm from "remark-gfm";
 import { api, noteRecent, SignedOut } from "@/lib/api";
 import { areaOf, useApp } from "@/lib/app";
+import { lazy, Suspense } from "react";
+
+// HORD-24 trial: write where you read, on Scratch pages only.
+const LiveEditor = lazy(() => import("@/components/LiveEditor"));
+const TRIAL_AREAS = new Set(["scratch"]);
 import { stamp } from "@/lib/dates";
 import { A, internalPath, useNav } from "@/lib/nav";
 import { TableEmbed } from "@/components/TableEmbed";
@@ -45,6 +50,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
     anchor.current = null;
   }, [editing]);
   const area = areaOf(outline, page.area);
+  const live = !!area && TRIAL_AREAS.has(area.slug);
   // A page begun here and kept as "New page" (HORD-96) still shows an empty name box, so typing names it.
   const unnamed = !first.id && page.title === "New page";
 
@@ -74,10 +80,10 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   }, [page.id, page.title]);
 
   useEffect(() => {
-    if (!editing) return;
+    if (!editing && !live) return;
     grow(titleRef.current); grow(bodyRef.current);
     if (!state.current.id) titleRef.current?.focus();
-  }, [editing]);
+  }, [editing, live]);
 
   useEffect(() => {
     const away = () => { if (document.visibilityState === "hidden") saver.flush(); };
@@ -138,15 +144,24 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         {page.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="page-bin" aria-label="Move to bin" onClick={toBin}>
           <Icon name="trash" /></button></Tip>}
         {/* HORD-15: the toggle says what it does, in words: Edit while reading, Done while writing. */}
-        <button type="button" className={`word-btn${editing ? " on" : ""}`} id="edit-btn" onClick={toggleEdit}>
-          <Icon name={editing ? "check" : "pencil-simple"} />{editing ? "Done" : "Edit"}</button>
+        {!live && <button type="button" className={`word-btn${editing ? " on" : ""}`} id="edit-btn" onClick={toggleEdit}>
+          <Icon name={editing ? "check" : "pencil-simple"} />{editing ? "Done" : "Edit"}</button>}
       </TopBar>
       <main id="main" className="page">
         {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
           onPicked={(icon) => setPage((p) => ({ ...p, icon }))} trigger={page.icon
             ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon"><Stone name={page.icon} /></button>
             : <button type="button" id="page-icon" className="add-icon"><Icon name="smiley" />Add icon</button>} />}
-        {editing ? (
+        {live ? (
+          <div className="page-edit page-live">
+            <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
+              onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
+            <Suspense fallback={<div className="reading"><p className="empty">Opening the page…</p></div>}>
+              <LiveEditor body={page.body ?? ""} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
+            </Suspense>
+            <p className="long-hint">Trial: write straight into the page. Markdown shortcuts work (# heading, - list, [ ] to-do, **bold**); Cmd or Ctrl and click opens a link.</p>
+          </div>
+        ) : editing ? (
           <div className="page-edit">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
@@ -189,13 +204,13 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
               {!!k.children && <span className="w">{k.children} {k.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
           ))}</ul></section>
         )}
-        {page.id && !editing && !!page.linked_from?.length && (
+        {page.id && (live || !editing) && !!page.linked_from?.length && (
           <section className="inside" id="linked-from" aria-label="Linked from"><h2 className="list-h">Linked from</h2><ul className="list">{page.linked_from.map((k) => (
             <li key={k.id}><A className="hit" href={`/r/${k.id}`}>{k.kind === "page" ? <PageMark icon={k.icon} /> : <Stone name={k.icon ?? undefined} />}<span className="tx"><span className="t">{k.title}</span>
               {k.where && <span className="w">{k.where}</span>}</span></A></li>
           ))}</ul></section>
         )}
-        {page.updated_at && !editing && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
+        {page.updated_at && (live || !editing) && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
       </main>
       {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
         onMoved={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); }} />}

@@ -1572,6 +1572,40 @@ def run():
             check(True, f"{label}: the title still opens the row")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        for w in (1280,):
+            label = f"{w} write in place"
+            ctx = browser.new_context(viewport={"width": w, "height": 860}, color_scheme="light")
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            # HORD-24 trial: a Scratch page is written where it's read; the text is kept as markdown. Other pages keep Edit.
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000003")
+            page.wait_for_selector("#live-body", timeout=15000)
+            check(page.locator("#edit-btn").count() == 0, f"{label}: a Scratch page has no Edit button")
+            page.click("#live-body")
+            page.keyboard.type("# Plan")
+            page.keyboard.press("Enter")
+            page.keyboard.type("Some ")
+            page.keyboard.press("Control+b")
+            page.keyboard.type("bold")
+            page.keyboard.press("Control+b")
+            page.keyboard.type(" words.")
+            page.keyboard.press("Enter")
+            page.keyboard.type("- one")
+            check(page.locator("#live-body h1").inner_text() == "Plan" and page.locator("#live-body strong").count() == 1 and page.locator("#live-body ul li").count() == 1,
+                  f"{label}: typing formats in place")
+            page.locator("#live-body").blur()
+            page.wait_for_function("(window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.body || '').includes('- one')")
+            body = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"][-1]["body"]
+            check(body.strip() == "# Plan\n\nSome **bold** words.\n\n- one", f"{label}: the page is kept as markdown ({body!r})")
+            audit(page, f"{label} live page")
+            page.screenshot(path=str(SHOTS / f"live-page-{w}.png"))
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000001")
+            page.wait_for_selector("#edit-btn")
+            check(page.locator("#live-body").count() == 0, f"{label}: pages outside Scratch keep read and Edit")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-46: on a computer a row opens as a panel beside the live table; up and down step through the rows;
         # long text reads as markdown and edits in a growing box; ICE reads on one line; a view may open rows in the centre.
         ICE = SCHEMA + [{"key": "impact", "name": "Impact", "type": "number"}, {"key": "confidence", "name": "Confidence", "type": "number"},
