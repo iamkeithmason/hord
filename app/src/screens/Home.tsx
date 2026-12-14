@@ -159,9 +159,15 @@ export function ItemCard({ item: it, dashed }: { item: Item; dashed?: boolean })
   );
 }
 
-// Recent across the Hord (Keith, 10 Dec, 22:43): what was last touched, as a typographic masonry. Each card is framed in
-// its area's colour, with the area's gem and name, what kind of thing it is, what changed and when.
-function Recent({ items, slugs, names }: { items: Item[]; slugs: string[]; names: Record<string, string> }) {
+// Recent across the Hord (Keith, 10 Dec, 22:43): what was last touched, as a grid of typographic cards. Each card is framed in
+// its area's colour, with the area's gem and name, what changed and when. Keith (HORD-95, 14 Dec): one glance, no
+// reading. A table shows once, at its latest change, with no list of its rows; a row touched on its own shows itself,
+// under "Area › Table"; the line under it says what happened and when ("Added today").
+const ago = (iso?: string) => { if (!iso) return ""; const a = age(iso); return a === "today" ? "today" : `${a} ago`; };
+const said = (it: Item) => { const c = it.change ?? "changed"; return `${c.charAt(0).toUpperCase()}${c.slice(1)} ${ago(it.updated_at)}`.trim(); };
+function Recent({ items: all, slugs, names }: { items: Item[]; slugs: string[]; names: Record<string, string> }) {
+  const seen = new Set<string>();
+  const items = all.filter((it) => it.kind !== "table" || (!seen.has(it.id) && (seen.add(it.id), true)));
   return (
     <section className="recent" aria-label="Recent across the Hord">
       <div className="shelf-h">
@@ -170,15 +176,15 @@ function Recent({ items, slugs, names }: { items: Item[]; slugs: string[]; names
       </div>
       <ul className="masonry" id="recent">{items.map((it) => {
         const i = it.area ? slugs.indexOf(it.area) : -1;
-        const kind = it.kind === "table" ? "Table" : it.kind === "row" ? `Row in ${it.where ?? "a table"}` : "Page";
+        const area = it.area ? names[it.area] ?? "" : "";
+        const where = it.kind === "row" ? [area, it.where ?? "a table"].filter(Boolean).join(" › ") : area || "Outside the areas";
         return (
           <li key={it.kind + it.id}>
             <A className="rc" data-kind={it.kind} href={hrefOf(it)} data-tint={i < 0 ? "stone" : GEM_TINTS[i % GEM_TINTS.length]}>
-              <span className="rc-k"><Gem slugs={slugs} slug={it.area} />{it.area ? names[it.area] ?? "" : "Outside the areas"}</span>
+              <span className="rc-k"><Gem slugs={slugs} slug={it.area} />{where}</span>
               <span className="rc-t">{it.title}</span>
-              {it.excerpt && <span className="rc-x">{it.excerpt}</span>}
-              {it.row_titles?.length ? <span className="rc-rows">{it.row_titles.map((t, n) => <span key={n}>{t}</span>)}</span> : null}
-              <span className="rc-m">{[kind, it.change, it.updated_at && age(it.updated_at)].filter(Boolean).join(" · ")}</span>
+              {it.kind === "page" && it.excerpt && <span className="rc-x">{it.excerpt}</span>}
+              <span className="rc-m">{said(it)}</span>
             </A>
           </li>
         );

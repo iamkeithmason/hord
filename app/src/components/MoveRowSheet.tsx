@@ -9,7 +9,7 @@ import type { Collection, Rec } from "@/lib/types";
 import { Icon, Stone } from "./icons";
 import { Button } from "./ui/button";
 import { eachRow } from "./BulkSetSheet";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 type Drop = { name: string; value: unknown; row?: string };
 const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === true ? "ticked" : String(v));

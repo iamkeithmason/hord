@@ -7,7 +7,7 @@ import { canGroup, groupProp } from "@/lib/model";
 import type { Collection, View } from "@/lib/types";
 import { Icon, viewIcon } from "./icons";
 import { Button } from "./ui/button";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   open: boolean; onOpenChange: (o: boolean) => void; col: Collection; view: View | null; onSaved: (viewId: string) => Promise<void>;

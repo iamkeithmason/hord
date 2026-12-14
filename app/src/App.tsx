@@ -9,7 +9,7 @@ import { HeadContext, type Head } from "@/lib/head";
 import type { Collection, Outline, Rec } from "@/lib/types";
 import { Nav } from "@/components/Nav";
 import { Header, Rail, TabBar, Tree, type Here } from "@/components/Shell";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle, SIDE_SLOT } from "@/components/ui/sheet";
 import { AreaScreen } from "@/screens/AreaScreen";
 import { CollectionScreen } from "@/screens/CollectionScreen";
 import { Home } from "@/screens/Home";
@@ -247,7 +247,8 @@ export default function App() {
           {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
           {!current.home && treeOpen && <Tree here={current} onFold={toggleTree} />}
           <div className="page-col">{screen}</div>
-          {sheet && panel && rowSheet}
+          {/* The side column (HORD-46, 72): an open row, and the sheets that open beside the page on a computer. */}
+          {!current.home && <div className="side-col" id={SIDE_SLOT}>{sheet && panel && rowSheet}</div>}
         </div>
         <TabBar head={head} onAreas={() => setDrawer(true)} onAdd={onAdd} />
         <Palette open={palette} onOpenChange={setPalette} addLabel={head.add?.label} onAdd={onAdd} onShortcuts={() => setKeysOpen(true)} />

@@ -8,7 +8,7 @@ import { valueOf } from "@/lib/model";
 import type { Collection, PropDef, Rec } from "@/lib/types";
 import { Icon } from "./icons";
 import { Button } from "./ui/button";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 export const SETTABLE = ["status", "select", "multi_select", "checkbox", "date", "number", "text", "url"];
 const rowsWord = (n: number) => `${n} ${n === 1 ? "row" : "rows"}`;

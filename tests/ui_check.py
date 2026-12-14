@@ -338,7 +338,8 @@ FAKE = r"""
       return { areas: areas.filter((a) => a.slug !== "scratch").map((a) => ({ slug: a.slug, summary: summaries[a.slug] ?? "", pages: pages.filter((p) => p.area === a.slug).length, tables: (a.made ?? []).length })),
         shelves, recent: [{ ...table, area: null, change: "3 rows edited" },
           ...(recs.length ? [{ kind: "row", id: recs[0].id, title: recs[0].title, excerpt: "", where: "Parked actions", icon: "push-pin", updated_at: "%(today)sT08:00:00Z", area: null, change: "edited" }] : []),
-          ...live.map((p) => ({ ...pageItem(p), area: p.area, change: "edited" }))] };
+          ...live.map((p) => ({ ...pageItem(p), area: p.area, change: "edited" })),
+          { ...table, area: null, change: "5 rows added", updated_at: "2026-11-30T08:00:00Z" }] };
     }
     if (action === "shelf_answer") { if (b.state === "clear") delete shelfState[b.shelf]; else shelfState[b.shelf] = b.state; return { shelf: b.shelf, state: b.state }; }
     if (action === "area_summary") { summaries[b.area] = b.summary; return { area: b.area, summary: b.summary }; }
@@ -699,8 +700,11 @@ def run():
                       and "over" in pk.locator(".item-card").first.inner_text()
                       and pk.locator(".shelf-more[href='/c/parked-actions']").count() == 1,
                       f"{label}: Parked actions shows its open actions under the areas by due date, overdue first, then Doing (HORD-94), with counts and a way into the table")
-                check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and page.locator("#recent .rc", has_text="Row in Parked actions").count() == 1,
-                      f"{label}: Recent says what changed, and shows a row as a row")
+                rrow = page.locator("#recent .rc[data-kind=row]").first
+                check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and rrow.locator(".rc-k").inner_text().strip() == "Parked actions"
+                      and rrow.locator(".rc-m").inner_text() == "Edited today", f"{label}: Recent says what changed and when, and shows a row under its table")
+                check(page.locator("#recent .rc-rows").count() == 0 and page.locator("#recent .rc[data-kind=table] .rc-x").count() == 0,
+                      f"{label}: a table's card carries no list of rows (HORD-95)")
                 check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
                 check(page.locator("#new-area").count() == 1 and page.locator(".head-add").is_hidden(), f"{label}: home's only way to make something is the New area card")
                 pinned = page.eval_on_selector_all("section[aria-label=Pinned] .item-card .t", "els => els.map((e) => e.textContent)")
@@ -1182,6 +1186,54 @@ def run():
                 check(True, f"{label}: a row opens from the agenda")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-73: a link cell opens its address in a new tab from an icon; pressing the cell still edits it.
+        for w in (1280, 390):
+            label = f"{w} link cells"
+            ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light", **({"has_touch": True, "is_mobile": True} if w < 900 else {}))
+            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "columns": ["title", "notion_link", "status"]}}]))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            a = page.locator("main .tr.row", has_text="Rewrite the onboarding").locator(".cell-open")
+            check(a.count() == 1 and a.get_attribute("target") == "_blank" and "noopener" in (a.get_attribute("rel") or "")
+                  and a.get_attribute("href", timeout=2000).startswith("https://app.notion.com/"), f"{label}: a link cell carries an open-in-a-new-tab link")
+            check(page.locator("main .tr.row", has_text="Sketch the lantern").locator(".cell-open").count() == 0, f"{label}: an empty link cell has no icon")
+            if w >= 900:
+                check(a.evaluate("e => getComputedStyle(e).opacity") == "0", f"{label}: with a mouse the icon waits for the row's hover")
+                page.locator("main .tr.row", has_text="Rewrite the onboarding").hover()
+                page.wait_for_function("getComputedStyle(document.querySelector('main .cell-open')).opacity === '1'")
+                check(True, f"{label}: hovering the row shows the icon")
+                page.screenshot(path=str(SHOTS / f"link-cell-{w}.png"))
+            else:
+                check(a.evaluate("e => getComputedStyle(e).opacity") == "1", f"{label}: on touch the icon always shows")
+            audit(page, label)
+            check(not errors, f"{label}: no script errors {errors}")
+            ctx.close()
+
+        # HORD-71: in a grouped table, each group shows the footer's calculations for its own rows.
+        for w in (1280,):
+            label = f"{w} group subtotals"
+            ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light")
+            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "calc": {"title": "count_all"}}}]))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .grp-calc")
+            subs = page.locator("main .grp-calc .td.t .calc-v").all_inner_texts()
+            heads = page.locator("main .gh .n").all_inner_texts()
+            check(len(subs) == len(heads) and subs == heads, f"{label}: each group counts its own rows ({subs} vs {heads})")
+            foot = page.inner_text("main .calc-row:not(.grp-calc) .td.t .calc-v")
+            check(foot == str(sum(int(x) for x in heads)), f"{label}: the footer still counts every row ({foot})")
+            page.locator("main .gh-fold").first.click()
+            check(page.locator("main .grp-calc").count() == len(heads) - 1, f"{label}: a folded group hides its subtotals")
+            page.screenshot(path=str(SHOTS / f"group-subtotals-{w}.png"))
+            audit(page, label)
+            check(not errors, f"{label}: no script errors {errors}")
+            ctx.close()
+
         # HORD-17: cells edit in place; the title still opens the row.
         for w in (1280, 390):
             label = f"{w} cells"
@@ -1473,6 +1525,8 @@ def run():
             row = lambda t: page.locator("main .tr.row", has_text=t)
             page.click("#col-plus")
             page.wait_for_selector("#column #col-new-name")
+            check(page.locator("#side-slot #column").count() == 1 and page.locator(".scrim").count() == 0,
+                  f"{label}: a new column opens in the side column, with no scrim (HORD-72)")
             page.fill("#col-new-name", "Blocked by")
             page.check('#column input[value="relation"]')
             page.select_option("#col-rel-to", "parked-actions")
@@ -1666,7 +1720,7 @@ def run():
             page.wait_for_selector(".td.calc.t.set")
             sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'calc').pop()")
             check(sent["key"] == "title" and sent["calc"] == "count_all" and sent["view"] == "v-open", f"{label}: the choice is kept on the view ({sent})")
-            got = page.inner_text(".td.calc.t .calc-v")
+            got = page.inner_text(".calc-row:not(.grp-calc) .td.calc.t .calc-v")
             check(got == str(rows), f"{label}: Count all counts the rows shown ({got} of {rows})")
             page.eval_on_selector("#calc-due", "e => e.scrollIntoView({ block: 'center', inline: 'end' })")
             page.click("#calc-due")

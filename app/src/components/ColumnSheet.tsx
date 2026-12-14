@@ -10,7 +10,7 @@ import { Icon } from "./icons";
 import { IconSheet } from "./IconSheet";
 import { typeIcon } from "./ColumnMenu";
 import { Button } from "./ui/button";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
+import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
 export const TYPES: { type: string; label: string; icon: string }[] = [
   { type: "text", label: "Text", icon: "text-t" },

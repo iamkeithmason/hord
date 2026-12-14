@@ -26,7 +26,7 @@ import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { ViewChips } from "@/components/ViewChips";
 import { LinkChips, links } from "@/components/RelationPicker";
-import { rollupText } from "@/lib/calc";
+import { calcChoice, calcValue, rollupText } from "@/lib/calc";
 import { download, toCsv } from "@/lib/csv";
 import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
@@ -543,11 +543,36 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const s0 = shown(rec, p);
     const s = wrapped.includes(p.key) ? { ...s0, cls: `${s0.cls} wrap` } : s0; // HORD-55
     if (EDITABLE.includes(p.type)) {
-      return <EditCell key={p.key} p={p} col={col} value={valueOf(rec, p)} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
+      const v = valueOf(rec, p);
+      // A link opens in a new tab from its own icon; pressing the cell still edits it (HORD-73).
+      const after = p.type === "url" && typeof v === "string" && /^https?:\/\//i.test(v)
+        ? <a className="cell-open" href={v} target="_blank" rel="noopener noreferrer" aria-label={`Open ${p.name} for ${rec.title} in a new tab`}><Icon name="arrow-square-out" /></a>
+        : undefined;
+      return <EditCell key={p.key} p={p} col={col} value={v} after={after} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
         onSave={async (v) => { await saveCell(rec, p, v); }} onCreate={(name, picked) => createOption(rec, p, name, picked)}
         onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
+  };
+
+  // Each group's own subtotals (HORD-71): the footer's calculations, worked out from that group's rows. They are read
+  // only; the footer is where a calculation is chosen.
+  const calcs = view.id !== "all" ? view.config?.calc ?? {} : {};
+  const groupCalc = (g: RowGroup) => {
+    if (!Object.keys(calcs).length) return null;
+    const one = (p: PropDef, extra = "") => {
+      const c = calcChoice(calcs[p.key]);
+      const v = c ? calcValue(c.id, p, g.rows) : "";
+      return <span key={p.key} className={`td calc set${extra}`} role="cell">{c && <span className="calc-btn" aria-label={`${p.name} in ${g.name}: ${c.label}, ${v || "nothing to work out"}`}>
+        <span className="calc-k">{c.short}</span><span className="calc-v">{v || "–"}</span></span>}</span>;
+    };
+    return (
+      <div className="tr calc-row grp-calc" role="row" aria-label={`Calculations for ${g.name}`}>
+        {titleProp ? one(titleProp, " t") : <span className="td t" role="cell" />}
+        {cols.map((p) => one(p))}
+        <span className="td" role="cell" />
+      </div>
+    );
   };
 
   const table = (
@@ -573,6 +598,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
                   onSelect={view.kind === "board" ? undefined : () => tickRow(rec.id, false, true)} /></span>
               </div>
             )) : <p className="empty" role="row"><span role="cell">Nothing here.</span></p>}
+            {heads && !folded.includes(g.name) && g.rows.length > 0 && groupCalc(g)}
             {!(heads && folded.includes(g.name)) && !words.length && <NewRow group={g.name} onAdd={(t) => addRow(g, t)} />}
           </section>
         ))}
