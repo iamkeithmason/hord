@@ -4,11 +4,12 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { A, internalPath } from "@/lib/nav";
 import { mentionsToMarkdown } from "@/lib/mentions";
+import { rehypeLines } from "@/lib/anchor";
 
 export function Md({ text, className }: { text: string; className?: string }) {
   return (
     <div className={className}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeLines]} components={{
         a: ({ href, children }) => {
           const inside = href ? internalPath(href) : null;
           return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;

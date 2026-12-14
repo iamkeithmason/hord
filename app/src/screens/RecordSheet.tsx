@@ -4,7 +4,8 @@
 // Inside: the title wraps in full; short properties sit as rows, ICE on one line; long text reads as markdown in a
 // full-width block and turns into a growing box while edited; the body sits under a hairline in the reading face.
 import { pasteRich } from "../lib/paste";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { caretAnchor, restoreAnchor, type Anchor } from "@/lib/anchor";
 import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { longDate, stamp } from "@/lib/dates";
@@ -323,8 +324,15 @@ function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabe
     if (t) { grow(t); if (!startOpen) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
     return () => { editing.current--; };
   }, [open]);
+  // HORD-112: the formatted text comes back with the caret's paragraph where the caret was.
+  const anchor = useRef<Anchor | null>(null);
+  useLayoutEffect(() => {
+    if (open || !anchor.current) return;
+    restoreAnchor(document.getElementById(`${id}-read`), anchor.current);
+    anchor.current = null;
+  }, [open]);
   const start = () => { before.current = text; setOpen(true); };
-  const leave = () => { onLeave(); setOpen(false); };
+  const leave = () => { anchor.current = caretAnchor(box.current); onLeave(); setOpen(false); };
   return (
     <div className={`long${reading ? " long-body" : ""}`}>
       {!hideLabel && <button type="button" className="long-k" id={`${id}-edit`} aria-label={`Edit ${label}`} aria-expanded={open} onClick={() => (open ? box.current?.focus() : start())}>
