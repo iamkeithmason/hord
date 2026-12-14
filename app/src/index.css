@@ -1042,17 +1042,25 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 /* A row beside its table (HORD-46, frame A): a column of the page, not a dialog. The table narrows and stays live.
    The column's sheets (HORD-72: a column, a view, Move to, Set in bulk) open there too, over an open row until closed. */
 .side-col:empty { display: none; }
+.panel-edge { display: none; }
 .side-col:has(.side-sheet) > .row-panel:not(.side-sheet) { display: none; }
 @media (min-width: 900px) {
   .shell.panel-open, .shell:has(> .side-col:not(:empty)) { grid-template-columns: var(--head) minmax(0, 1fr) var(--panel); }
   .shell.tree-open.panel-open, .shell.tree-open:has(> .side-col:not(:empty)) { grid-template-columns: var(--head) var(--tree) minmax(0, 1fr) var(--panel); }
-  .side-col { min-width: 0; }
+  .side-col { min-width: 0; position: relative; }
+  /* HORD-103: the left edge drags the panel wider; a hairline shows on hover and focus. */
+  .panel-edge { display: block; position: absolute; z-index: 2; top: 0; bottom: 0; left: calc(var(--sp-1) * -1); width: var(--sp-2); cursor: col-resize; touch-action: none; }
+  .panel-edge::after { content: ""; position: sticky; top: var(--head); display: block; margin-left: var(--sp-1); width: 1px; height: calc(100dvh - var(--head)); background: transparent; transition: background var(--dur-state) var(--ease-state); }
+  .panel-edge:focus-visible { outline: none; }
+  .panel-edge:focus-visible::after, .panel-dragging .panel-edge::after { background: var(--ink); }
+  .panel-dragging { cursor: col-resize; user-select: none; }
   .side-sheet:focus { outline: none; }
   .row-panel { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); overflow-y: auto; overscroll-behavior: contain;
     border-left: 1px solid var(--edge); background: var(--ground); padding-bottom: var(--sp-20); }
   .row-panel .sheet-bar { min-height: var(--sp-20); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--hair); }
   .row-panel .sheet-body { padding: var(--sp-8) var(--sp-10) 0; }
 }
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) { .panel-edge:hover::after { background: var(--edge); } }
 @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
   .row-panel { animation: arrive var(--dur-enter) var(--ease-enter); }
 }
