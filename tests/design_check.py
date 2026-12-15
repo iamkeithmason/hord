@@ -183,7 +183,7 @@ def open_route(page, base, name, path, action):
     if action == "board":
         page.locator("#views button", has_text="Board").first.click()
     elif action == "edit":
-        page.click("#edit-btn")
+        page.click("#reading")  # a page is written in place (HORD-24): focus it, as when writing
     elif action == "search":
         page.fill("#search", "lesson")
     elif action == "drawer":

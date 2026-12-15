@@ -4,6 +4,7 @@ import { useEffect, useState, type MutableRefObject, type RefObject } from "reac
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Picture } from "./GalleryView";
 import { Icon } from "./icons";
+import { Tip } from "./ui/tooltip";
 import { insertAtCaret } from "@/lib/paste";
 
 const isWeb = (v: string) => /^https?:\/\/\S+$/i.test(v.trim());
@@ -16,8 +17,8 @@ export function imageMarkdown(url: string, alt: string) {
 
 /** `fresh` says the text hasn't been touched yet, so the picture goes at the end rather than before everything.
  *  With `put`, the picture goes to the page written in place instead of a markdown box; `opener` lets / Picture open it. */
-export function ImageInsert({ box, fresh, put, opener }: { box?: RefObject<HTMLTextAreaElement | null>; fresh?: () => boolean;
-  put?: (url: string, alt: string) => void; opener?: MutableRefObject<(() => void) | null> }) {
+export function ImageInsert({ box, fresh, put, opener, compact }: { box?: RefObject<HTMLTextAreaElement | null>; fresh?: () => boolean;
+  put?: (url: string, alt: string) => void; opener?: MutableRefObject<(() => void) | null>; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [alt, setAlt] = useState("");
@@ -39,9 +40,11 @@ export function ImageInsert({ box, fresh, put, opener }: { box?: RefObject<HTMLT
   }
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button type="button" className="word-btn tool-btn" id="image-btn"><Icon name="image" />Image</button>
-      </PopoverTrigger>
+      {compact
+        ? <Tip label="Add a picture"><PopoverTrigger asChild>
+          <button type="button" className="icon-btn" id="image-btn" aria-label="Add a picture"><Icon name="image" /></button>
+        </PopoverTrigger></Tip>
+        : <PopoverTrigger asChild><button type="button" className="word-btn tool-btn" id="image-btn"><Icon name="image" />Image</button></PopoverTrigger>}
       <PopoverContent className="img-pop" id="image-pop" aria-label="Add a picture" onCloseAutoFocus={(e) => e.preventDefault()}>
         <form className="img-form" onSubmit={(e) => { e.preventDefault(); insert(); }}>
           <label className="field"><span className="k">Picture address</span>

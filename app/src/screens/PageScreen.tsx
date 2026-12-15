@@ -1,7 +1,7 @@
-// A standalone page: read in Newsreader; Edit turns it into plain markdown that autosaves.
-import { pasteRich } from "../lib/paste";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { caretAnchor, rehypeLines, restoreAnchor, type Anchor } from "@/lib/anchor";
+// A standalone page, written where it's read (HORD-24, Keith's call 15 Dec): the text in Newsreader is the editor,
+// kept as markdown and autosaved. No Edit button. An offline copy reads only.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { rehypeLines } from "@/lib/anchor";
 import ReactMarkdown from "react-markdown";
 import { mentionsToMarkdown } from "@/lib/mentions";
 import remarkGfm from "remark-gfm";
@@ -9,9 +9,8 @@ import { api, noteRecent, SignedOut } from "@/lib/api";
 import { areaOf, useApp } from "@/lib/app";
 import { lazy, Suspense } from "react";
 
-// HORD-24 trial: write where you read, on Scratch pages only.
+// The editor loads with the first page opened; until it's in, the page shows as it reads.
 const LiveEditor = lazy(() => import("@/components/LiveEditor"));
-const TRIAL_AREAS = new Set(["scratch"]);
 import { stamp } from "@/lib/dates";
 import { A, internalPath, useNav } from "@/lib/nav";
 import { TableEmbed } from "@/components/TableEmbed";
@@ -22,35 +21,53 @@ import { IconSheet } from "@/components/IconSheet";
 import { TopBar } from "@/components/TopBar";
 import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
-import { ImageInsert } from "@/components/ImageInsert";
-import { TextAssist } from "@/components/TextAssist";
 import { mdImg } from "@/components/Md";
+import { ImageInsert } from "@/components/ImageInsert";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
 
 // HORD-96: a page with text but no name is kept as "New page" rather than lost.
 const named = (t: string | undefined) => (t ?? "").trim() ? t! : "New page";
 
+/** The page as it reads: shown while the editor loads, and for an offline copy, which can't be written to. */
+function Reading({ body, id }: { body?: string | null; id?: string }) {
+  return (
+    <div className="reading" id={id}>
+      {body?.trim()
+        ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeLines]} components={{
+          // A line that is only a link to a table shows the table itself (HORD-26 step 4).
+          p: ({ node, children }) => {
+            const kids = (node?.children ?? []).filter((k: any) => !(k.type === "text" && !String(k.value).trim()));
+            const only: any = kids.length === 1 ? kids[0] : null;
+            if (only?.type === "element" && only.tagName === "a") {
+              const m = internalPath(String(only.properties?.href ?? ""))?.match(/^\/c\/([a-z0-9-]+)\/?(?:\?view=([^&]+))?$/);
+              if (m) return <TableEmbed slug={m[1]} view={m[2] ?? null} />;
+            }
+            return <p>{children}</p>;
+          },
+          img: mdImg,
+          a: ({ href, children }) => {
+            const inside = href ? internalPath(href) : null;
+            return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+          },
+        }}>{mentionsToMarkdown(body)}</ReactMarkdown>
+        : <p className="empty">Nothing written here yet.</p>}
+    </div>
+  );
+}
+
 export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec; isNew?: boolean; onSignedOut: () => void }) {
   const { outline, refreshOutline, toast, fail } = useApp();
   const { go } = useNav();
   const [page, setPage] = useState<PageRec>(first);
-  const [editing, setEditing] = useState(!!isNew);
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState(false);
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: (first as any).offline ? "Offline copy" : "" });
   const state = useRef({ id: first.id as string | null, page: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
-  // HORD-112: where the caret was in the body, so the formatted text comes back at the same place.
-  const touched = useRef(false), anchor = useRef<Anchor | null>(null);
-  useLayoutEffect(() => {
-    if (editing || !anchor.current) return;
-    restoreAnchor(document.getElementById("reading"), anchor.current);
-    anchor.current = null;
-  }, [editing]);
+  const picture = useRef<(() => void) | null>(null), insert = useRef<((src: string, alt: string) => void) | null>(null);
   const area = areaOf(outline, page.area);
-  const live = !!area && TRIAL_AREAS.has(area.slug);
+  const offline = !!(first as any).offline;
   // A page begun here and kept as "New page" (HORD-96) still shows an empty name box, so typing names it.
   const unnamed = !first.id && page.title === "New page";
 
@@ -80,25 +97,15 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   }, [page.id, page.title]);
 
   useEffect(() => {
-    if (!editing && !live) return;
-    grow(titleRef.current); grow(bodyRef.current);
-    if (!state.current.id) titleRef.current?.focus();
-  }, [editing, live]);
+    grow(titleRef.current);
+    if (!state.current.id || isNew) titleRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     const away = () => { if (document.visibilityState === "hidden") saver.flush(); };
     document.addEventListener("visibilitychange", away);
     return () => { document.removeEventListener("visibilitychange", away); saver.flush(); };
   }, []);
-
-  async function toggleEdit() {
-    if (editing) {
-      await saver.flush(); if (saver.patch) return;
-      anchor.current = touched.current ? caretAnchor(bodyRef.current) : null;
-      touched.current = false;
-    }
-    setEditing(!editing);
-  }
 
   // HORD-68: a page goes to the bin at once, with the pages inside it; Undo or the bin brings it back.
   async function toBin() {
@@ -137,66 +144,33 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           { id: "add-table", label: `New table in ${area.name}`, icon: "table", run: () => go(`/a/${area.slug}?new=table`) }] : undefined}>
         <span className="spacer" />
         <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
+        {!offline && <ImageInsert compact opener={picture} put={(src, alt) => insert.current?.(src, alt)} />}
         {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>
           {page.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>}
         {page.id && <button type="button" className="icon-btn" id="move-btn" aria-label="Move" onClick={() => setMoving(true)}>
           <Icon name="arrows-out-cardinal" /></button>}
         {page.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="page-bin" aria-label="Move to bin" onClick={toBin}>
           <Icon name="trash" /></button></Tip>}
-        {/* HORD-15: the toggle says what it does, in words: Edit while reading, Done while writing. */}
-        {!live && <button type="button" className={`word-btn${editing ? " on" : ""}`} id="edit-btn" onClick={toggleEdit}>
-          <Icon name={editing ? "check" : "pencil-simple"} />{editing ? "Done" : "Edit"}</button>}
       </TopBar>
       <main id="main" className="page">
         {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
           onPicked={(icon) => setPage((p) => ({ ...p, icon }))} trigger={page.icon
             ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon"><Stone name={page.icon} /></button>
             : <button type="button" id="page-icon" className="add-icon"><Icon name="smiley" />Add icon</button>} />}
-        {live ? (
+        {offline ? (
+          <article>
+            <h1 className="page-title" id="page-title-read">{page.title}</h1>
+            <Reading body={page.body} id="reading" />
+          </article>
+        ) : (
           <div className="page-edit page-live">
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
-            <Suspense fallback={<div className="reading"><p className="empty">Opening the page…</p></div>}>
-              <LiveEditor body={page.body ?? ""} self={page.id} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
+            <Suspense fallback={<Reading body={page.body} />}>
+              <LiveEditor body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
             </Suspense>
-            <p className="long-hint">Type @ to link a page or row, or / at the start of a line for headings, lists, tables and more. Markdown shortcuts work too.</p>
-          </div>
-        ) : editing ? (
-          <div className="page-edit">
-            <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
-              onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
-            <div className="page-tools" role="toolbar" aria-label="Add to the page"><ImageInsert box={bodyRef} fresh={() => !touched.current} /></div>
-            <textarea ref={bodyRef} className="body-in field" id="page-body" aria-label="Page text, in markdown" placeholder="Write in markdown" defaultValue={page.body ?? ""} onPaste={pasteRich} onFocus={() => { touched.current = true; }}
-              onInput={(e) => { grow(e.currentTarget); saver.change("body", e.currentTarget.value, 1500); }} onBlur={() => saver.flush()} />
-            <TextAssist box={bodyRef} self={page.id} embeds />
-            <p className="long-hint">Type @ to link a page or row, or / at the start of a line for headings, lists and more.</p>
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
           </div>
-        ) : (
-          <article>
-            <h1 className="page-title" id="page-title-read">{page.title}</h1>
-            <div className="reading" id="reading">
-              {page.body?.trim()
-                ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeLines]} components={{
-                  // A line that is only a link to a table shows the table itself (HORD-26 step 4).
-                  p: ({ node, children }) => {
-                    const kids = (node?.children ?? []).filter((k: any) => !(k.type === "text" && !String(k.value).trim()));
-                    const only: any = kids.length === 1 ? kids[0] : null;
-                    if (only?.type === "element" && only.tagName === "a") {
-                      const m = internalPath(String(only.properties?.href ?? ""))?.match(/^\/c\/([a-z0-9-]+)\/?(?:\?view=([^&]+))?$/);
-                      if (m) return <TableEmbed slug={m[1]} view={m[2] ?? null} />;
-                    }
-                    return <p>{children}</p>;
-                  },
-                  img: mdImg,
-                  a: ({ href, children }) => {
-                    const inside = href ? internalPath(href) : null;
-                    return inside ? <A href={inside}>{children}</A> : <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
-                  },
-                }}>{mentionsToMarkdown(page.body)}</ReactMarkdown>
-                : <p className="empty">Nothing written here yet.</p>}
-            </div>
-          </article>
         )}
         {page.id && !!page.children?.length && (
           <section className="inside" aria-label="Pages inside"><h2 className="list-h">Inside this page</h2><ul className="list">{page.children.map((k) => (
@@ -204,13 +178,13 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
               {!!k.children && <span className="w">{k.children} {k.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
           ))}</ul></section>
         )}
-        {page.id && (live || !editing) && !!page.linked_from?.length && (
+        {page.id && !!page.linked_from?.length && (
           <section className="inside" id="linked-from" aria-label="Linked from"><h2 className="list-h">Linked from</h2><ul className="list">{page.linked_from.map((k) => (
             <li key={k.id}><A className="hit" href={`/r/${k.id}`}>{k.kind === "page" ? <PageMark icon={k.icon} /> : <Stone name={k.icon ?? undefined} />}<span className="tx"><span className="t">{k.title}</span>
               {k.where && <span className="w">{k.where}</span>}</span></A></li>
           ))}</ul></section>
         )}
-        {page.updated_at && (live || !editing) && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
+        {page.updated_at && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
       </main>
       {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
         onMoved={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); }} />}

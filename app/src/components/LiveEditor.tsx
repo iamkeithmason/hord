@@ -15,10 +15,10 @@ import { Markdown } from "@tiptap/markdown";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { Placeholder } from "@tiptap/extensions";
 import { internalPath, useNav } from "@/lib/nav";
 import { mentionsToMarkdown } from "@/lib/mentions";
 import { Assist, asking, type Target } from "./TextAssist";
-import { ImageInsert } from "./ImageInsert";
 import { TableEmbed } from "./TableEmbed";
 import { Icon } from "./icons";
 
@@ -119,10 +119,13 @@ function editorTarget(editor: Editor, keyHook: { current: ((e: KeyboardEvent) =>
   };
 }
 
-export default function LiveEditor({ body, self, onChange, onBlur }: { body: string; self?: string | null; onChange: (md: string) => void; onBlur: () => void }) {
+type Hook<T> = { current: T | null };
+
+/** `picture` opens the page's Image button (for / Picture); `insert` is how that button puts a picture in. */
+export default function LiveEditor({ body, self, onChange, onBlur, picture, insert }: { body: string; self?: string | null;
+  onChange: (md: string) => void; onBlur: () => void; picture: Hook<() => void>; insert: Hook<(src: string, alt: string) => void> }) {
   const { go } = useNav();
   const keyHook = useRef<((e: KeyboardEvent) => boolean) | null>(null);
-  const picture = useRef<(() => void) | null>(null);
   const touched = useRef(false);
   // Tables shown in place: which box holds which table.
   const [shown, setShown] = useState<{ el: HTMLElement; key: number; s: Shown }[]>([]);
@@ -142,11 +145,22 @@ export default function LiveEditor({ body, self, onChange, onBlur }: { body: str
       // Pictures are asked for without saying where from, as in reading (HORD-22).
       Image.configure({ HTMLAttributes: { class: "md-img", referrerpolicy: "no-referrer", loading: "lazy" } }), TableKit, TaskList, TaskItem.configure({ nested: true }), Markdown,
       Embeds.configure({ mount: (el, s) => mount.current(el, s) }),
+      Placeholder.configure({ placeholder: "Write here. Type / for headings, lists and tables, or @ to link a page" }),
     ],
     // Notion's imported mentions read as ordinary links, and are saved as such once the page is written in.
     content: mentionsToMarkdown(body), contentType: "markdown", injectCSS: false,
     editorProps: {
-      attributes: { id: "live-body", class: "reading live-body", "aria-label": "Page text", role: "textbox", "aria-multiline": "true" },
+      attributes: { id: "reading", class: "reading live-body", "aria-label": "Page text", role: "textbox", "aria-multiline": "true" },
+      // A pasted address with spaces in it would break the markdown link it's kept as.
+      transformPastedHTML: (html) => {
+        if (!/(href|src)="[^"]* /.test(html)) return html;
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        for (const el of doc.querySelectorAll("[href], [src]")) for (const k of ["href", "src"]) {
+          const v = el.getAttribute(k);
+          if (v && v.includes(" ")) el.setAttribute(k, v.trim().replace(/ /g, "%20"));
+        }
+        return doc.body.innerHTML;
+      },
       // The @ and / list gets the keys first, so Enter picks from it rather than breaking the line.
       handleKeyDown: (_view, e) => keyHook.current?.(e) ?? false,
       handleDOMEvents: {
@@ -164,6 +178,12 @@ export default function LiveEditor({ body, self, onChange, onBlur }: { body: str
     onBlur: () => onBlur(),
     immediatelyRender: true,
   });
+
+  // A picture goes in at the caret, or at the end of a page not yet written in.
+  useEffect(() => {
+    insert.current = (src, alt) => { editor?.chain().focus(touched.current ? undefined : "end").setImage({ src, alt }).run(); };
+    return () => { insert.current = null; };
+  }, [editor]);
 
   const target = useMemo(() => (editor ? editorTarget(editor, keyHook, () => picture.current?.()) : null), [editor]);
 
@@ -187,12 +207,6 @@ export default function LiveEditor({ body, self, onChange, onBlur }: { body: str
 
   return (
     <>
-      <div className="page-tools" role="toolbar" aria-label="Add to the page">
-        <ImageInsert opener={picture} put={(src, alt) => {
-          if (!editor) return;
-          editor.chain().focus(touched.current ? undefined : "end").setImage({ src, alt }).run();
-        }} />
-      </div>
       <EditorContent editor={editor} className="live" />
       <Assist target={target} self={self} embeds />
       {shown.map(({ el, key, s }) => createPortal(<TableEmbed slug={s.slug} view={s.view} />, el, String(key)))}
