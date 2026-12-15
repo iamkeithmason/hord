@@ -7,7 +7,7 @@ import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import { Icon, PageMark, Stone, viewIcon } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
-import { Gem } from "@/components/Cuts";
+import { CutMark, gemOf } from "@/components/Cuts";
 import { NewTableSheet } from "@/components/NewTableSheet";
 import { Activity } from "@/components/Activity";
 import { Missing } from "@/screens/Missing";
@@ -38,10 +38,11 @@ export function AreaScreen({ slug }: { slug: string }) {
   if (!area) return <Missing what={`There's no area called "${slug}".`} />;
   const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
   const recent = (index?.recent ?? []).filter((r) => !(r.kind === "record" && tables.every((c) => c.name !== r.where)));
+  const gem = gemOf(slugs, area.slug); // the same engraved tile as the area's row on Home (Keith, 15 Dec)
   return (
     <>
       <TopBar add={{ label: "New page", icon: "file-plus", run: () => go(`/new-page?area=${area.slug}`) }}
-        more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h"><Gem slugs={slugs} slug={area.slug} className="title-gem" />{area.name}</h1></TopBar>
+        more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h">{gem && <CutMark index={gem.index} tint={gem.tint} className="title-tile" />}{area.name}</h1></TopBar>
       <NewTableSheet open={making} onOpenChange={setMaking} area={area} />
       <main id="main" className="area idx">
         <div className="idx-col">
