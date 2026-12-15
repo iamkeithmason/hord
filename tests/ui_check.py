@@ -1183,8 +1183,9 @@ def run():
             if w > 500:
                 check(not page.locator("main .tr.row .row-tick").first.is_visible() or page.eval_on_selector("main .tr.row .row-tick", "e => getComputedStyle(e).opacity") == "0", f"{label}: the tickbox waits for the row's hover")
                 rows.nth(0).hover()
-                band = rows.nth(0).evaluate("e => { const t = e.querySelector('.row-tick'), r = t.getBoundingClientRect(), c = e.getBoundingClientRect(); return { tick: getComputedStyle(t).backgroundColor, row: getComputedStyle(e).backgroundColor, inside: r.left >= c.left - 1 || getComputedStyle(t).backgroundColor === getComputedStyle(e).backgroundColor }; }")
-                check(band["tick"] == band["row"] and band["inside"], f"{label}: the hovered row's band holds its tickbox ({band})")
+                # 15 Dec: the tickbox sits inside the title cell, in line with the header's type icon, never past the table's edge.
+                band = rows.nth(0).evaluate("e => { const t = e.querySelector('.row-tick input'), r = t.getBoundingClientRect(), c = e.getBoundingClientRect(), cell = e.querySelector('.td.t'), icon = document.querySelector('main .th .td.t .ty').getBoundingClientRect(); return { cell: getComputedStyle(cell).backgroundColor, row: getComputedStyle(e).backgroundColor, inside: r.left >= c.left - 1, lined: Math.abs(r.left - icon.left) < 1 }; }")
+                check(band["cell"] == band["row"] and band["inside"] and band["lined"], f"{label}: the hovered row's band holds its tickbox, in line with the header's icon ({band})")
                 rows.nth(0).locator(".row-tick input").click()
                 rows.nth(2).hover()
                 rows.nth(2).locator(".row-tick input").click(modifiers=["Shift"])
@@ -1649,7 +1650,7 @@ def run():
             check(title_h > 40 and page.eval_on_selector("#sheet-title", "e => e.scrollHeight <= e.clientHeight + 2"), f"{label}: a long title wraps in full ({title_h}px)")
             read = page.locator("#p-resume_note-read").inner_text()
             check("Find it: onboarding copy wrap" in read, f"{label}: long text shows in full ({read!r})")
-            page.click("#p-resume_note-read")
+            page.click("#p-resume_note-read", position={"x": 4, "y": 4})  # the first line is plain text; the middle may now be a link
             page.wait_for_selector("textarea#p-resume_note:focus")
             page.keyboard.type(" Extra words.")
             page.keyboard.press("Escape")

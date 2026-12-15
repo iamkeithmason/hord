@@ -59,7 +59,7 @@ COLLECT = r"""() => {
     probe.style.cssText = `color: var(${t}); width: var(${t}); position: absolute; visibility: hidden`;
     const s = getComputedStyle(probe), raw = root.getPropertyValue(t).trim();
     if (/^(#|rgb|light-dark|color|oklch|hsl)/.test(raw)) tokColour[t] = paint(s.color).slice(0, 3).join(",");
-    else if (/px$/.test(raw)) tokLen[t] = parseFloat(s.width);
+    else if (/(px|em)$/.test(raw)) tokLen[t] = parseFloat(s.width);
     else if (t.startsWith("--dur-")) { probe.style.cssText = `transition-duration: var(${t})`; tokDur[t] = getComputedStyle(probe).transitionDuration; }
     else if (t.startsWith("--ease-")) { probe.style.cssText = `transition-timing-function: var(${t})`; tokEase[t] = getComputedStyle(probe).transitionTimingFunction; }
     else if (t.startsWith("--t-")) {
