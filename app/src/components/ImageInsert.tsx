@@ -1,6 +1,6 @@
 // HORD-87 (Keith's call, 14 Dec): an Image button in the page editor. It takes a picture's address, shows it, and drops
 // it into the text at the caret as markdown. Hord keeps only the link, never the file, so there is no upload.
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type MutableRefObject, type RefObject } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Picture } from "./GalleryView";
 import { Icon } from "./icons";
@@ -14,14 +14,18 @@ export function imageMarkdown(url: string, alt: string) {
   return `![${words}](${url.trim().replace(/ /g, "%20").replace(/\)/g, "%29")})`;
 }
 
-/** `fresh` says the text hasn't been touched yet, so the picture goes at the end rather than before everything. */
-export function ImageInsert({ box, fresh }: { box: RefObject<HTMLTextAreaElement | null>; fresh?: () => boolean }) {
+/** `fresh` says the text hasn't been touched yet, so the picture goes at the end rather than before everything.
+ *  With `put`, the picture goes to the page written in place instead of a markdown box; `opener` lets / Picture open it. */
+export function ImageInsert({ box, fresh, put, opener }: { box?: RefObject<HTMLTextAreaElement | null>; fresh?: () => boolean;
+  put?: (url: string, alt: string) => void; opener?: MutableRefObject<(() => void) | null> }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [alt, setAlt] = useState("");
   const ok = isWeb(url);
+  useEffect(() => { if (opener) { opener.current = () => setOpen(true); return () => { opener.current = null; }; } }, [opener]);
   function insert() {
-    const t = box.current;
+    if (put && ok) { setOpen(false); put(url.trim().replace(/ /g, "%20"), alt.trim()); setUrl(""); setAlt(""); return; }
+    const t = box?.current;
     if (!t || !ok) return;
     if (fresh?.()) t.setSelectionRange(t.value.length, t.value.length);
     const before = t.value.slice(0, t.selectionStart);
