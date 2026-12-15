@@ -1212,8 +1212,19 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .live-body:focus { outline: none; }
 .live-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--mute); pointer-events: none; }
 .live-body ul[data-type="taskList"] { list-style: none; padding-left: 0; }
-.live-body ul[data-type="taskList"] li { display: flex; gap: var(--sp-2); align-items: baseline; }
-.live-body ul[data-type="taskList"] li > div { flex: 1; }
+/* A to-do's box sits in the middle of its first line, whatever the line's size. */
+.live-body ul[data-type="taskList"] li { display: flex; gap: var(--sp-2); align-items: flex-start; margin: 0; }
+.live-body ul[data-type="taskList"] li > label { font: inherit; display: flex; align-items: center; height: 1lh; flex: none; }
+.live-body ul[data-type="taskList"] li > label input { margin: 0; }
+.live-body ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
 .live-body ul[data-type="taskList"] p { margin: 0; }
+/* Typing # turns a line into a heading in place: a small step above it, so the page doesn't jump. */
+.live-body h1, .live-body h2, .live-body h3, .live-body h4 { margin: .75em 0 .25em; }
+.live-body > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+/* Tables span the page, columns share the width; a wide one scrolls sideways on a phone. */
+.live-body .tableWrapper { overflow-x: auto; margin: 0 0 1em; }
+.live-body table { display: table; width: 100%; table-layout: fixed; margin: 0; }
+.live-body th, .live-body td { min-width: 6em; }
+.live-body td p, .live-body th p { margin: 0; }
 .live-body .ProseMirror-selectednode { outline: 2px solid var(--ink); }
 .page-live .long-hint { margin-top: var(--sp-4); }

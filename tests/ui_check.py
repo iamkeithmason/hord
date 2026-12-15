@@ -1600,6 +1600,18 @@ def run():
             page.wait_for_function("(window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.body || '').includes('- one')")
             body = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"][-1]["body"]
             check(body.strip() == "# Plan\n\nSome **bold** words.\n\n- one", f"{label}: the page is kept as markdown ({body!r})")
+            # A to-do's box sits level with its line (Keith, 15 Dec: it floated above the text on a phone).
+            page.click("#live-body ul li")
+            page.keyboard.press("End")
+            page.keyboard.press("Enter")
+            page.keyboard.press("Enter")
+            page.keyboard.type("[ ] Buy bread")
+            page.wait_for_selector('#live-body ul[data-type="taskList"] li')
+            box = page.locator('#live-body ul[data-type="taskList"] li input').bounding_box()
+            line = page.evaluate("""() => { const p = document.querySelector('#live-body ul[data-type="taskList"] li p');
+              const r = document.createRange(); r.selectNodeContents(p); const b = r.getClientRects()[0]; return { top: b.top, bottom: b.bottom }; }""")
+            mid = box["y"] + box["height"] / 2
+            check(abs(mid - (line["top"] + line["bottom"]) / 2) <= 4, f"{label}: a to-do's box sits level with its text ({mid:.0f} vs {line})")
             audit(page, f"{label} live page")
             page.screenshot(path=str(SHOTS / f"live-page-{w}.png"))
             page.goto(base + "/r/00000000-0000-4000-9000-000000000001")
