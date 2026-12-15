@@ -1228,3 +1228,9 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .live-body td p, .live-body th p { margin: 0; }
 .live-body .ProseMirror-selectednode { outline: 2px solid var(--ink); }
 .page-live .long-hint { margin-top: var(--sp-4); }
+/* A table shown in place sits under its link; the link stays editable. */
+.live-body .live-embed { white-space: normal; }
+.live-body .live-embed .embed { margin-top: 0; }
+/* The chip that follows a link from the caret (a phone has no Cmd-click). */
+.link-chip { position: fixed; z-index: 30; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-4); border-radius: var(--r-sm); background: var(--ground); box-shadow: var(--shadow-menu); font: var(--t-caption); color: var(--ink); text-decoration: none; }
+.link-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

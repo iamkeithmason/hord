@@ -157,9 +157,9 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
             <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
             <Suspense fallback={<div className="reading"><p className="empty">Opening the page…</p></div>}>
-              <LiveEditor body={page.body ?? ""} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
+              <LiveEditor body={page.body ?? ""} self={page.id} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
             </Suspense>
-            <p className="long-hint">Trial: write straight into the page. Markdown shortcuts work (# heading, - list, [ ] to-do, **bold**); Cmd or Ctrl and click opens a link.</p>
+            <p className="long-hint">Type @ to link a page or row, or / at the start of a line for headings, lists, tables and more. Markdown shortcuts work too.</p>
           </div>
         ) : editing ? (
           <div className="page-edit">

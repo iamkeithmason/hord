@@ -46,6 +46,36 @@ function put(t: HTMLTextAreaElement, from: number, text: string, select?: [numbe
   if (select) t.setSelectionRange(from + select[0], from + select[1]);
 }
 
+/** What the list works on: a plain markdown box, or the page you write in place (HORD-24). */
+export type Target = {
+  ask(): Ask | null;
+  xy(from: number): { x: number; y: number; top: number };
+  listen(h: { look: () => void; keys: (e: KeyboardEvent) => void; away: () => void }): () => void;
+  link(a: Ask, title: string, href: string): void;
+  block(a: Ask, id: string): void;
+  embedStep(a: Ask): void;
+  embed(a: Ask, name: string, slug: string): void;
+};
+
+function boxTarget(t: HTMLTextAreaElement): Target {
+  return {
+    ask: () => (t.selectionStart === t.selectionEnd ? asking(t.value, t.selectionStart) : null),
+    xy: (from) => caretXY(t, from),
+    listen({ look, keys, away }) {
+      t.addEventListener("input", look); t.addEventListener("click", look); t.addEventListener("keyup", look);
+      t.addEventListener("keydown", keys); t.addEventListener("blur", away);
+      return () => {
+        t.removeEventListener("input", look); t.removeEventListener("click", look); t.removeEventListener("keyup", look);
+        t.removeEventListener("keydown", keys); t.removeEventListener("blur", away);
+      };
+    },
+    link: (a, title, href) => put(t, a.from, `[${title}](${href})`),
+    block: (a, id) => { const b = BLOCKS.find((x) => x.id === id)!; put(t, a.from, b.text, b.select); },
+    embedStep: (a) => put(t, a.from, "/show "),
+    embed: (a, name, slug) => put(t, a.from, `[${name}](/c/${slug})\n`),
+  };
+}
+
 const BLOCKS: { id: string; label: string; words: string; icon: string; text: string; select?: [number, number] }[] = [
   { id: "h1", label: "Heading", words: "heading title h1", icon: "text-h-one", text: "# " },
   { id: "h2", label: "Subheading", words: "subheading heading h2", icon: "text-h-two", text: "## " },
@@ -60,6 +90,12 @@ const BLOCKS: { id: string; label: string; words: string; icon: string; text: st
 ];
 
 export function TextAssist({ box, self, embeds }: { box: RefObject<HTMLTextAreaElement | null>; self?: string | null; embeds?: boolean }) {
+  const [target, setTarget] = useState<Target | null>(null);
+  useEffect(() => { setTarget(box.current ? boxTarget(box.current) : null); }, [box]);
+  return <Assist target={target} self={self} embeds={embeds} />;
+}
+
+export function Assist({ target, self, embeds }: { target: Target | null; self?: string | null; embeds?: boolean }) {
   const { outline } = useApp();
   const [ask, setAsk] = useState<Ask | null>(null);
   const [at, setAt] = useState({ x: 0, y: 0, top: 0 });
@@ -69,39 +105,34 @@ export function TextAssist({ box, self, embeds }: { box: RefObject<HTMLTextAreaE
   const items = useRef<Item[]>([]);
   const dismissed = useRef("");
 
-  // Watch the box: every change of text or caret says whether @ or / is being asked.
+  const shown = useRef(false);
+  // Watch the text: every change of words or caret says whether @ or / is being asked.
   useEffect(() => {
-    const t = box.current;
+    const t = target;
     if (!t) return;
     const look = () => {
-      let a = t.selectionStart === t.selectionEnd ? asking(t.value, t.selectionStart) : null;
+      let a = t.ask();
       // Esc sets this @ or / aside: it stays closed until a new one is typed.
       if (a && dismissed.current === `${a.kind}${a.from}`) a = null;
       else if (!a) dismissed.current = "";
       setAsk((was) => (a && was && a.kind === was.kind && a.from === was.from && a.query === was.query ? was : a));
       if (!a || a.kind !== "/") setEmbedding(false);
-      if (a) setAt(caretXY(t, a.from));
+      if (a) setAt(t.xy(a.from));
     };
     const keys = (e: KeyboardEvent) => {
       const list = items.current;
-      if (!t.dataset.assist) return;
+      if (!shown.current) return;
       if (e.key === "Escape") {
         e.preventDefault(); e.stopPropagation();
-        const a = asking(t.value, t.selectionStart); if (a) dismissed.current = `${a.kind}${a.from}`;
+        const a = t.ask(); if (a) dismissed.current = `${a.kind}${a.from}`;
         setAsk(null); return;
       }
       if (!list.length) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOn((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length); }
       else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); list[Math.min(onRef.current, list.length - 1)]?.run(); }
     };
-    const away = () => setAsk(null);
-    t.addEventListener("input", look); t.addEventListener("click", look); t.addEventListener("keyup", look);
-    t.addEventListener("keydown", keys); t.addEventListener("blur", away);
-    return () => {
-      t.removeEventListener("input", look); t.removeEventListener("click", look); t.removeEventListener("keyup", look);
-      t.removeEventListener("keydown", keys); t.removeEventListener("blur", away);
-    };
-  }, [box]);
+    return t.listen({ look, keys, away: () => setAsk(null) });
+  }, [target]);
   const onRef = useRef(0); onRef.current = on;
   useEffect(() => setOn(0), [ask?.kind, ask?.query, embedding]);
 
@@ -115,7 +146,7 @@ export function TextAssist({ box, self, embeds }: { box: RefObject<HTMLTextAreaE
     return () => { live = false; clearTimeout(timer); };
   }, [q, self]);
 
-  const t = box.current;
+  const t = target;
   let list: Item[] = [];
   let note = "";
   if (ask && t) {
@@ -126,7 +157,7 @@ export function TextAssist({ box, self, embeds }: { box: RefObject<HTMLTextAreaE
       list = (hits ?? []).map((h) => ({
         id: h.id, label: h.title || "Untitled", hint: h.where,
         icon: h.collection ? <Stone name={h.icon} /> : <PageMark icon={h.icon} />,
-        run: () => { put(t, ask.from, `[${(h.title || "Untitled").replace(/[[\]]/g, "")}](/r/${h.id})`); setAsk(null); },
+        run: () => { t.link(ask, (h.title || "Untitled").replace(/[[\]]/g, ""), `/r/${h.id}`); setAsk(null); },
       }));
     } else if (embedding) {
       const want = ask.query.replace(/^(show|embed)\s*/i, "").trim().toLowerCase();
@@ -134,25 +165,25 @@ export function TextAssist({ box, self, embeds }: { box: RefObject<HTMLTextAreaE
         .concat((outline?.loose ?? []).map((c) => ({ ...c, where: "Outside the areas" })));
       list = tables.filter((c) => !want || c.name.toLowerCase().includes(want)).slice(0, 8).map((c) => ({
         id: c.slug, label: c.name, hint: c.where, icon: <Stone name={c.icon} />,
-        run: () => { put(t, ask.from, `[${c.name}](/c/${c.slug})\n`); setAsk(null); setEmbedding(false); },
+        run: () => { t.embed(ask, c.name, c.slug); setAsk(null); setEmbedding(false); },
       }));
       if (!list.length) note = "No table matches";
     } else {
       const want = ask.query.trim().toLowerCase();
       list = BLOCKS.filter((b) => !want || b.words.split(" ").some((w) => w.startsWith(want)) || b.label.toLowerCase().startsWith(want)).map((b) => ({
         id: b.id, label: b.label, icon: <Icon name={b.icon} />,
-        run: () => { put(t, ask.from, b.text, b.select); setAsk(null); },
+        run: () => { t.block(ask, b.id); setAsk(null); },
       }));
       if (embeds && (!want || "table show embed".split(" ").some((w) => w.startsWith(want)))) list.push({
         id: "embed", label: "Show a table", hint: "Its rows, here in the page", icon: <Icon name="table" />,
-        run: () => { put(t, ask.from, "/show "); setEmbedding(true); },
+        run: () => { t.embedStep(ask); setEmbedding(true); },
       });
       if (!list.length) note = "No block matches";
     }
   }
   items.current = list;
   const open = !!ask && !!t && (list.length > 0 || !!note);
-  if (t) { if (open) t.dataset.assist = "1"; else delete t.dataset.assist; }
+  shown.current = open;
   if (!open) return null;
   // Below the caret's line, or above it when the screen runs out (a phone's keyboard, the foot of a long page).
   const room = innerHeight - at.y > 8 * 40 || at.top < innerHeight - at.y;

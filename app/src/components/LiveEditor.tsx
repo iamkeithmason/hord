@@ -1,36 +1,205 @@
-// HORD-24 trial: write where you read. The page shows formatted, and typing edits it in place; the stored text stays
-// markdown. Only pages in the hidden Scratch area use it until Keith says otherwise. Loaded on demand (Tiptap).
-import { useEditor, EditorContent } from "@tiptap/react";
+// HORD-24: write where you read. The page is shown as it reads, and typing changes it in place; markdown stays the
+// stored form (MCP, search and CSV see the same text), turned into the editor's blocks on the way in and back on save.
+// Loaded only when a page opens for writing, so tables and lists pay nothing for it.
+// The tools of the markdown box come with it: @ links a page or row, / adds a block, Image takes a picture's address,
+// a line that is only a link to a table shows the table under it, and a link opens from the chip beside the caret.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useEditor, EditorContent, type Editor } from "@tiptap/react";
+import { Extension } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { internalPath, useNav } from "@/lib/nav";
+import { mentionsToMarkdown } from "@/lib/mentions";
+import { Assist, asking, type Target } from "./TextAssist";
+import { ImageInsert } from "./ImageInsert";
+import { TableEmbed } from "./TableEmbed";
+import { Icon } from "./icons";
 
-export default function LiveEditor({ body, onChange, onBlur }: { body: string; onChange: (md: string) => void; onBlur: () => void }) {
+type Shown = { slug: string; view: string | null };
+const TABLE_LINK = /^\/c\/([a-z0-9-]+)\/?(?:\?view=([^&]+))?$/;
+
+/** A paragraph that is only a link to a table, as reading shows it (HORD-26 step 4). */
+function tableLink(node: PMNode): Shown | null {
+  if (node.type.name !== "paragraph" || node.childCount !== 1) return null;
+  const k = node.firstChild!;
+  const link = k.isText ? k.marks.find((m) => m.type.name === "link") : null;
+  const m = link ? internalPath(String(link.attrs.href ?? ""))?.match(TABLE_LINK) : null;
+  return m ? { slug: m[1], view: m[2] ?? null } : null;
+}
+
+/** Puts a box after each such paragraph; React fills the box with the table (portals keep the app's context). */
+const Embeds = Extension.create<{ mount: (el: HTMLElement, shown: Shown | null) => void }>({
+  name: "tableEmbeds",
+  addOptions() { return { mount: () => {} }; },
+  addProseMirrorPlugins() {
+    const mount = this.options.mount;
+    return [new Plugin({
+      key: new PluginKey("tableEmbeds"),
+      props: {
+        decorations(state) {
+          const out: Decoration[] = [];
+          const seen = new Map<string, number>();
+          state.doc.descendants((node, pos) => {
+            if (!node.isTextblock) return true;
+            const s = tableLink(node);
+            if (s) {
+              const id = `${s.slug}?${s.view ?? ""}`, n = (seen.get(id) ?? 0) + 1;
+              seen.set(id, n);
+              out.push(Decoration.widget(pos + node.nodeSize, () => {
+                const el = document.createElement("div");
+                el.className = "live-embed"; el.contentEditable = "false";
+                mount(el, s);
+                return el;
+              }, { key: `embed:${id}:${n}`, side: -1, ignoreSelection: true, stopEvent: () => true, destroy: (el) => mount(el as HTMLElement, null) }));
+            }
+            return false;
+          });
+          return DecorationSet.create(state.doc, out);
+        },
+      },
+    })];
+  },
+});
+
+/** The @ and / list working on the editor: the same list as the markdown box, with the editor's own blocks. */
+function editorTarget(editor: Editor, keyHook: { current: ((e: KeyboardEvent) => boolean) | null }, picture: () => void): Target {
+  const caret = () => editor.state.selection.from;
+  const range = (a: { from: number }) => ({ from: a.from, to: caret() });
+  return {
+    ask() {
+      const sel = editor.state.selection;
+      if (!sel.empty || !editor.isFocused) return null;
+      const $f = sel.$from;
+      if (!$f.parent.isTextblock || $f.parent.type.spec.code) return null;
+      // One character per position, so offsets in the text are offsets in the document.
+      const text = $f.parent.textBetween(0, $f.parentOffset, undefined, (n) => (n.type.name === "hardBreak" ? "\n" : "￼"));
+      const a = asking(text, $f.parentOffset);
+      return a ? { ...a, from: $f.start() + a.from } : null;
+    },
+    xy(from) {
+      const r = editor.view.coordsAtPos(from);
+      return { x: r.left, y: r.bottom, top: r.top };
+    },
+    listen({ look, keys, away }) {
+      editor.on("transaction", look); editor.on("focus", look); editor.on("blur", away);
+      keyHook.current = (e) => { keys(e); return e.defaultPrevented; };
+      return () => { editor.off("transaction", look); editor.off("focus", look); editor.off("blur", away); keyHook.current = null; };
+    },
+    link(a, title, href) {
+      editor.chain().focus().deleteRange(range(a))
+        .insertContent({ type: "text", text: title, marks: [{ type: "link", attrs: { href } }] })
+        // Links grow as you type at their end, so the space after it, and what follows, is written without the link.
+        .unsetMark("link").command(({ tr }) => { tr.insertText(" "); return true; }).run();
+    },
+    block(a, id) {
+      const c = editor.chain().focus().deleteRange(range(a));
+      if (id === "h1" || id === "h2" || id === "h3") c.setHeading({ level: Number(id[1]) as 1 | 2 | 3 });
+      else if (id === "ul") c.toggleBulletList();
+      else if (id === "ol") c.toggleOrderedList();
+      else if (id === "todo") c.toggleTaskList();
+      else if (id === "quote") c.toggleBlockquote();
+      else if (id === "hr") c.setHorizontalRule();
+      else if (id === "table") c.insertTable({ rows: 3, cols: 3, withHeaderRow: true });
+      c.run();
+      if (id === "image") picture();
+    },
+    embedStep(a) { editor.chain().focus().deleteRange(range(a)).insertContent("/show ").run(); },
+    embed(a, name, slug) {
+      editor.chain().focus().deleteRange(range(a))
+        .insertContent({ type: "text", text: name, marks: [{ type: "link", attrs: { href: `/c/${slug}` } }] })
+        .splitBlock().unsetMark("link").run();
+    },
+  };
+}
+
+export default function LiveEditor({ body, self, onChange, onBlur }: { body: string; self?: string | null; onChange: (md: string) => void; onBlur: () => void }) {
+  const { go } = useNav();
+  const keyHook = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const picture = useRef<(() => void) | null>(null);
+  const touched = useRef(false);
+  // Tables shown in place: which box holds which table.
+  const [shown, setShown] = useState<{ el: HTMLElement; key: number; s: Shown }[]>([]);
+  const nextKey = useRef(0);
+  const mount = useRef((el: HTMLElement, s: Shown | null) => queueMicrotask(() => setShown((list) =>
+    s ? (list.some((x) => x.el === el) ? list : [...list, { el, key: ++nextKey.current, s }]) : list.filter((x) => x.el !== el))));
+
+  const open = (href: string, e?: { preventDefault(): void }) => {
+    e?.preventDefault();
+    const inside = internalPath(href);
+    if (inside) go(inside); else window.open(href, "_blank", "noopener");
+  };
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
-      Image, TableKit, TaskList, TaskItem.configure({ nested: true }), Markdown,
+      // Pictures are asked for without saying where from, as in reading (HORD-22).
+      Image.configure({ HTMLAttributes: { class: "md-img", referrerpolicy: "no-referrer", loading: "lazy" } }), TableKit, TaskList, TaskItem.configure({ nested: true }), Markdown,
+      Embeds.configure({ mount: (el, s) => mount.current(el, s) }),
     ],
-    content: body,
-    contentType: "markdown",
-    injectCSS: false, // its own styles would sit outside the design tokens; index.css carries what it needs
+    // Notion's imported mentions read as ordinary links, and are saved as such once the page is written in.
+    content: mentionsToMarkdown(body), contentType: "markdown", injectCSS: false,
     editorProps: {
       attributes: { id: "live-body", class: "reading live-body", "aria-label": "Page text", role: "textbox", "aria-multiline": "true" },
-      // A link opens with Cmd or Ctrl and a click, as in a text editor; a plain click places the caret.
+      // The @ and / list gets the keys first, so Enter picks from it rather than breaking the line.
+      handleKeyDown: (_view, e) => keyHook.current?.(e) ?? false,
       handleDOMEvents: {
+        // Cmd or Ctrl and click follows a link; a plain click puts the caret there.
         click: (_view, e) => {
           const a = (e.target as HTMLElement).closest("a");
           if (!a || !(e.metaKey || e.ctrlKey)) return false;
-          e.preventDefault(); window.open(a.href, a.origin === location.origin ? "_self" : "_blank", "noopener");
+          open(a.getAttribute("href") ?? "", e);
           return true;
         },
+        focus: () => { touched.current = true; return false; },
       },
     },
     onUpdate: ({ editor }) => onChange(editor.getMarkdown().trimEnd()),
     onBlur: () => onBlur(),
     immediatelyRender: true,
   });
-  return <EditorContent editor={editor} className="live" />;
+
+  const target = useMemo(() => (editor ? editorTarget(editor, keyHook, () => picture.current?.()) : null), [editor]);
+
+  // The chip beside the caret when it sits in a link: the way to follow a link on a phone, where there's no Cmd.
+  const [chip, setChip] = useState<{ href: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!editor) return;
+    let hide = 0;
+    const look = () => {
+      const href = editor.isFocused && editor.state.selection.empty ? editor.getAttributes("link").href : null;
+      if (!href) { setChip(null); return; }
+      const r = editor.view.coordsAtPos(editor.state.selection.from);
+      setChip({ href, x: r.left, y: r.bottom });
+    };
+    // A press on the chip blurs the text on some phones before the click lands, so it lingers a moment.
+    const away = () => { hide = window.setTimeout(() => setChip(null), 250); };
+    const back = () => { clearTimeout(hide); look(); };
+    editor.on("selectionUpdate", look); editor.on("blur", away); editor.on("focus", back);
+    return () => { clearTimeout(hide); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
+  }, [editor]);
+
+  return (
+    <>
+      <div className="page-tools" role="toolbar" aria-label="Add to the page">
+        <ImageInsert opener={picture} put={(src, alt) => {
+          if (!editor) return;
+          editor.chain().focus(touched.current ? undefined : "end").setImage({ src, alt }).run();
+        }} />
+      </div>
+      <EditorContent editor={editor} className="live" />
+      <Assist target={target} self={self} embeds />
+      {shown.map(({ el, key, s }) => createPortal(<TableEmbed slug={s.slug} view={s.view} />, el, String(key)))}
+      {chip && createPortal(
+        <a className="link-chip" id="link-open" href={chip.href} style={{ left: Math.max(8, Math.min(chip.x, innerWidth - 160)), top: chip.y + 6 }}
+          onMouseDown={(e) => e.preventDefault()} onClick={(e) => open(chip.href, e)}>
+          <Icon name="arrow-up-right" />Open</a>, document.body)}
+    </>
+  );
 }
