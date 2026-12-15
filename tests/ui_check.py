@@ -1650,7 +1650,7 @@ def run():
             check(title_h > 40 and page.eval_on_selector("#sheet-title", "e => e.scrollHeight <= e.clientHeight + 2"), f"{label}: a long title wraps in full ({title_h}px)")
             read = page.locator("#p-resume_note-read").inner_text()
             check("Find it: onboarding copy wrap" in read, f"{label}: long text shows in full ({read!r})")
-            page.click("#p-resume_note-read")
+            page.click("#p-resume_note-read", position={"x": 4, "y": 4})  # the first line is plain text; the middle may now be a link
             page.wait_for_selector("textarea#p-resume_note:focus")
             page.keyboard.type(" Extra words.")
             page.keyboard.press("Escape")
