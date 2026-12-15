@@ -940,7 +940,11 @@ def run():
                     page.screenshot(path=str(SHOTS / f"area-index-{w}.png"), full_page=True)
                 audit(page, f"{label} area")
                 rail = page.eval_on_selector_all("#rail .rail-btn .gem", "els => els.map((e) => getComputedStyle(e).stroke)") if w >= 900 else []
-                check(page.locator("h1 .title-gem").count() == 1 and (w < 900 or (len(rail) == 3 and len(set(rail)) == 3)),
+                # Keith, 15 Dec: the title leads with Home's tile (the full engraving on its tint), apart from the name.
+                tile = page.evaluate("""() => { const t = document.querySelector('h1 .title-tile[data-tint]'); if (!t) return null;
+                  const s = getComputedStyle(t); return { bg: s.backgroundColor, gap: parseFloat(s.marginRight) }; }""")
+                check(tile is not None and tile["bg"] != "rgba(0, 0, 0, 0)" and tile["gap"] >= 8, f"{label}: the title's gem is Home's tinted tile, spaced from the name ({tile})")
+                check(page.locator("h1 .title-tile").count() == 1 and (w < 900 or (len(rail) == 3 and len(set(rail)) == 3)),
                       f"{label}: an area's gem is its mark, in its title and in the rail, each in its own colour ({rail})")
                 if w >= 900:
                     cur = page.eval_on_selector("#rail .rail-btn[aria-current=true]", "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).getPropertyValue('--tint-wash').trim(), e.dataset.tint]")
