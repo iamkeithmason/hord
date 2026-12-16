@@ -2,9 +2,10 @@
 // table narrows and stays live, and another row, or up and down in the panel's bar, swaps the row without closing it.
 // A view may ask for the centre instead (a dialog). On a phone it fills the screen. Every change autosaves.
 // Inside: the title wraps in full; short properties sit as rows, ICE on one line; long text reads as markdown in a
-// full-width block and turns into a growing box while edited; the body sits under a hairline in the reading face.
+// full-width block and turns into a growing box while edited; the body sits under a hairline in the reading face,
+// written where it's read with the pages' editor (Keith, 16 Dec): / blocks, @ links, pictures, tables, to-dos.
 import { pasteRich } from "../lib/paste";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { caretAnchor, restoreAnchor, type Anchor } from "@/lib/anchor";
 import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -20,6 +21,10 @@ import { useWide } from "@/lib/wide";
 import { Icon, PageMark, Pill, Stone } from "@/components/icons";
 import { TextAssist } from "@/components/TextAssist";
 import { Md } from "@/components/Md";
+import { ImageInsert } from "@/components/ImageInsert";
+
+// The row's text is written in place, with the editor pages use. It loads with the first row or page opened.
+const LiveEditor = lazy(() => import("@/components/LiveEditor"));
 import { DayPicker, OptionList } from "@/components/Pickers";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
@@ -61,6 +66,8 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   const boxRef = useRef<HTMLDivElement>(null);
   const [clipKept, setClipKept] = useState(false); // HORD-70: the clipped row has been kept (by its button or an edit)
   const editing = useRef(0); // long fields open for editing: Esc then cancels the edit, not the row
+  const inText = useRef(false); // the caret is in the row's text: Esc then leaves the text, not the row
+  const picture = useRef<(() => void) | null>(null), insert = useRef<((src: string, alt: string) => void) | null>(null);
 
   const saver = useMemo(() => new Saver(
     async (patch: Patch) => {
@@ -242,6 +249,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
         <span className="row-at" id="row-at">{at + 1} of {ids.length}</span>
       </span>}
       <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
+      <ImageInsert compact opener={picture} put={(src, alt) => insert.current?.(src, alt)} />
       {mode !== "phone" && view && view.id !== "all" && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -283,8 +291,14 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       )}
       {times.length > 0 && <p className="row-times" id="row-times">{times.join(" · ")}</p>}
       <hr className="row-rule" />
-      <LongText id="body" label="Text" hideLabel value={rec.body ?? ""} editing={editing} self={rec.id} startOpen={!rec.id} reading
-        onChange={(t) => saver.change("body", t, 1500)} onLeave={() => saver.flush()} />
+      <div className="row-live">
+        <Suspense fallback={<div className="long-v reading"><Md text={rec.body ?? ""} /></div>}>
+          <LiveEditor id="body" label="Text" body={rec.body ?? ""} self={rec.id} picture={picture} insert={insert}
+            onChange={(md) => saver.change("body", md, 1500)}
+            onFocus={() => { inText.current = true; }} onBlur={() => { inText.current = false; saver.flush(); }}
+            onEscape={() => { inText.current = false; document.getElementById("sheet")?.focus({ preventScroll: true }); }} />
+        </Suspense>
+      </div>
       {sp && <div className="closers">
         {isClosed
           ? <Button variant="secondary" onClick={() => setStatus(sp, (sp.options!.find((o) => o.group === "todo") ?? sp.options![0]).name, "Reopened.", false)}>Reopen</Button>
@@ -305,9 +319,9 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
 
   if (mode === "panel") {
     // Not a dialog: the table beside it stays live. Esc closes it, unless a long field is being edited.
-    const keys = (e: KeyboardEvent) => { if (e.key === "Escape" && !editing.current && !e.defaultPrevented) { e.preventDefault(); close(); } };
+    const keys = (e: KeyboardEvent) => { if (e.key === "Escape" && !editing.current && !inText.current && !e.defaultPrevented) { e.preventDefault(); close(); } };
     return (
-      <aside className="row-panel" id="sheet" aria-label={rec.title || "New row"} onKeyDown={keys}>
+      <aside className="row-panel" id="sheet" tabIndex={-1} aria-label={rec.title || "New row"} onKeyDown={keys}>
         {bar}{body}
       </aside>
     );
@@ -316,7 +330,11 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     <Sheet open onOpenChange={(o) => { if (!o) close(); }}>
       <SheetContent side={mode === "centre" ? "centre" : "right"} id="sheet" overlayClassName="sheet-scrim" aria-describedby={undefined}
         onOpenAutoFocus={(e) => { e.preventDefault(); if (!rec.id) titleRef.current?.focus(); }} /* a new row starts in its title (HORD-102) */
-        onEscapeKeyDown={(e) => { if (editing.current) e.preventDefault(); }}>
+        onEscapeKeyDown={(e) => {
+          if (editing.current) { e.preventDefault(); return; }
+          // The dialog hears Esc before the text does, so it leaves the text here; a second Esc closes the row.
+          if (inText.current) { e.preventDefault(); inText.current = false; (document.activeElement as HTMLElement | null)?.blur(); document.getElementById("sheet")?.focus({ preventScroll: true }); }
+        }}>
         <SheetTitle className="sr-only">{rec.title || "New record"}</SheetTitle>
         {bar}{body}
       </SheetContent>
@@ -331,11 +349,11 @@ function PropName({ p }: { p: PropDef }) {
   return <>{p.icon && <Icon name={p.icon} className="pk-ic" />}{p.name}</>;
 }
 
-function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabel, startOpen, reading, self }: {
+function LongText({ id, label, icon, value, onChange, onLeave, editing, self }: {
   id: string; label: string; icon?: string; value: string; onChange: (t: string) => void; onLeave: () => void;
-  editing: { current: number }; hideLabel?: boolean; startOpen?: boolean; reading?: boolean; self?: string | null;
+  editing: { current: number }; self?: string | null;
 }) {
-  const [open, setOpen] = useState(!!startOpen);
+  const [open, setOpen] = useState(false);
   const [text, setText] = useState(value);
   const before = useRef(value);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -343,7 +361,7 @@ function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabe
     if (!open) return;
     editing.current++;
     const t = box.current;
-    if (t) { grow(t); if (!startOpen) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+    if (t) { grow(t); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
     return () => { editing.current--; };
   }, [open]);
   // HORD-112: the formatted text comes back with the caret's paragraph where the caret was.
@@ -356,12 +374,12 @@ function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabe
   const start = () => { before.current = text; setOpen(true); };
   const leave = () => { anchor.current = caretAnchor(box.current); onLeave(); setOpen(false); };
   return (
-    <div className={`long${reading ? " long-body" : ""}`}>
-      {!hideLabel && <button type="button" className="long-k" id={`${id}-edit`} aria-label={`Edit ${label}`} aria-expanded={open} onClick={() => (open ? box.current?.focus() : start())}>
-        {icon && <Icon name={icon} className="pk-ic" />}{label}<Icon name="pencil-simple" /></button>}
+    <div className="long">
+      <button type="button" className="long-k" id={`${id}-edit`} aria-label={`Edit ${label}`} aria-expanded={open} onClick={() => (open ? box.current?.focus() : start())}>
+        {icon && <Icon name={icon} className="pk-ic" />}{label}<Icon name="pencil-simple" /></button>
       {open ? <>
-        <textarea ref={box} id={id} className={reading ? "body-in" : "long-in"} aria-label={label} defaultValue={text}
-          placeholder={reading ? "Write in markdown" : "Empty"} onPaste={pasteRich}
+        <textarea ref={box} id={id} className="long-in" aria-label={label} defaultValue={text}
+          placeholder="Empty" onPaste={pasteRich}
           onInput={(e) => { grow(e.currentTarget); setText(e.currentTarget.value); onChange(e.currentTarget.value); }}
           onBlur={leave}
           onKeyDown={(e) => {
@@ -373,12 +391,11 @@ function LongText({ id, label, icon, value, onChange, onLeave, editing, hideLabe
         <TextAssist box={box} self={self} />
         <span className="long-hint" aria-hidden="true">Markdown. @ links a page or row; / at a line's start adds a heading or list. Shows formatted when you leave the box. Esc to cancel.</span>
       </> : text.trim()
-        ? <div className={`long-v${reading ? " reading" : ""}`} id={`${id}-read`}
+        ? <div className="long-v" id={`${id}-read`}
           onClick={(e) => { if (!(e.target as HTMLElement).closest("a") && !getSelection()?.toString()) start(); }}>
           <Md text={text} />
-          {hideLabel && <button type="button" className="word-btn long-edit" id={`${id}-edit`} onClick={start}><Icon name="pencil-simple" />Edit text</button>}
         </div>
-        : <button type="button" className="long-empty" id={`${id}-read`} onClick={start}>{reading ? "Add text" : "Empty"}</button>}
+        : <button type="button" className="long-empty" id={`${id}-read`} onClick={start}>Empty</button>}
     </div>
   );
 }
