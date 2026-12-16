@@ -5,6 +5,7 @@ import { dayNum, londonToday, ymd } from "@/lib/dates";
 import { valueOf } from "@/lib/model";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon } from "./icons";
+import { CardMenu } from "./RowMenu";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const at = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
@@ -74,12 +75,12 @@ export function CalendarView({ col, view, rows, wide, openId, onOpen, onMove, on
     } else undated.push(r);
   }
 
-  const chip = (r: Rec) => (
-    <a key={r.id} className={`cv-row${r.id === openId ? " open" : ""}`} href={`/r/${r.id}`} draggable={wide} title={r.title}
+  const chip = (r: Rec) => (<CardMenu key={r.id} rec={r} col={col}>
+    <a className={`cv-row${r.id === openId ? " open" : ""}`} href={`/r/${r.id}`} draggable={wide} title={r.title}
       aria-current={r.id === openId ? "true" : undefined} onClick={(e) => onOpen(e, r.id)}
       onDragStart={(e) => { e.dataTransfer.setData("text/hord-row", r.id); e.dataTransfer.effectAllowed = "move"; }}>
       {r.title}</a>
-  );
+  </CardMenu>);
   const undatedList = undated.length > 0 && (
     <details className="cv-undated" id="cv-undated">
       <summary><Icon name="caret-right" solid className="cv-caret" />No {p.name} <span className="n">{undated.length}</span></summary>
@@ -87,8 +88,8 @@ export function CalendarView({ col, view, rows, wide, openId, onOpen, onMove, on
     </details>
   );
   function card(r: Rec) {
-    return <a key={r.id} className={`card${r.id === openId ? " open" : ""}`} href={`/r/${r.id}`} aria-current={r.id === openId ? "true" : undefined}
-      onClick={(e) => onOpen(e, r.id)}><span className="t">{r.title}</span></a>;
+    return <CardMenu key={r.id} rec={r} col={col}><a className={`card${r.id === openId ? " open" : ""}`} href={`/r/${r.id}`} aria-current={r.id === openId ? "true" : undefined}
+      onClick={(e) => onOpen(e, r.id)}><span className="t">{r.title}</span></a></CardMenu>;
   }
 
   // A phone: the agenda, from the picked day on. Earlier rows are a tap away.

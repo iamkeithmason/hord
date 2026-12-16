@@ -4,6 +4,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { valueOf, type RowGroup } from "@/lib/model";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon } from "./icons";
+import { CardMenu } from "./RowMenu";
 
 const isWeb = (v: unknown): v is string => typeof v === "string" && /^https?:\/\//i.test(v);
 
@@ -34,14 +35,14 @@ export function GalleryView({ col, view, rows, groups, head, folded = [], openId
   const card = (rec: Rec) => {
     const src = cover ? valueOf(rec, cover) : undefined;
     const parts = meta(rec);
-    return (
-      <a key={rec.id} className={`gcard${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`}
+    return (<CardMenu key={rec.id} rec={rec} col={col}>
+      <a className={`gcard${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`}
         aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => onOpen(e, rec.id)}>
         {isWeb(src) && <Picture src={src} className="gpic" />}
         <span className="t">{rec.title || "Untitled"}</span>
         {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
       </a>
-    );
+    </CardMenu>);
   };
   if (groups && head) return (
     <div className="gallery-groups" id="gallery">

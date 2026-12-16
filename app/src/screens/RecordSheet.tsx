@@ -22,6 +22,7 @@ import { Icon, PageMark, Pill, Stone } from "@/components/icons";
 import { TextAssist } from "@/components/TextAssist";
 import { Md } from "@/components/Md";
 import { ImageInsert } from "@/components/ImageInsert";
+import { Tip } from "@/components/ui/tooltip";
 
 // The row's text is written in place, with the editor pages use. It loads with the first row or page opened.
 const LiveEditor = lazy(() => import("@/components/LiveEditor"));
@@ -151,6 +152,21 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     onClose(saver.kept, col.slug, state.current.id);
   }
 
+  // HORD-68 from the open row (Keith, 16 Dec): the row goes to the bin at once and closes; Undo or the bin brings it back.
+  async function toBin() {
+    const id = state.current.id;
+    if (!id) return;
+    const run = async () => {
+      await saver.flush(); if (saver.patch) return; // the save failed; the bar says why
+      const was = { ...state.current.rec, collection: col.slug };
+      const out: any = await api("delete", { id });
+      rowChanged(was, true);
+      onClose(true, col.slug, null);
+      toast(`Moved ${was.title || "the row"} to the bin.`, { undo: async () => { await api("restore", { bin: out.binned }); rowChanged(was, true); } });
+    };
+    try { await run(); } catch (e) { fail(e, run); }
+  }
+
   async function setStatus(sp: PropDef, name: string, message: string, shut: boolean) {
     const was = state.current.rec.properties?.[sp.name] ?? null;
     saver.change(`p.${sp.key}`, name, 0);
@@ -250,6 +266,8 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       </span>}
       <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
       <ImageInsert compact opener={picture} put={(src, alt) => insert.current?.(src, alt)} />
+      {rec.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="row-bin" aria-label="Move to bin" onClick={toBin}>
+        <Icon name="trash" /></button></Tip>}
       {mode !== "phone" && view && view.id !== "all" && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

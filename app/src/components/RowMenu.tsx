@@ -1,7 +1,9 @@
 // A row's menu (HORD-54): from the ⋯ at the row's end, or a right-click anywhere on the row, as in Notion. Open, open
 // in a new tab, select (to edit several rows at once, HORD-58), copy link, duplicate, pin, move to another table and
 // move to the bin (HORD-68: at once, with Undo, and restorable from the bin). A duplicate can be taken back.
-import { useState } from "react";
+// Cards in boards, galleries and calendars carry the same menu (Keith, 16 Dec: "the option isn't there on the gallery
+// view"): a ⋯ in the card's corner on hover, or a right-click on the card. On a phone, the open row has its own bin.
+import { useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { useNav } from "@/lib/nav";
@@ -14,8 +16,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 // Values a copy can carry: everything Keith sets by hand. Times, short ids and worked-out numbers come anew.
 const CARRIED = ["text", "number", "select", "status", "date", "url", "image", "checkbox", "multi_select"];
 
-export function RowMenu({ rec, col, open, onOpenChange, onSelect }: {
-  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onSelect?: () => void;
+export function RowMenu({ rec, col, open, onOpenChange, onSelect, card }: {
+  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onSelect?: () => void; card?: boolean;
 }) {
   const { toast, fail, refreshOutline } = useApp();
   const { go } = useNav();
@@ -71,7 +73,7 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect }: {
   return (<>
     <DropdownMenu open={open} onOpenChange={show}>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="row-more" aria-label={`${rec.title}: row actions`}><Icon name="dots-three" /></button>
+        <button type="button" className={`row-more${card ? " card-more" : ""}`} aria-label={`${rec.title}: row actions`}><Icon name="dots-three" /></button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="col-menu" id="row-menu" align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuItem id="row-menu-open" onSelect={() => go(`/r/${rec.id}`, { keep: true })}><Icon name="arrow-square-in" />Open</DropdownMenuItem>
@@ -89,4 +91,18 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect }: {
     </DropdownMenu>
     {moving && <MoveRowSheet rows={[rec]} col={col} open={moving} onOpenChange={setMoving} />}
   </>);
+}
+
+// A card with the row's menu beside it: the link stays a plain link, the ⋯ sits over its corner.
+export function CardMenu({ rec, col, children }: { rec: Rec; col: Collection; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={`card-wrap${open ? " menu" : ""}`} onContextMenu={(e) => {
+      if (!matchMedia("(hover: hover)").matches) return; // a long press on a phone keeps the browser's own menu
+      e.preventDefault(); setTimeout(() => setOpen(true)); // after the press ends, or the menu takes it as a click outside
+    }}>
+      {children}
+      <RowMenu rec={rec} col={col} open={open} onOpenChange={setOpen} card />
+    </div>
+  );
 }

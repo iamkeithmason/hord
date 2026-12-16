@@ -19,7 +19,7 @@ import { isMissing, Missing } from "@/screens/Missing";
 import { TemplateSheet } from "@/components/TemplateSheet";
 import { ViewSheet } from "@/components/ViewSheet";
 import { ViewTab } from "@/components/ViewTab";
-import { RowMenu } from "@/components/RowMenu";
+import { CardMenu, RowMenu } from "@/components/RowMenu";
 import { BulkSetSheet, eachRow } from "@/components/BulkSetSheet";
 import { MoveRowSheet } from "@/components/MoveRowSheet";
 import { CalcCell } from "@/components/CalcCell";
@@ -656,12 +656,12 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   };
   const card = (rec: Rec) => {
     const parts = cardParts(rec, ["select", "status", "date", "last_edited_time"], gp);
-    return (
-      <a key={rec.id} className={`card${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}>
+    return (<CardMenu key={rec.id} rec={rec} col={col}>
+      <a className={`card${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}>
         <span className="t">{rec.title}</span>
         {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
       </a>
-    );
+    </CardMenu>);
   };
 
   const board = (
