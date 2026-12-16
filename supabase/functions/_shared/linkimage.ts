@@ -72,10 +72,12 @@ export function imageFromHtml(html: string, pageUrl: string): string | null {
   const link = tags(html, "link").find((l) => (l.rel ?? "").toLowerCase() === "image_src" && l.href)?.href;
   const candidates = [jsonLdImage(html), meta("og:image:secure_url", "og:image", "og:image:url"), meta("twitter:image", "twitter:image:src"),
     meta("image"), link, amazonMain];
+  const page = absolute(pageUrl, pageUrl);
   for (const c of candidates) {
     if (!c) continue;
     const abs = absolute(c, pageUrl);
-    if (abs && !/\.svg(\?|$)/i.test(abs) && !/logo|favicon|placeholder/i.test(abs)) return abs;
+    if (!abs || abs === page) continue; // some shops name the page itself as its picture
+    if (!/\.svg(\?|$)/i.test(abs) && !/logo|favicon|placeholder/i.test(abs)) return abs;
   }
   return null;
 }
@@ -108,6 +110,11 @@ async function realImage(url: string): Promise<boolean> {
     const buf = r.ok ? await r.arrayBuffer() : new ArrayBuffer(0);
     return r.ok && type.startsWith("image/") && buf.byteLength > 1000; // Amazon's "no image" answer is a 43-byte gif
   } catch { return false; }
+}
+
+// A book's ISBN-13 in its link (Wordery, World of Books, Osprey and others put it there).
+export function isbnIn(link: string): string | null {
+  return link.match(/(?:^|[^\d])(97[89]\d{10})(?:[^\d]|$)/)?.[1] ?? null;
 }
 
 async function amazonImage(asin: string): Promise<string | null> {
@@ -154,6 +161,11 @@ export async function imageForLink(link: string): Promise<ImageFind> {
   if (asin) {
     const img = await amazonImage(asin);
     if (img) return { image: img };
+  }
+  const isbn = isbnIn(link);
+  if (isbn) { // a bookshop that refused us: Open Library has most covers by ISBN
+    const cover = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
+    if (await realImage(cover)) return { image: cover };
   }
   if (failed) return { image: null, reason: failed };
   if (page && page.status >= 400) return { image: null, reason: `the shop refused the request (${page.status})` };
