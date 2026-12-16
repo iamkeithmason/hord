@@ -5,6 +5,7 @@ import {
   Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, rollupValue, sameProps, SortKey, Target,
   validateProps,
 } from "./model.ts";
+import { imageForLink, linkAndImageKeys } from "./linkimage.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 export const APP_URL = Deno.env.get("HORD_APP_URL") ?? "https://hord-keith.vercel.app";
@@ -302,6 +303,7 @@ export async function createRecords(c: Collection, items: any[], who: Actor) {
       values (${c.id}, ${x.title}, ${sql.json(x.props as any)}, ${x.body}) returning *`;
     await logEvent(who, "create", r.id, c.id);
     await syncBack(c, r.id, {}, x.props);
+    fillImageLater(c, r.id, x.props, who);
     out.push(recordOut((await withLinks([r], c))[0], c));
   }
   return out;
@@ -326,7 +328,64 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
   await logEvent(who, "update", r.id, c?.id ?? null, { fields: [...Object.keys(props), ...(patch?.title !== undefined ? ["title"] : []), ...(patch?.body !== undefined ? ["body"] : [])] });
   if (!c) return recordOut(r, c);
   await syncBack(c, r.id, record.props ?? {}, props);
+  const lk = linkAndImageKeys(c.schema)?.link; // only a new or changed link sends for a picture, not every edit
+  if (lk && props[lk] !== undefined && props[lk] !== record.props?.[lk]) fillImageLater(c, r.id, r.props ?? {}, who);
   return recordOut((await withLinks([r], c))[0], c);
+}
+
+// A row given a link and no picture gets the shop page's picture (16 Dec 2026), after the answer has gone, so
+// adding a row stays quick and a bookmarklet or clipper only needs to send the link. Only the image's address is
+// kept. A picture someone set is never replaced. Logged as image_fill, outside the MCP write cap and Recent.
+async function fillOne(c: Collection, id: string, who: Actor, overwrite = false) {
+  const keys = linkAndImageKeys(c.schema);
+  if (!keys) return null;
+  const [row] = await sql`select title, props from hord.records where id = ${id} and collection_id = ${c.id}`;
+  const link = row?.props?.[keys.link];
+  if (!row || !link || (row.props?.[keys.image] && !overwrite)) return null;
+  const found = await imageForLink(String(link));
+  if (found.image) {
+    const done = await sql`update hord.records set props = props || ${sql.json({ [keys.image]: found.image })}
+      where id = ${id} and (props->>${keys.image} is null or ${overwrite}) and props->>${keys.link} = ${String(link)} returning id`;
+    if (done.length) await logEvent(who, "image_fill", id, c.id, { link, image: found.image });
+  }
+  return { id, title: row.title as string, link: String(link), ...found };
+}
+
+function fillImageLater(c: Collection, id: string, props: Record<string, unknown>, who: Actor) {
+  const keys = linkAndImageKeys(c.schema);
+  if (!keys || !props[keys.link] || props[keys.image]) return;
+  const job = fillOne(c, id, who).catch(() => null);
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(job);
+}
+
+// The one-off fill for a whole table, and the app's "fill pictures" later: every row with a link and no picture,
+// a few at a time. Returns what it filled and, for each miss, why.
+export async function fillImages(c: Collection, args: { ids?: string[]; limit?: number; overwrite?: boolean }, who: Actor) {
+  const keys = linkAndImageKeys(c.schema);
+  if (!keys) throw new HordError(`${c.name} needs a link column and an image column to fill pictures from links.`);
+  const limit = Math.min(Math.max(Number(args.limit ?? 25), 1), 60);
+  const ids: string[] = Array.isArray(args.ids) && args.ids.length
+    ? args.ids.map(String)
+    : (await sql`select id from hord.records where collection_id = ${c.id} and props->>${keys.link} is not null
+        and (props->>${keys.image} is null or ${!!args.overwrite})
+        and not exists (select 1 from hord.events e where e.record_id = hord.records.id and e.action = 'image_miss'
+          and e.detail->>'link' = hord.records.props->>${keys.link})
+        order by title limit ${limit}`).map((r: any) => r.id);
+  const results: any[] = [];
+  for (let i = 0; i < ids.length; i += 6) {
+    results.push(...(await Promise.all(ids.slice(i, i + 6).map((id) => fillOne(c, id, who, !!args.overwrite).catch((e) => ({ id, image: null, reason: String(e).slice(0, 120) }))))));
+  }
+  const done = results.filter(Boolean);
+  for (const m of done.filter((x) => !x.image)) await logEvent(who, "image_miss", m.id, c.id, { link: m.link, reason: m.reason });
+  const [{ left }] = await sql`select count(*)::int as left from hord.records r where collection_id = ${c.id}
+    and props->>${keys.link} is not null and props->>${keys.image} is null
+    and not exists (select 1 from hord.events e where e.record_id = r.id and e.action = 'image_miss' and e.detail->>'link' = r.props->>${keys.link})`;
+  return {
+    filled: done.filter((x) => x.image).map((x) => ({ id: x.id, title: x.title, image: x.image })),
+    missed: done.filter((x) => !x.image).map((x) => ({ id: x.id, title: x.title, link: x.link, reason: x.reason })),
+    left,
+  };
 }
 
 export async function deleteRecord(ref: string, who: Actor) {
