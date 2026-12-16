@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { amazonAsin, imageFromHtml, linkAndImageKeys, notOneItem } from "./linkimage.ts";
+import { amazonAsin, imageFromHtml, isbnIn, linkAndImageKeys, notOneItem } from "./linkimage.ts";
 
 Deno.test("og:image, either attribute order, made absolute", () => {
   assertEquals(imageFromHtml(`<meta content="//cdn.shop.com/a.jpg?v=1&amp;w=800" property="og:image">`, "https://shop.com/products/x"),
@@ -39,4 +39,16 @@ Deno.test("Amazon ASINs from product links", () => {
 Deno.test("the first link and image columns", () => {
   assertEquals(linkAndImageKeys([{ key: "title", type: "title" }, { key: "link", type: "url" }, { key: "image", type: "image" }]), { link: "link", image: "image" });
   assertEquals(linkAndImageKeys([{ key: "link", type: "url" }]), null);
+});
+
+Deno.test("a page naming itself as its picture is passed over", () => {
+  const page = "https://oldspeakbookshop.co.uk/products/Tolkien-p764169137";
+  assertEquals(imageFromHtml(`<meta property="og:image" content="${page}"><meta name="twitter:image" content="https://cdn.x.net/t.jpg">`, page), "https://cdn.x.net/t.jpg");
+  assertEquals(imageFromHtml(`<meta property="og:image" content="${page}">`, page), null);
+});
+
+Deno.test("ISBN-13s in bookshop links", () => {
+  assertEquals(isbnIn("https://www.wordery.com/book/every-moment-holy-volume-iii/douglas-kaine-mckelvey/9781951872168"), "9781951872168");
+  assertEquals(isbnIn("https://www.ospreypublishing.com/uk/stargrave-acceptable-losses-9781472875587/"), "9781472875587");
+  assertEquals(isbnIn("https://www.ebay.co.uk/itm/146371895425"), null);
 });
