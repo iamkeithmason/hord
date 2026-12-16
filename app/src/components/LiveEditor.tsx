@@ -121,9 +121,12 @@ function editorTarget(editor: Editor, keyHook: { current: ((e: KeyboardEvent) =>
 
 type Hook<T> = { current: T | null };
 
-/** `picture` opens the page's Image button (for / Picture); `insert` is how that button puts a picture in. */
-export default function LiveEditor({ body, self, onChange, onBlur, picture, insert }: { body: string; self?: string | null;
-  onChange: (md: string) => void; onBlur: () => void; picture: Hook<() => void>; insert: Hook<(src: string, alt: string) => void> }) {
+/** `picture` opens the page's Image button (for / Picture); `insert` is how that button puts a picture in.
+ *  A table row's text uses it too (Keith, 16 Dec): it names itself with `id` and `label`, and `onEscape` lets Esc leave
+ *  the text first, so a second Esc closes the row. */
+export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEscape, picture, insert, id = "reading", label = "Page text" }: {
+  body: string; self?: string | null; onChange: (md: string) => void; onBlur: () => void; onFocus?: () => void; onEscape?: () => void;
+  picture: Hook<() => void>; insert: Hook<(src: string, alt: string) => void>; id?: string; label?: string }) {
   const { go } = useNav();
   const keyHook = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const touched = useRef(false);
@@ -150,7 +153,7 @@ export default function LiveEditor({ body, self, onChange, onBlur, picture, inse
     // Notion's imported mentions read as ordinary links, and are saved as such once the page is written in.
     content: mentionsToMarkdown(body), contentType: "markdown", injectCSS: false,
     editorProps: {
-      attributes: { id: "reading", class: "reading live-body", "aria-label": "Page text", role: "textbox", "aria-multiline": "true" },
+      attributes: { id, class: "reading live-body", "aria-label": label, role: "textbox", "aria-multiline": "true" },
       // A pasted address with spaces in it would break the markdown link it's kept as.
       transformPastedHTML: (html) => {
         if (!/(href|src)="[^"]* /.test(html)) return html;
@@ -162,7 +165,11 @@ export default function LiveEditor({ body, self, onChange, onBlur, picture, inse
         return doc.body.innerHTML;
       },
       // The @ and / list gets the keys first, so Enter picks from it rather than breaking the line.
-      handleKeyDown: (_view, e) => keyHook.current?.(e) ?? false,
+      handleKeyDown: (view, e) => {
+        if (keyHook.current?.(e)) return true;
+        if (e.key === "Escape" && onEscape) { (view.dom as HTMLElement).blur(); onEscape(); return true; }
+        return false;
+      },
       handleDOMEvents: {
         // Cmd or Ctrl and click follows a link; a plain click puts the caret there.
         click: (_view, e) => {
@@ -176,6 +183,7 @@ export default function LiveEditor({ body, self, onChange, onBlur, picture, inse
     },
     onUpdate: ({ editor }) => onChange(editor.getMarkdown().trimEnd()),
     onBlur: () => onBlur(),
+    onFocus: () => onFocus?.(),
     immediatelyRender: true,
   });
 

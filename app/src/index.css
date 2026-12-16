@@ -396,7 +396,6 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
   .prop .v { padding: var(--sp-3) 0; }
 }
 @media (max-width: 420px) { .prop { grid-template-columns: minmax(0, 1fr); gap: 0; } .prop > label, .prop > .k { padding-top: 6px; } }
-.body-in { min-height: 180px; resize: none; overflow: hidden; }
 .closers { display: flex; gap: 10px; flex-wrap: wrap; }
 .closers button { min-height: var(--tap); padding: 0 var(--sp-8); border: 0; border-radius: var(--r); background: var(--field-strong); font: var(--t-body-strong); }
 .closers button.primary { background: var(--garnet); color: var(--on-garnet); }
@@ -714,7 +713,6 @@ button.hit:disabled { cursor: default; }
 .reading .empty { font-family: var(--body); }
 .page-edit { display: grid; gap: 10px; }
 .page-edit .title-in { font: var(--t-display); }
-.page-edit .body-in { font: var(--t-mono); min-height: 50vh; }
 /* HORD-85: the @ and / list, beside the caret; it never takes the focus from the text. */
 .assist { position: fixed; z-index: 30; width: calc(7 * var(--sp-20)); max-height: calc(8 * var(--sp-20)); overflow-y: auto; padding: var(--sp-2); background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); }
 .assist-item { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row-nav); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: var(--t-body); text-align: left; }
@@ -1125,12 +1123,10 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .long-v.reading > div > :first-child { margin-top: 0; }
 .long-v.reading h1 { font: var(--t-title); } .long-v.reading h2 { font: var(--t-heading); } .long-v.reading h3 { font: var(--t-subtitle); }
 .long-in { min-height: var(--row); padding: var(--sp-4) var(--sp-5); border: 1px solid var(--ink); border-radius: var(--r-sm); background: var(--ground); font: var(--t-body); resize: none; overflow: hidden; }
-.long-body .body-in { padding: var(--sp-4) var(--sp-5); border: 1px solid var(--ink); border-radius: var(--r-sm); font: var(--t-body); }
-.long-in:focus, .long-body .body-in:focus { outline: none; box-shadow: 0 0 0 1px var(--ink); }
+.long-in:focus { outline: none; box-shadow: 0 0 0 1px var(--ink); }
 .long-hint { font: var(--t-caption); color: var(--mute); }
 .long-empty { justify-self: start; min-height: var(--row-nav); margin-left: calc(-1 * var(--sp-2)); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-body); color: var(--mute); text-align: left; }
 @media (hover: hover) and (pointer: fine) { .long-empty:hover { background: var(--field); color: var(--ink); } }
-.long-edit { margin-top: var(--sp-4); font: var(--t-label); }
 
 /* HORD-57: the footer of calculations. Quiet: an unset cell says Calculate only when the footer is hovered (or always, on touch). */
 .tr.calc-row { border-bottom: 0; }
@@ -1217,6 +1213,8 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 /* HORD-24 trial: write where you read (Scratch pages). The editor is the reading text itself. */
 .live-body { white-space: pre-wrap; min-height: calc(var(--sp-20) * 3); }
 .live-body:focus { outline: none; }
+/* A row's text, written in place (16 Dec): shorter than a page's, so the closers and links below stay near. */
+.row-live .live-body { min-height: calc(var(--sp-20) * 2); }
 .live-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--mute); pointer-events: none; }
 .live-body ul[data-type="taskList"] { list-style: none; padding-left: 0; }
 /* A to-do's box sits in the middle of its first line, whatever the line's size. */
