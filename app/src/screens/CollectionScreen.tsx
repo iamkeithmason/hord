@@ -232,12 +232,16 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     loadRows(col, v).catch(fail);
   };
 
-  // A view picked in the tree arrives as ?view=<id>.
+  // A view picked in the tree arrives as ?view=<id>. It is picked once per address: a later change to the table (a
+  // view grouped from its tab, say) must not snap back to the view the address named.
   const { path } = useNav();
+  const pickedFor = useRef("");
   useEffect(() => {
     const want = new URLSearchParams(path.split("?")[1] ?? "").get("view");
     const v = col?.views.find((x) => x.id === want);
-    if (v) pickView(v);
+    if (!v || pickedFor.current === `${col!.slug}|${path}`) return;
+    pickedFor.current = `${col!.slug}|${path}`;
+    pickView(v);
   }, [path, col]);
 
   const open = (e: MouseEvent, id: string) => {
@@ -437,8 +441,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     toast(`Downloaded ${view.name}: ${list.length.toLocaleString("en-GB")} ${list.length === 1 ? "row" : "rows"}.`);
   }
 
-  const groupHead = (g: RowGroup, canFold = false) => (
-    <div className="gh" role={canFold ? "row" : undefined}><span className="gh-c" role={canFold ? "cell" : undefined}>{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
+  // A table's heading sits in its grid as a row; a gallery's folds too, outside any grid.
+  const groupHead = (g: RowGroup, canFold = false, inGrid = canFold) => (
+    <div className="gh" role={inGrid ? "row" : undefined}><span className="gh-c" role={inGrid ? "cell" : undefined}>{canFold && <button type="button" className="gh-fold" aria-expanded={!folded.includes(g.name)}
       aria-label={folded.includes(g.name) ? `Show ${g.name}` : `Fold ${g.name} away`} onClick={() => fold(g.name)}>
       <Icon name={folded.includes(g.name) ? "caret-right" : "caret-down"} solid /></button>}
 <h2>{headPill(g) ? <Pill tone={pillTone(col, headPill(g)!, g.name)}>{g.name}</Pill> : g.name}</h2><span className="n">{g.rows.length}</span></span></div>
@@ -760,7 +765,8 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           {view.kind === "calendar"
             ? <CalendarView col={col} view={view} rows={seen(rows)!} wide={wide} openId={openId} onOpen={open} onMove={moveDay} onAdd={addOnDay} />
             : view.kind === "gallery"
-              ? <GalleryView col={col} view={view} rows={seen(rows)!} openId={openId} onOpen={open} meta={(r) => cardParts(r, ["select", "status", "number", "date", "multi_select"]).slice(0, 3)} />
+              ? <GalleryView col={col} view={view} rows={seen(rows)!} openId={openId}
+                groups={heads ? gs : undefined} head={(g) => groupHead(g, true, false)} folded={folded} onOpen={open} meta={(r) => cardParts(r, ["select", "status", "number", "date", "multi_select"]).slice(0, 3)} />
               : view.kind === "board" ? board : table}
           {closedTotal > 0 && view.kind !== "calendar" && (
             <button type="button" className="quiet closed-link" onClick={async () => {

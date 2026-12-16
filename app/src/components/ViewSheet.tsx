@@ -1,4 +1,4 @@
-// Name a view, show it as a table, a board, a calendar or a gallery (HORD-22), and group it (HORD-18) or place it by a date (HORD-59). A new view starts here too. Filters and sorts
+// Name a view, show it as a table, a board, a calendar or a gallery (HORD-22), and group it (HORD-18; a gallery too) or place it by a date (HORD-59). A new view starts here too. Filters and sorts
 // live in the chips under the views (HORD-33), which apply at once.
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
@@ -20,7 +20,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   const [groupBy, setGroupBy] = useState("");
   const [freeze, setFreeze] = useState(false);
   const [busy, setBusy] = useState(false);
-  const groupable = kind === "calendar" || kind === "gallery" ? [] : col.schema.filter((p) => canGroup(p, kind));
+  const groupable = col.schema.filter((p) => canGroup(p, kind));
   const dated = col.schema.filter((p) => p.type === "date");
   const date = dated.some((p) => p.key === dateBy) ? dateBy : dated[0]?.key ?? "";
   const pictured = col.schema.filter((p) => p.type === "image" || p.type === "url");
@@ -50,7 +50,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
       const body = kind === "calendar"
         ? { collection: col.slug, name: name.trim(), kind, date_by: date }
         : kind === "gallery"
-        ? { collection: col.slug, name: name.trim(), kind, cover: cover || null }
+        ? { collection: col.slug, name: name.trim(), kind, cover: cover || null, group_by: group || null }
         : { collection: col.slug, name: name.trim(), kind, group_by: group || (kind === "board" ? groupable[0]?.key : null), ...(kind === "table" ? { freeze_title: freeze } : {}) };
       const out = await api<View>("view", view ? { op: "update", view: view.id, ...body } : { op: "create", ...body });
       await onSaved(out.id);
@@ -78,14 +78,13 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
             </div>
           </fieldset>
 
-          {kind === "gallery"
-            ? <label className="field"><span className="k">Pictures from</span>
-                {pictured.length
-                  ? <select id="view-cover" value={cover} onChange={(e) => setCoverBy(e.target.value)}>
-                      {pictured.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
-                    </select>
-                  : <p className="w" id="view-cover-none">Add an image column, then each card shows the picture its link points at.</p>}</label>
-            : kind === "calendar"
+          {kind === "gallery" && <label className="field"><span className="k">Pictures from</span>
+            {pictured.length
+              ? <select id="view-cover" value={cover} onChange={(e) => setCoverBy(e.target.value)}>
+                  {pictured.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+                </select>
+              : <p className="w" id="view-cover-none">Add an image column, then each card shows the picture its link points at.</p>}</label>}
+          {kind === "calendar"
             ? <label className="field"><span className="k">Place rows by</span>
                 {dated.length
                   ? <select id="view-date" value={date} onChange={(e) => setDateBy(e.target.value)}>
@@ -94,7 +93,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
                   : <p className="w" id="view-date-none">This table has no date column yet. Add one, then come back.</p>}</label>
             : <label className="field"><span className="k">Group by</span>
                 <select id="view-group" value={group} onChange={(e) => setGroupBy(e.target.value)}>
-                  {kind === "table" && <option value="">No grouping</option>}
+                  {kind !== "board" && <option value="">No grouping</option>}
                   {groupable.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
                 </select></label>}
           {kind === "table" && <label className="check-field"><input type="checkbox" id="view-freeze" checked={freeze} onChange={(e) => setFreeze(e.target.checked)} />

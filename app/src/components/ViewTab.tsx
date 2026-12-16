@@ -4,10 +4,11 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
-import { columns } from "@/lib/model";
+import { columns, groupable, groupProp } from "@/lib/model";
 import type { Collection, View } from "@/lib/types";
 import { Icon, viewIcon } from "./icons";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub,
+  DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onExport }: {
   col: Collection; view: View; current: boolean;
@@ -87,6 +88,19 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onE
     try { await go(); } catch (e) { fail(e, go); }
   }
 
+  // Group by, straight from the tab (Keith, 16 Dec): any table, board or gallery gathers its rows by a column, or not
+  // at all (a board always groups). Undo puts back what the view grouped by before, its status fallback included.
+  const canGroupHere = view.kind !== "calendar";
+  const groupNow = groupProp(col, view)?.key ?? "";
+  const groupChoices = canGroupHere ? groupable(col, view.kind) : [];
+  function groupBy(key: string) {
+    if (key === groupNow) { setOpen(false); return; }
+    const was = view.config?.group_by === undefined ? groupNow || null : view.config.group_by;
+    const p = groupChoices.find((x) => x.key === key);
+    run({ op: "update", view: view.id, group_by: key || null }, () => [p ? `${view.name} is grouped by ${p.name}.` : `${view.name} isn't grouped.`, view.id,
+      () => api("view", { collection: col.slug, op: "update", view: view.id, group_by: was })]);
+  }
+
   const show = (o: boolean) => { if (o) { setName(view.name); skip.current = false; } setOpen(o); };
   const label = viewIcon(view.kind);
 
@@ -104,7 +118,16 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onE
           <input id="view-menu-name" aria-label="View name" value={name} maxLength={40} autoFocus
             onChange={(e) => setName(e.target.value)} onKeyDown={keys} onBlur={rename} />
         </div>
-        <DropdownMenuItem id="view-menu-edit" onSelect={() => onSettings()}><Icon name="sliders-horizontal" />Table or board, grouping</DropdownMenuItem>
+        <DropdownMenuItem id="view-menu-edit" onSelect={() => onSettings()}><Icon name="sliders-horizontal" />View settings</DropdownMenuItem>
+        {canGroupHere && groupChoices.length > 0 && <DropdownMenuSub>
+          <DropdownMenuSubTrigger id="view-menu-group"><Icon name="rows" />Group by</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent id="view-group-menu">
+            <DropdownMenuRadioGroup value={groupNow} onValueChange={groupBy}>
+              {view.kind !== "board" && <DropdownMenuRadioItem value="">None</DropdownMenuRadioItem>}
+              {groupChoices.map((p) => <DropdownMenuRadioItem key={p.key} value={p.key}>{p.name}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>}
         {view.kind === "table" && cols.length > 0 && <DropdownMenuItem id="view-menu-wrap" onSelect={() => wrapAll()}>
           <Icon name={allWrap ? "text-align-justify" : "arrows-in-line-horizontal"} />{allWrap ? "Keep all to one line" : "Wrap all text"}</DropdownMenuItem>}
         <DropdownMenuItem id="view-menu-copy" onSelect={() => duplicate()}><Icon name="copy" />Duplicate</DropdownMenuItem>
