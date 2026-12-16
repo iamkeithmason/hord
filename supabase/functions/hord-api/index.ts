@@ -5,7 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, binCollection, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, getCollection, getViews, importRecords, listCollections,
+  Actor, binCollection, fillImages, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord, withLinks,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
@@ -66,6 +66,8 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   delete: async (b) => b.collection && !b.id ? binCollection(b.collection, APP) : binRecord(b.id, APP),
   discard: async (b) => deleteRecord(b.id, APP),
   bin: async () => listBin(),
+  // 16 Dec 2026: pictures for rows from their links (the shop page's own product picture, kept as an address).
+  fill_images: async (b) => fillImages(await getCollection(b.collection), b, APP),
   restore: async (b) => restoreBin(b.bin, APP),
   import: async (b, who) => {
     if (who !== "invoke") throw new HordError("The import needs the invoke token.", "forbidden");
