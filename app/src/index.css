@@ -765,6 +765,20 @@ button.hit:disabled { cursor: default; }
   .tr.row:hover .row-more, .tr.row.menu .row-more, .row-more:focus-visible { opacity: 1; }
   .row-more:hover { background: var(--field); color: var(--ink); }
 }
+/* A card's ⋯ (boards, galleries, calendars): over the card's top right corner, shown on hover or focus. A phone has
+   no hover, so it uses the bin in the open row instead. */
+.card-wrap { position: relative; }
+.card-wrap:has(> .card) { margin-top: var(--sp-4); }
+.card-wrap > .card { margin-top: 0; }
+.card-wrap:has(> .gcard) { break-inside: avoid; margin: 0 0 var(--sp-6); }
+.card-wrap > .gcard { margin: 0; }
+.card-more { position: absolute; top: var(--sp-2); right: var(--sp-2); width: var(--tap); min-height: var(--tap); background: var(--ground); border-radius: var(--r-sm); }
+.card-wrap:has(> .cv-row) > .card-more { top: 0; right: 0; bottom: 0; width: var(--sp-12); min-height: 0; background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) {
+  .card-wrap .card-more { opacity: 0; }
+  .card-wrap:hover .card-more, .card-wrap.menu .card-more, .card-more:focus-visible { opacity: 1; }
+}
+@media not ((hover: hover) and (pointer: fine)) { .card-more { display: none; } }
 @media (hover: hover) and (pointer: fine) { .colh button:hover, .th .plus button:hover { background: var(--field); color: var(--ink); } }
 .colh button:focus-visible, .th .plus button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
