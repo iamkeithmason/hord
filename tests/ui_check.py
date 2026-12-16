@@ -1425,12 +1425,44 @@ def run():
                 opts = page.locator("#view-cover option").all_inner_texts()
                 check(opts == ["Chat link", "Notion link", "Photo"], f"{label}: the sheet offers the image and link columns ({opts})")
                 check(page.input_value("#view-cover") == "photo", f"{label}: the image column is the first choice")
-                check(page.locator("#view-group").count() == 0, f"{label}: a gallery has no grouping")
+                check(page.input_value("#view-group") == "", f"{label}: a new gallery starts ungrouped, with grouping on offer")
                 page.fill("#view-name", "Pictures")
                 page.click("#view-save")
                 page.wait_for_selector("#view-sheet", state="detached")
                 made = [c for c in calls("view") if c.get("op") == "create"][-1]
                 check(made["kind"] == "gallery" and made["cover"] == "photo", f"{label}: the view is kept as a gallery of Photo ({made})")
+                # Keith, 16 Dec: any view groups by a column from its tab's menu, a gallery included.
+                if page.locator(".view-tab[aria-current=true]", has_text="Pictures").count() == 0:
+                    page.locator(".view-tab", has_text="Pictures").click()
+                page.wait_for_selector(".view-tab[aria-current=true]:has-text('Pictures')")
+                page.click(".view-tab[aria-current=true]")
+                page.click("#view-menu-group")
+                page.wait_for_selector("#view-group-menu")
+                items = page.locator("#view-group-menu [role=menuitemradio]").all_inner_texts()
+                check(items[0].strip().startswith("None") and any("Project" in t for t in items) and not any("Action" in t for t in items),
+                      f"{label}: Group by offers None and the groupable columns ({items})")
+                page.locator("#view-group-menu [role=menuitemradio]", has_text="Project").click()
+                page.wait_for_selector("#gallery .ggrp")
+                check(page.locator(".view-tab[aria-current=true]", has_text="Pictures").count() == 1,
+                      f"{label}: grouping a view keeps it open, though the address names another view")
+                sent = [c for c in calls("view") if c.get("op") == "update"][-1]
+                check(sent.get("group_by") == "project", f"{label}: the view keeps Project as its grouping ({sent})")
+                heads = page.locator("#gallery .ggrp .gh h2").all_inner_texts()
+                check(len(heads) >= 2 and "Home & family" in heads, f"{label}: the gallery shows a heading per project ({heads})")
+                grp = page.locator("#gallery .ggrp", has_text="Home & family")
+                n0 = grp.locator(".gcard").count()
+                check(n0 >= 1 and grp.locator(".gh .n").inner_text() == str(n0), f"{label}: a group's heading counts its cards ({n0})")
+                grp.locator(".gh-fold").click()
+                check(grp.locator(".gcard").count() == 0, f"{label}: a group folds away from its heading")
+                grp.locator(".gh-fold").click()
+                audit(page, f"{label} grouped")
+                page.screenshot(path=str(SHOTS / f"gallery-grouped-{w}-light.png"), full_page=True)
+                page.click(".view-tab[aria-current=true]")
+                page.click("#view-menu-group")
+                page.locator("#view-group-menu [role=menuitemradio]", has_text="None").click()
+                page.wait_for_selector("#gallery .ggrp", state="detached")
+                sent = [c for c in calls("view") if c.get("op") == "update"][-1]
+                check(sent.get("group_by") is None, f"{label}: None takes the grouping away ({sent})")
             else:
                 page.locator("#gallery .gcard", has_text="Sketch the lantern bracket").click()
                 page.wait_for_url("**/r/*")

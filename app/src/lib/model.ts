@@ -4,10 +4,11 @@ import { dayNum, londonToday } from "./dates";
 
 export const propByKey = (c: Collection, k?: string) => c.schema.find((p) => p.key === k);
 export const statusProp = (c: Collection) => c.schema.find((p) => p.type === "status");
-// A view groups by its group_by. With none set it falls back to the status, as views always have; a null means the
-// grouping was taken away (HORD-92), which a board can't do.
+// A view groups by its group_by. With none set a table or board falls back to the status, as they always have; a null
+// means the grouping was taken away (HORD-92), which a board can't do. A gallery groups only when asked to.
 export const groupProp = (c: Collection, v: View) =>
-  v.config?.group_by === null && v.kind !== "board" ? undefined : propByKey(c, v.config?.group_by ?? undefined) ?? statusProp(c);
+  v.kind === "gallery" ? propByKey(c, v.config?.group_by ?? undefined)
+    : v.config?.group_by === null && v.kind !== "board" ? undefined : propByKey(c, v.config?.group_by ?? undefined) ?? statusProp(c);
 
 export const valueOf = (rec: Rec, p: PropDef): any => (p.type === "title" ? rec.title
   : p.type === "created_time" ? rec.created_at ?? rec.properties?.[p.name]
@@ -50,9 +51,11 @@ export function rank(c: Collection, v: View, rows: Rec[]): Rec[] {
 export interface RowGroup { name: string; rows: Rec[]; mark?: string }
 
 // What a view can group by (HORD-43). A board moves cards between groups by writing the value, so it takes only
-// columns with options; a table can group by any column with values worth gathering (not the title or the short id).
-export const canGroup = (p: PropDef, kind: string) => kind === "board" ? p.type === "status" || p.type === "select"
+// columns with options; a table or a gallery can group by any column with values worth gathering (not the title or the
+// short id). A calendar places rows by a date instead.
+export const canGroup = (p: PropDef, kind: string) => kind === "calendar" ? false : kind === "board" ? p.type === "status" || p.type === "select"
   : !["title", "unique_id", "multi_select", "checkbox"].includes(p.type); // several tags would put a row in several groups
+export const groupable = (c: Collection, kind: string) => c.schema.filter((p) => canGroup(p, kind));
 
 // Dates gather into days relative to today, in time order.
 const DAY_BUCKETS = ["Earlier", "Last 7 days", "Yesterday", "Today", "Tomorrow", "Next 7 days", "Later"];

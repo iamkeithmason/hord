@@ -1,7 +1,7 @@
 // A gallery view (HORD-22, Keith's call on 14 Dec): rows as cards in a masonry of columns, each led by the picture its
 // image column links to. Hord keeps only the link, never the file, so a picture that won't load shows a quiet mark.
-import { useState, type MouseEvent } from "react";
-import { valueOf } from "@/lib/model";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { valueOf, type RowGroup } from "@/lib/model";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon } from "./icons";
 
@@ -20,28 +20,44 @@ export function Picture({ src, alt = "", className }: { src: string; alt?: strin
   return <img className={className} src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
 }
 
-export function GalleryView({ col, view, rows, openId, onOpen, meta }: {
+// Grouped (Keith, 16 Dec: "the gift wishlist gallery by people"), each group gets its heading, count and fold, then its
+// own masonry of cards.
+export function GalleryView({ col, view, rows, groups, head, folded = [], openId, onOpen, meta }: {
   col: Collection; view: View; rows: Rec[]; openId: string | null;
+  groups?: RowGroup[]; head?: (g: RowGroup) => ReactNode; folded?: string[];
   onOpen: (e: MouseEvent<HTMLAnchorElement>, id: string) => void;
   meta: (rec: Rec) => { text: string; over?: boolean }[];
 }) {
   const cover = coverProp(col, view);
-  if (!rows.length) return null; // the screen already says nothing is kept here
+  if (!rows.length && !groups?.some((g) => g.rows.length)) return null; // the screen already says nothing is kept here
+  const note = !cover && <p className="w gallery-note" id="gallery-no-cover">Add an image column to show a picture on each card.</p>;
+  const card = (rec: Rec) => {
+    const src = cover ? valueOf(rec, cover) : undefined;
+    const parts = meta(rec);
+    return (
+      <a key={rec.id} className={`gcard${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`}
+        aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => onOpen(e, rec.id)}>
+        {isWeb(src) && <Picture src={src} className="gpic" />}
+        <span className="t">{rec.title || "Untitled"}</span>
+        {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
+      </a>
+    );
+  };
+  if (groups && head) return (
+    <div className="gallery-groups" id="gallery">
+      {note}
+      {groups.map((g) => (
+        <section key={g.name} className="ggrp" aria-label={g.name}>
+          {head(g)}
+          {folded.includes(g.name) ? null : g.rows.length ? <div className="gallery">{g.rows.map(card)}</div> : <p className="empty">Nothing here.</p>}
+        </section>
+      ))}
+    </div>
+  );
   return (
     <div className="gallery" id="gallery">
-      {!cover && <p className="w gallery-note" id="gallery-no-cover">Add an image column to show a picture on each card.</p>}
-      {rows.map((rec) => {
-        const src = cover ? valueOf(rec, cover) : undefined;
-        const parts = meta(rec);
-        return (
-          <a key={rec.id} className={`gcard${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`}
-            aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => onOpen(e, rec.id)}>
-            {isWeb(src) && <Picture src={src} className="gpic" />}
-            <span className="t">{rec.title || "Untitled"}</span>
-            {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
-          </a>
-        );
-      })}
+      {note}
+      {rows.map(card)}
     </div>
   );
 }
