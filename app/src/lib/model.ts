@@ -74,7 +74,9 @@ export function groups(c: Collection, v: View, rows: Rec[]): RowGroup[] {
     const numeric = ["number", "product"].includes(gp.type);
     const by = new Map<string, Rec[]>();
     for (const r of rows) {
-      const raw = valueOf(r, gp);
+      let raw = valueOf(r, gp);
+      // A relation groups by the linked rows' names (HORD-119), not the raw links.
+      if (gp.type === "relation") raw = Array.isArray(raw) ? raw.map((l: any) => (l && typeof l === "object" ? l.title : "")).filter(Boolean).join(", ") : "";
       if (raw === null || raw === undefined || raw === "") { none.push(r); continue; }
       const k = dated ? dayBucket(raw) : String(raw);
       by.set(k, [...(by.get(k) ?? []), r]);
