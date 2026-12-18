@@ -515,6 +515,27 @@ export async function linkedFrom(id: string) {
   }));
 }
 
+// HORD-115 (Keith, 18 Dec): pages and rows whose text names this one without linking to it, by its exact title as
+// whole words (case aside). Worked out on read; nothing in the text changes. Short or stock titles are left out,
+// since they'd match everywhere. It reads every body (about half a second), so the app asks for it after the page is up.
+const STOCK = new Set(["new page", "untitled", "notes", "todo", "ideas", "me"]);
+export async function mentionedIn(id: string, title: string | null | undefined) {
+  const t = String(title ?? "").trim();
+  if (t.length < 4 || t.length > 120 || STOCK.has(t.toLowerCase())) return [];
+  const words = `\\m${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\M`;
+  const like = `%${t.replace(/[\\%_]/g, "\\$&")}%`;
+  const rows = await sql`select r.id, r.title, r.icon, r.collection_id, c.name as collection_name, a.name as area_name
+    from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
+    where r.id <> ${id} and r.body ilike ${like} and r.body ~* ${words}
+      and r.body not like ${"%/r/" + id + "%"} and r.props::text not like ${"%/r/" + id + "%"}
+    order by r.updated_at desc limit 20`;
+  return rows.map((x: any) => ({
+    id: x.id, title: x.title, icon: x.icon ?? null,
+    kind: x.collection_id ? "row" : "page",
+    where: x.collection_id ? x.collection_name : (x.area_name ?? null),
+  }));
+}
+
 async function pageParent(ref: string) {
   const { record } = await fetchRecord(ref);
   if (record.collection_id) throw new HordError("Pages sit inside other pages, not inside table rows.");

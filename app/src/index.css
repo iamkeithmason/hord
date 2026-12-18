@@ -388,6 +388,17 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .prop .with input { min-width: 0; text-overflow: ellipsis; }
 .prop .with .icon-btn { margin: 0; flex: none; }
 .props-more { display: grid; gap: 2px; }
+/* HORD-117: the infobox, a table's key facts and picture beside a row's text when there's room, above it when not. */
+.sheet-body { container-type: inline-size; }
+.row-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
+.infobox { display: grid; gap: var(--sp-4); align-content: start; }
+.infobox .props { grid-template-columns: minmax(0, 1fr); }
+.infobox-pic { display: block; width: 100%; max-height: calc(8 * var(--sp-20)); object-fit: contain; border-radius: var(--r); background: var(--field); }
+@container (min-width: 640px) {
+  .row-split:has(> .infobox) { grid-template-columns: minmax(0, 1fr) calc(7 * var(--sp-20)); }
+  .row-split > .infobox { grid-column: 2; grid-row: 1; }
+}
+
 .props-more[data-state="closed"] { display: none; }
 .props-toggle { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--row); margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-label); color: var(--mute); text-align: left; }
 @media (hover: hover) and (pointer: fine) { .props-toggle:hover { background: var(--field-strong); color: var(--ink); } }
@@ -648,6 +659,7 @@ button.hit:disabled { cursor: default; }
 .clip p { font: var(--t-body); margin: var(--sp-4) 0 var(--sp-8); }
 .clip p.w { color: var(--mute); }
 .clip .list-h { margin-top: var(--sp-12); }
+.clip-h { font: var(--t-body-strong); margin: var(--sp-8) 0 var(--sp-2); }
 .clip-btn { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); padding: 0 var(--sp-8) 0 var(--sp-6); border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); font: var(--t-body-strong); text-decoration: none; cursor: grab; }
 .clip-steps { margin: 0; padding-left: var(--sp-10); display: grid; gap: var(--sp-4); font: var(--t-body); }
 .clip-keep { display: grid; gap: var(--sp-4); justify-items: start; }

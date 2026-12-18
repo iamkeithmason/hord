@@ -17,7 +17,7 @@ export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", 
 // rollup: reads one column (prop) of the rows linked through a relation (via), shown as a list or worked out (calc).
 export interface PropDef {
   key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string;
-  to?: string; back?: string; via?: string; prop?: string; calc?: string;
+  to?: string; back?: string; via?: string; prop?: string; calc?: string; infobox?: boolean;
 }
 
 export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" | "num" }

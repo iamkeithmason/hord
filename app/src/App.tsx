@@ -24,7 +24,8 @@ import { isMissing, Missing } from "@/screens/Missing";
 import { ShelfScreen } from "@/screens/ShelfScreen";
 import { BinScreen } from "@/screens/BinScreen";
 import { ClipScreen } from "@/screens/ClipScreen";
-import { prefill } from "@/lib/clipper";
+import { clippedText, prefill } from "@/lib/clipper";
+import { htmlToMarkdown } from "@/lib/paste";
 import { takeDraft } from "@/lib/drafts";
 import { Palette, Shortcuts } from "@/components/Palette";
 
@@ -190,10 +191,16 @@ export default function App() {
         const first = sp?.options?.find((o) => o.group === "todo") ?? sp?.options?.[0];
         const draft = into && url.searchParams.get("draft") ? takeDraft(slug) : null; // HORD-86: a row read from a PDF
         const given = draft ?? (into ? prefill(col, url.searchParams) : null);
+        // HORD-108: the article clipper sends the text in the #fragment; read once, then dropped from the address.
+        const article = (into && !draft ? clippedText(location.hash, htmlToMarkdown) : null)
+          ?.replace(/^#\s+(.+)\n+/, (all, h: string) => (h.trim() === given?.title ? "" : all)) || null; // the title heads the row already
+        if (location.hash.startsWith("#clip=")) history.replaceState(history.state, "", location.pathname + location.search);
+        const from = (() => { try { return new URL(url.searchParams.get("source") ?? "").hostname.replace(/^www\./, ""); } catch { return ""; } })();
+        const articleNote = article && `Read from ${from || "the page you were on"}: about ${article.split(/\s+/).length.toLocaleString("en-GB")} words. Check it, then keep it.`;
         if (base?.kind !== "collection" || base.slug !== slug) setBase({ kind: "collection", slug });
         setSheet({ col, rec: { id: null as unknown as string, collection: slug, title: given?.title ?? "",
-          properties: { ...(first && sp ? { [sp.name]: first.name } : {}), ...(given?.properties ?? {}) }, body: draft?.body ?? col.template ?? "",
-          ...(draft ? { clipped: draft.note } : given ? { clipped: true } : {}) } });
+          properties: { ...(first && sp ? { [sp.name]: first.name } : {}), ...(given?.properties ?? {}) }, body: draft?.body ?? article ?? col.template ?? "",
+          ...(draft ? { clipped: draft.note } : articleNote ? { clipped: articleNote } : given ? { clipped: true } : {}) } });
         return;
       }
       if ((m = p.match(/^\/r\/([0-9a-f-]{36})$/i))) {

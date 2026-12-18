@@ -156,6 +156,11 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
               { op: "wrap", key: prop.key, view: view.id, on: wrap })}>
               <Icon name={wrap ? "text-align-justify" : "arrows-in-line-horizontal"} />{wrap ? "Keep to one line" : "Wrap text"}</DropdownMenuItem>
           )}
+          {prop.type !== "title" && (
+            <DropdownMenuItem id="col-menu-infobox" onSelect={() => run({ op: "infobox", key: prop.key, on: !prop.infobox }, prop.infobox ? `${prop.name} is back with the other properties.` : `${prop.name} shows in each row's infobox.`, "column",
+              { op: "infobox", key: prop.key, on: !!prop.infobox })}>
+              <Icon name="identification-card" />{prop.infobox ? "Take out of the infobox" : "Show in the infobox"}</DropdownMenuItem>
+          )}
           {saved && width !== undefined && (
             <DropdownMenuItem id="col-menu-width" onSelect={() => run({ op: "width", key: prop.key, view: view.id, width: null }, `${prop.name} is back to its usual width.`, "column", { op: "width", key: prop.key, view: view.id, width })}>
               <Icon name="arrows-out-line-horizontal" />Reset width</DropdownMenuItem>
