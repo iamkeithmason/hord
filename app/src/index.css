@@ -1260,3 +1260,10 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .live-body .live-embed, .reading .embed { break-inside: avoid; }
   .reading img { break-inside: avoid; }
 }
+/* HORD-118: the palette's back arrow for its second step, and the keys named at its foot. */
+.palette .pal-head { display: flex; align-items: center; gap: var(--sp-2); }
+.palette .pal-head .cmd-input { flex: 1; }
+.palette .pal-back { flex: none; }
+.palette .pal-keys { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4) 0; border-top: 1px solid var(--hair); font: var(--t-caption); color: var(--mute); }
+.palette .pal-keys span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+@media (hover: none) { .palette .pal-keys { display: none; } }
