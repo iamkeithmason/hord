@@ -159,7 +159,7 @@ a { color: inherit; }
 .signin-box img { margin: 0 auto; }
 .signin-box form { display: grid; gap: 8px; text-align: left; }
 label { font: var(--t-label); color: var(--mute); }
-input, select, textarea { background: var(--field); border: 0; border-radius: var(--r); padding: 10px 12px; min-height: var(--tap); width: 100%; }
+input, select, textarea { background-color: var(--field); border: 0; border-radius: var(--r); padding: 10px 12px; min-height: var(--tap); width: 100%; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 0; }
 .primary { min-height: var(--tap); border: 0; border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); font: var(--t-body-strong); font-weight: 600; padding: 0 var(--sp-8); }
 .quiet { min-height: var(--tap); border: 0; background: none; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
@@ -203,6 +203,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .chip-pop .rule + .rule { padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
 .rule-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--sp-12); }
 .rule-or { font: var(--t-caption); color: var(--mute); }
+.rule-note { margin: 0; font: var(--t-caption); color: var(--mute); }
+.tick-list { display: grid; max-height: calc(8 * var(--row)); overflow-y: auto; }
+.tick-list .menu-item .ic { color: var(--mute); }
+.tick-list .menu-item .ic.on { color: var(--ink); }
 @media (pointer: fine) { .chip-pop .rule-x { width: var(--sp-12); height: var(--sp-12); } }
 .chip-pop .rule-x .ic { width: var(--icon-sm); height: var(--icon-sm); }
 .chip-pop select, .chip-pop input { font: var(--t-body); min-height: var(--row); padding: var(--sp-3) var(--sp-4); }
@@ -367,8 +371,8 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .props { display: grid; gap: 2px; background: var(--field); border-radius: var(--r); padding: 6px 12px; }
 .prop { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: start; padding: 4px 0; }
 .prop > label, .prop > .k { padding-top: var(--sp-6); font: var(--t-label); color: var(--mute); }
-.prop input, .prop select, .prop textarea { background: transparent; padding: 10px 8px; margin-left: -8px; width: calc(100% + 8px); }
-@media (hover: hover) and (pointer: fine) { .prop input:hover, .prop select:hover, .prop textarea:hover { background: var(--field-strong); } }
+.prop input, .prop select, .prop textarea { background-color: transparent; padding: 10px 8px; margin-left: -8px; width: calc(100% + 8px); }
+@media (hover: hover) and (pointer: fine) { .prop input:hover, .prop select:hover, .prop textarea:hover { background-color: var(--field-strong); } }
 /* Placeholders in --mute at full strength, which passes 4.5:1 on --field (HORD-39). */
 ::placeholder { color: var(--mute); opacity: 1; }
 /* The browser's own (blue) search clear is hidden; a search empties with Escape or by deleting. */
@@ -870,7 +874,7 @@ a.rel-chip { min-height: var(--row-nav); }
 .grip-btn:focus-visible, .swatch-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 @media (hover: hover) and (pointer: fine) { .grip-btn:hover, .swatch-btn:hover { background: var(--field-strong); } }
 .opt-foot { display: flex; justify-content: flex-end; padding-top: var(--sp-2); border-top: 1px solid var(--hair); margin-top: var(--sp-2); }
-.td.ec input, .td.ec select { width: 100%; min-height: var(--row); padding: var(--sp-3) var(--sp-5); border-radius: 0; background: var(--ground); font: var(--t-body); color: var(--ink); outline: 2px solid var(--focus); outline-offset: -2px; }
+.td.ec input, .td.ec select { width: 100%; min-height: var(--row); padding: var(--sp-3) var(--sp-5); border-radius: 0; background-color: var(--ground); font: var(--t-body); color: var(--ink); outline: 2px solid var(--focus); outline-offset: -2px; }
 
 /* New table (HORD-20) */
 .quiet-hit { color: var(--mute); }
@@ -1267,3 +1271,14 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .palette .pal-keys { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4) 0; border-top: 1px solid var(--hair); font: var(--t-caption); color: var(--mute); }
 .palette .pal-keys span { display: inline-flex; align-items: center; gap: var(--sp-1); }
 @media (hover: none) { .palette .pal-keys { display: none; } }
+
+/* Drop-downs (Keith, 18 Dec): the browser's own arrow sits hard against the edge and ignores padding, so every
+   select draws Hord's caret a step in from its right edge, with the text kept clear of it. Kept last so the
+   padding rules above can't pull the text under the caret. */
+:root { --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%236b6158' d='M212.24,100.24l-80,80a6,6,0,0,1-8.48,0l-80-80a6,6,0,0,1,8.48-8.48L128,167.51l75.76-75.75a6,6,0,0,1,8.48,8.48Z'/%3E%3C/svg%3E"); }
+@media (prefers-color-scheme: dark) { :root { --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='%23aaa196' d='M212.24,100.24l-80,80a6,6,0,0,1-8.48,0l-80-80a6,6,0,0,1,8.48-8.48L128,167.51l75.76-75.75a6,6,0,0,1,8.48,8.48Z'/%3E%3C/svg%3E"); } }
+select:not([multiple]), .prop select, .chip-pop select, .td.ec select, .col-form select, .rule select, .csv-col select {
+  appearance: none; background-image: var(--caret); background-repeat: no-repeat;
+  background-position: right var(--sp-6) center; background-size: var(--sp-8);
+  padding-right: calc(var(--sp-6) + var(--sp-8) + var(--sp-4)); text-overflow: ellipsis;
+}
