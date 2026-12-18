@@ -171,6 +171,18 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def };
   }
 
+  // HORD-117: a column shown in the row's infobox, a box of key facts (and its picture) beside the text. Per table.
+  if (args.op === "infobox") {
+    const p = find(args.key);
+    if (p.type === "title") throw new HordError("The title heads the row already, so it stays out of the infobox.");
+    const def: PropDef = { ...p };
+    if (args.on === false) delete def.infobox; else def.infobox = true;
+    schema[schema.indexOf(p)] = def;
+    await saveSchema(c, schema);
+    await logEvent(who, "column_infobox", null, c.id, { key: p.key, on: args.on !== false });
+    return { collection: c.slug, column: def };
+  }
+
   if (args.op === "hide" || args.op === "show") {
     const p = find(args.key);
     if (p.type === "title") throw new HordError("The title column always shows.");

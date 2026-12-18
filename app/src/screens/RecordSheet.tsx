@@ -196,7 +196,9 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   const shortId = props.find((p) => p.type === "unique_id");
   const created = props.find((p) => p.type === "created_time");
   const edited = props.find((p) => p.type === "last_edited_time");
-  const listed = props.filter((p) => !factors.includes(p) && p !== shortId && p !== created && p !== edited);
+  // HORD-117: columns Keith marks for the infobox leave the property list and sit in a box beside the text.
+  const boxed = props.filter((p) => p.infobox && p !== product && p !== shortId && p !== created && p !== edited && !factors.includes(p));
+  const listed = props.filter((p) => !factors.includes(p) && p !== shortId && p !== created && p !== edited && !boxed.includes(p));
   // A kept row folds the properties it leaves empty behind one line (HORD-37). Decided when the row opens, so a field
   // never vanishes while it is being filled in.
   const [emptyKeys] = useState(() => new Set(first.id ? listed.filter((p) => EDITABLE.includes(p.type) && isEmpty(valueOf(first, p))).map((p) => p.key) : []));
@@ -310,6 +312,15 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       )}
       {times.length > 0 && <p className="row-times" id="row-times">{times.join(" · ")}</p>}
       <hr className="row-rule" />
+      <div className="row-split">
+      {boxed.length > 0 && <aside className="infobox" id="infobox" aria-label="Key facts">
+        {boxed.filter((p) => p.type === "image" || p.type === "url").map((p) => {
+          const src = valueOf(rec, p);
+          return p.type === "image" && typeof src === "string" && /^https?:\/\//.test(src)
+            ? <img key={p.key} className="infobox-pic" src={src} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null;
+        }).filter(Boolean)}
+        <div className="props">{boxed.map(propEl)}</div>
+      </aside>}
       <div className="row-live">
         <Suspense fallback={<div className="long-v reading"><Md text={rec.body ?? ""} /></div>}>
           <LiveEditor id="body" label="Text" body={rec.body ?? ""} self={rec.id} picture={picture} insert={insert}
@@ -317,6 +328,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
             onFocus={() => { inText.current = true; }} onBlur={() => { inText.current = false; saver.flush(); }}
             onEscape={() => { inText.current = false; document.getElementById("sheet")?.focus({ preventScroll: true }); }} />
         </Suspense>
+      </div>
       </div>
       {sp && <div className="closers">
         {isClosed

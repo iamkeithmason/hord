@@ -201,6 +201,7 @@ FAKE = r"""
       if (b.op === "icon") { const p = schema.find((x) => x.key === b.key); if (b.icon) p.icon = b.icon; else delete p.icon; return { column: p }; }
       if (b.op === "calc") { const v = views.find((x) => x.id === b.view); const c = { ...(v.config.calc || {}) }; delete c[b.key]; if (b.calc) c[b.key] = b.calc; v.config.calc = c; return { calc: c }; }
       if (b.op === "wrap") { const v = views.find((x) => x.id === b.view); const now = (v.config.wrap || []).filter((k) => k !== b.key); v.config.wrap = b.on === false ? now : [...now, b.key]; return { wrap: v.config.wrap }; }
+      if (b.op === "infobox") { if (b.on === false) delete p.infobox; else p.infobox = true; return { column: p }; }
       if (b.op === "describe") { if (b.description) p.description = b.description; else delete p.description; return { column: p }; }
       if (b.op === "add" && b.type === "relation") {
         const key = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), def = { key, name: b.name, type: "relation", to: "c-parked" };
@@ -1306,6 +1307,11 @@ def run():
         shop_og = """<html><head><title>Fallback title</title><meta property="og:title" content="Linen apron">
           <meta property="product:price:amount" content="1,299.00"><meta name="twitter:image" content="https://cdn.shop.test/apron.png">
           </head><body><span itemprop="price">£9</span></body></html>"""
+        article_html = """<html><head><title>On Hoards | Blog</title><link rel="canonical" href="https://blog.test/on-hoards">
+          <script type="application/ld+json">{"@type":"BlogPosting","headline":"On Hoards","author":{"@type":"Person","name":"A. Writer"}}</script>
+          </head><body><nav>Home · About</nav><main><article><h1>On Hoards</h1><p>What is <strong>kept</strong> is <a href="/kept">loved</a>.</p>
+          <aside>Subscribe now</aside><script>alert(1)</script><button>Share</button><img src="/img/hoard.jpg" alt="A hoard"><h2>Second part</h2><p>More.</p></article></main>
+          <footer>Footer</footer></body></html>"""
         for w in (1280, 390):
             label = f"{w} clipper"
             ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
@@ -1336,6 +1342,29 @@ def run():
             a = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(got[0]).query)) if got else {}
             check(a.get("title") == "Linen apron" and a.get("price") == "1299" and a.get("image") == "https://cdn.shop.test/apron.png"
                   and a.get("link") == "https://shop.test/p/apron", f"{label}: without product data it reads the page's tags ({a})")
+            # HORD-108: the article clipper takes the article's text in the address's #fragment, into the Reading library.
+            page.goto(base + "/clip")
+            page.wait_for_selector("#article-clipper[href^='javascript:']")
+            acode = urllib.parse.unquote(page.get_attribute("#article-clipper", "href")[len("javascript:"):])
+            page.route("https://blog.test/**", lambda r: r.fulfill(status=200, content_type="text/html", body=article_html))
+            page.goto("https://blog.test/on-hoards?utm=x")
+            got = page.evaluate(run_clip, acode)
+            q = urllib.parse.urlparse(got[0]) if got else None
+            a = dict(urllib.parse.parse_qsl(q.query)) if q else {}
+            frag = urllib.parse.unquote(q.fragment[len("clip="):]) if q and q.fragment.startswith("clip=") else ""
+            check(a.get("in") == "reading-library" and a.get("title") == "On Hoards" and a.get("author") == "A. Writer"
+                  and a.get("kind") == "Article" and a.get("source") == "https://blog.test/on-hoards", f"{label}: the article clipper reads title, author and link ({a})")
+            check("Second part" in frag and 'href="https://blog.test/kept"' in frag and 'src="https://blog.test/img/hoard.jpg"' in frag
+                  and "Subscribe" not in frag and "alert" not in frag and "Share" not in frag and "Home" not in frag and "Footer" not in frag,
+                  f"{label}: it takes the article's own text, with full links, and leaves menus, asides and scripts ({frag[:120]!r})")
+            page.goto(base + "/r/new?in=parked-actions&title=On%20Hoards#clip=" + urllib.parse.quote(frag))
+            page.wait_for_selector("#clip-keep")
+            body = page.inner_text("#sheet #body")
+            check("Second part" in body and "kept" in body and page.locator("#sheet #body h2").count() == 1, f"{label}: the article becomes the row's text, headings kept ({body[:80]!r})")
+            check("Read from blog.test" not in page.inner_text("#clip-keep") and "words" in page.inner_text("#clip-keep"), f"{label}: the sheet says how much was read")
+            check("#clip=" not in page.url, f"{label}: the text leaves the address once read")
+            check(not [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"], f"{label}: an article is kept only on Keep")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"clip-article-{w}.png"))
             # The New row opens filled in, and is kept only when Keith presses Keep.
             fill = "/r/new?in=parked-actions&title=Brass%20hand%20lantern&pomodoros=24.5&chat_link=https%3A%2F%2Fshop.test%2Fp%2Flantern&due=2026-12-14&bogus=x&project=Nowhere"
             page.goto(base + fill)
@@ -2454,6 +2483,18 @@ def run():
             d, v = page.locator("#p-project-d").bounding_box(), page.locator("#p-project").bounding_box()
             check(abs(d["x"] - v["x"]) <= 10 and d["y"] >= v["y"] + v["height"] - 2, f"{label}: the description sits under the value ({d['x']}, {v['x']})")
             audit(page, f"{label} row")
+            # HORD-117: a column marked for the infobox leaves the property list for a box beside the text.
+            page.click("#sheet-close")
+            page.wait_for_selector("#sheet", state="hidden")
+            page.click('.th button[aria-label="Project, column options"]')
+            page.click("#col-menu-infobox" if w > 500 else "#column #col-infobox")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'infobox' && c.key === 'project')")
+            if w < 500: page.wait_for_selector("#column", state="hidden")
+            page.locator(".tr.row a.tl", has_text="Chase the plumber").click()
+            page.wait_for_selector("#infobox #p-project")
+            check(page.locator("#p-project").count() == 1, f"{label}: the infobox column shows once, in the infobox")
+            if w > 500: page.screenshot(path=str(SHOTS / f"infobox-{w}.png"))
+            audit(page, f"{label} infobox")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-52: the open view's tab opens its menu: rename, duplicate, copy link, remove (with Undo).

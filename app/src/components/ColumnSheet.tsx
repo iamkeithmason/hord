@@ -252,6 +252,9 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
               <li><IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={prop.icon ?? null} removeLabel="Use the type's icon"
                 save={(icon) => api("column", { collection: col.slug, op: "icon", key: prop.key, icon })} onPicked={() => { onChanged(); onOpenChange(false); }}
                 trigger={<button type="button" className="hit" id="col-pick-icon" disabled={busy}><Icon name={typeIcon(prop)} /><span className="tx"><span className="t">{prop.icon ? "Change icon" : "Choose an icon"}</span></span></button>} /></li>
+              {prop.type !== "title" && <li><button type="button" className="hit" id="col-infobox" disabled={busy}
+                onClick={() => run({ op: "infobox", key: prop.key, on: !prop.infobox }, prop.infobox ? `${prop.name} is back with the other properties.` : `${prop.name} shows in each row's infobox.`)}>
+                <Icon name="identification-card" /><span className="tx"><span className="t">{prop.infobox ? "Take out of the infobox" : "Show in the infobox"}</span></span></button></li>}
               {prop.type !== "title" && view.id !== "all" && (() => {
                 const wrap = !!view.config?.wrap?.includes(prop.key); // HORD-55
                 return <li><button type="button" className="hit" id="col-wrap" disabled={busy}

@@ -25,6 +25,40 @@ if(!window.open(u.href,'_blank'))location.href=u.href;})()`;
   return "javascript:" + encodeURIComponent(js.replace(/\n/g, ""));
 }
 
+/** HORD-108: the article clipper. On any article it takes the article's own HTML (the <article>, the schema.org
+ * articleBody, or <main>), drops scripts, menus, forms and asides, makes its links and pictures full addresses, and
+ * opens a New row in the Reading library. The text travels in the address's #fragment, which browsers never send to
+ * a server: Hord turns it into markdown in the page, and nothing is kept until Keith presses Keep. */
+export function articleCode(origin: string, slug: string) {
+  const js = `(()=>{const d=document,q=s=>d.querySelector(s),m=n=>q('meta[property="'+n+'"],meta[name="'+n+'"]')?.content;
+let title,author;
+for(const s of d.querySelectorAll('script[type="application/ld+json"]')){try{const j=JSON.parse(s.textContent);
+for(const x of [].concat(j,j&&j['@graph']||[]).flat()){if(!x||!/Article|Posting|Blog/.test([].concat(x['@type']).join()))continue;
+title=title||x.headline||x.name;const a=[].concat(x.author||[])[0];author=author||(a&&(typeof a==='string'?a:a.name));}}catch(e){}}
+title=title||m('og:title')||q('h1')?.textContent||d.title;author=author||m('author')||m('article:author')||m('parsely-author');
+if(author&&/^https?:/.test(author))author='';
+const len=e=>(e.innerText||'').length;const cands=[...d.querySelectorAll('[itemprop=articleBody],article,main,[role=main]')];
+let root=cands.sort((a,b)=>len(b)-len(a))[0]||d.body;root=root.cloneNode(true);
+root.querySelectorAll('script,style,noscript,template,nav,aside,form,button,iframe,svg,dialog,[hidden],[aria-hidden=true]').forEach(e=>e.remove());
+root.querySelectorAll('img').forEach(i=>{const s=i.getAttribute('data-src')||i.getAttribute('src');if(s)try{i.setAttribute('src',new URL(s,location.href).href)}catch(e){}});
+root.querySelectorAll('a[href]').forEach(a=>{try{a.setAttribute('href',new URL(a.getAttribute('href'),location.href).href)}catch(e){}});
+let h=root.innerHTML;if(h.length>400000)h=h.slice(0,400000);
+const link=q('link[rel=canonical]')?.href||location.href;
+const u=new URL(${JSON.stringify(origin + "/r/new")});const a=u.searchParams;a.set('in',${JSON.stringify(slug)});
+if(title)a.set('title',String(title).trim().slice(0,300));if(author)a.set('author',String(author).trim().slice(0,200));
+a.set('kind','Article');a.set('source',link);
+const t=new Date();a.set('saved',t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'));
+u.hash='clip='+encodeURIComponent(h);
+if(!window.open(u.href,'_blank'))location.href=u.href;})()`;
+  return "javascript:" + encodeURIComponent(js.replace(/\n/g, ""));
+}
+
+/** The article text the clipper put in the address's #fragment, as markdown, or null. */
+export function clippedText(hash: string, toMarkdown: (html: string) => string): string | null {
+  if (!hash.startsWith("#clip=")) return null;
+  try { return toMarkdown(decodeURIComponent(hash.slice(6))) || null; } catch { return null; }
+}
+
 /** A new row's values from the address the bookmarklet opens: each one matched to a property by key or name. */
 export function prefill(col: Collection, params: URLSearchParams): Pick<Rec, "title" | "properties"> | null {
   let title = "", any = false;
