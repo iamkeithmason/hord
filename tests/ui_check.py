@@ -308,7 +308,8 @@ FAKE = r"""
     if (action === "query") {
       const test = (r, f) => f.any ? f.any.some((g) => test(r, g))
         : f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value
-          : f.op === "is" ? r.props[keyOf(f.key)] === f.value : f.op === "is_not" ? r.props[keyOf(f.key)] !== f.value : true;
+          : f.op === "is" ? r.props[keyOf(f.key)] === f.value : f.op === "is_not" ? r.props[keyOf(f.key)] !== f.value
+          : f.op === "in" ? f.value.includes(r.props[keyOf(f.key)]) : f.op === "not_in" ? !f.value.includes(r.props[keyOf(f.key)]) : true;
       let rows = recs.filter((r) => (b.filter || []).every((f) => test(r, f)));
       rows.sort((a, c) => a.updated_at < c.updated_at ? -1 : 1);
       if (b.sort && b.sort[0] && b.sort[0].dir === "desc") rows.reverse();
@@ -379,6 +380,10 @@ FAKE = r"""
   } };
 })();
 """
+
+def last_view(page):
+    return page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+
 
 def fake_js(schema=None, views=None, extra=None):
     rows = [[rid(i + 1), t, s, p, d, u, {**x, **(extra or {}).get(i, {})}] for i, (t, s, p, d, u, x) in enumerate(ROWS)]
@@ -2142,15 +2147,15 @@ def run():
             last = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
             page.click("#chip-add-filter")
             page.locator("#chip-pop-add-filter").get_by_role("option", name="Project").click()
-            page.wait_for_selector('#chip-pop-f1 select[aria-label="Project value"]')
-            page.select_option('#chip-pop-f1 select[aria-label="Project value"]', "Hord")
-            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.value === 'Hord'")
+            page.wait_for_selector('#chip-pop-f1 [aria-label="Project value"]')
+            page.locator('#chip-pop-f1 [aria-label="Project value"]').get_by_role("checkbox", name="Hord").click()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.value?.[0] === 'Hord'")
             page.click("#chip-pop-f1 #chip-or")
             page.wait_for_function("document.querySelectorAll('#chip-pop-f1 .rule').length === 2")
-            page.locator('#chip-pop-f1 .rule').nth(1).locator('select[aria-label="Project value"]').select_option("Stromata")
-            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.any?.[1]?.value === 'Stromata'")
+            page.locator('#chip-pop-f1 .rule').nth(1).locator('[aria-label="Project value"]').get_by_role("checkbox", name="Stromata").click()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.any?.[1]?.value?.[0] === 'Stromata'")
             sent = last()
-            check(sent["filter"][1] == {"any": [{"key": "project", "op": "is", "value": "Hord"}, {"key": "project", "op": "is", "value": "Stromata"}]},
+            check(sent["filter"][1] == {"any": [{"key": "project", "op": "in", "value": ["Hord"]}, {"key": "project", "op": "in", "value": ["Stromata"]}]},
                   f"{label}: + Or keeps both tests in one group ({sent['filter'][1]})")
             audit(page, label)
             page.keyboard.press("Escape")
@@ -2162,7 +2167,7 @@ def run():
             page.click("#chip-f1")
             page.locator("#chip-pop-f1 .rule-x").nth(1).click()
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.key === 'project'")
-            check(last()["filter"][1] == {"key": "project", "op": "is", "value": "Hord"}, f"{label}: removing a test leaves a plain filter")
+            check(last()["filter"][1] == {"key": "project", "op": "in", "value": ["Hord"]}, f"{label}: removing a test leaves a plain filter")
             check(page.locator("#chip-pop-f1 .rule-x").count() == 0, f"{label}: a single test has no remove of its own")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
@@ -2530,22 +2535,46 @@ def run():
             check(chips()[:1] == ["Status is open"], f"{label}: the view's filter shows as a chip ({chips()})")
             page.click("#chip-add-filter")
             page.locator("#chip-pop-add-filter").get_by_role("option", name="Project").click()
-            page.wait_for_selector('#chip-pop-f1 select[aria-label="Project value"]')
+            page.wait_for_selector('#chip-pop-f1 [aria-label="Project value"]')
             pop = page.locator("#chip-pop-f1").bounding_box(); chipbox = page.locator("#chip-f1").bounding_box()
             check(abs(pop["y"] - (chipbox["y"] + chipbox["height"])) < 16, f"{label}: the filter opens beside its chip")
-            page.select_option('#chip-pop-f1 select[aria-label="Project value"]', "Hord")
-            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.value === 'Hord'")
+            page.locator('#chip-pop-f1 [aria-label="Project value"]').get_by_role("checkbox", name="Hord").click()
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.value?.[0] === 'Hord'")
             page.wait_for_function("document.getElementById('chip-pop-f1').getAnimations().length === 0")
             audit(page, f"{label} filter chip")
             page.screenshot(path=str(SHOTS / f"view-chips-{w}-light.png"))
             sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
-            check(sent["op"] == "update" and sent["view"] == "v-open" and len(sent["filter"]) == 2 and sent["filter"][1] == {"key": "project", "op": "is", "value": "Hord"},
+            check(sent["op"] == "update" and sent["view"] == "v-open" and len(sent["filter"]) == 2 and sent["filter"][1] == {"key": "project", "op": "in", "value": ["Hord"]},
                   f"{label}: a filter saves as soon as it changes ({sent.get('filter')})")
             page.keyboard.press("Escape")
             page.wait_for_function(f"document.querySelectorAll('.tr.row').length < {before}")
             check(all("Hord" in t for t in page.eval_on_selector_all(".tr.row .td:nth-child(2)", "els => els.map(e => e.textContent)")),
                   f"{label}: only Hord rows show after the filter")
             check("Project is Hord" in chips(), f"{label}: the new filter reads as a chip ({chips()})")
+            # Keith, 18 Dec: a column already filtered opens its filter instead of adding a second; open says what it means;
+            # a status ticks several options.
+            n = len(last_view(page)["filter"])
+            page.click("#chip-add-filter")
+            check(page.locator('#chip-pop-add-filter [role="option"][data-used]', has_text="Status").count() == 1, f"{label}: a filtered column is marked in the list")
+            page.locator("#chip-pop-add-filter").get_by_role("option", name="Status").click()
+            page.wait_for_selector("#chip-pop-f0 #chip-group-note")
+            note = page.inner_text("#chip-pop-f0 #chip-group-note")
+            check(note == "Open means Parked, Doing or Waiting.", f"{label}: is open names the statuses it keeps ({note})")
+            check(len(last_view(page)["filter"]) == n and page.locator("#view-chips .chip:not(.add)", has_text="Status").count() == 1, f"{label}: no second Status filter")
+            page.select_option('#chip-pop-f0 select[aria-label="Test"]', "in")
+            ticks = page.locator('#chip-pop-f0 [aria-label="Status value"]')
+            ticks.get_by_role("checkbox", name="Waiting").click()
+            ticks.get_by_role("checkbox", name="Parked").click()
+            page.wait_for_function("JSON.stringify(window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[0]) === JSON.stringify({key: 'status', op: 'in', value: ['Parked', 'Waiting']})")
+            check(ticks.get_by_role("checkbox", name="Parked").get_attribute("aria-checked") == "true", f"{label}: a ticked status shows its tick")
+            audit(page, f"{label} status ticks")
+            page.screenshot(path=str(SHOTS / f"status-ticks-{w}-light.png"))
+            page.keyboard.press("Escape")
+            check("Status is Parked or Waiting" in chips(), f"{label}: ticked statuses read as one chip ({chips()})")
+            page.click("#chip-f0")
+            page.select_option('#chip-pop-f0 select[aria-label="Test"]', "group_is_not")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[0]?.op === 'group_is_not'")
+            page.keyboard.press("Escape")
             # An order, added and removed from its chip.
             page.click("#chip-add-sort")
             page.locator("#chip-pop-add-sort").get_by_role("option", name="Project").click()

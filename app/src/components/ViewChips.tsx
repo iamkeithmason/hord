@@ -4,9 +4,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
-import { clauseText, firstValue, opsFor, ready } from "@/lib/filters";
+import { canon, clauseText, firstValue, groupNames, once, opsFor, orList, ready } from "@/lib/filters";
+import { pillTone } from "@/lib/model";
 import type { Clause, Collection, FilterItem, PropDef, View } from "@/lib/types";
-import { Icon } from "./icons";
+import { Icon, Pill } from "./icons";
 import { typeIcon } from "./ColumnMenu";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
@@ -48,9 +49,31 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
 
   const valueField = (c: Clause, put: (c: Clause, wait?: number) => void) => {
     const p = prop(c.key); const o = opsFor(p).find((x) => x.op === c.op);
-    if (!p || !o?.value || o.value === "group") return null;
+    if (!p || !o?.value) return null;
+    // Open and closed come from the status's groups; say which statuses they stand for in this table.
+    if (o.value === "group") {
+      const names = groupNames(p, c.op === "group_is");
+      return <p className="rule-note" id="chip-group-note">{names.length ? `${c.op === "group_is" ? "Closed" : "Open"} means ${orList(names)}.` : "No status here counts as done yet."}</p>;
+    }
     const label = `${p.name} value`;
     const set = (value: unknown, wait = 0) => put({ ...c, value }, wait);
+    // A status or select ticks any number of options (Keith, 18 Dec): kept in the column's own order.
+    if (o.value === "options") {
+      const on = Array.isArray(c.value) ? (c.value as string[]) : [];
+      const opts = p.options ?? [];
+      return (
+        <div className="tick-list" role="group" aria-label={label}>
+          {opts.map((x) => {
+            const ticked = on.includes(x.name);
+            return (
+              <button key={x.name} type="button" role="checkbox" aria-checked={ticked} className="menu-item"
+                onClick={() => set(opts.map((y) => y.name).filter((n) => (n === x.name ? !ticked : on.includes(n))))}>
+                <Icon name={ticked ? "check-square" : "square"} solid={ticked} className={ticked ? "on" : ""} />
+                <Pill tone={pillTone(col, p, x.name)}>{x.name}</Pill>
+              </button>);
+          })}
+        </div>);
+    }
     if (o.value === "option") return (
       <select aria-label={label} value={String(c.value ?? "")} onChange={(e) => set(e.target.value)}>
         {(p.options ?? []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
@@ -69,11 +92,13 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
     </Popover>
   );
 
-  const pickList = (onPick: (p: PropDef) => void, list: PropDef[]) => (
+  // used: a column that already has its filter, shown with a tick; picking it opens that filter.
+  const pickList = (onPick: (p: PropDef) => void, list: PropDef[], used?: (p: PropDef) => boolean) => (
     <div className="pick-list" role="listbox" aria-label="Columns">
       {list.map((p) => (
-        <button key={p.key} type="button" role="option" aria-selected="false" className="menu-item" onClick={() => onPick(p)}>
-          <Icon name={typeIcon(p)} />{p.name}
+        <button key={p.key} type="button" role="option" aria-selected="false" className="menu-item" onClick={() => onPick(p)}
+          data-used={used?.(p) || undefined}>
+          <Icon name={typeIcon(p)} />{p.name}{used?.(p) && <><Icon name="check" className="tick" /><span className="sr-only">, filtered: opens its filter</span></>}
         </button>
       ))}
     </div>
@@ -82,7 +107,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
   return (
     <div className="chips" id="view-chips" aria-label={`Filters and order for ${view.name}`} role="group">
       {filter.map((f, i) => {
-        const tests = testsOf(f);
+        const tests = testsOf(f).map((c) => canon(prop(c.key), c));
         const words = tests.map((c) => clauseText(prop(c.key), c)).join(" or ");
         // Change one test in this chip; a group of one becomes a plain test again.
         const put = (list: Clause[], wait = 0) => putFilter(filter.map((x, j) => (j === i ? pack(list) : x)), wait);
@@ -128,7 +153,12 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
         </>);
       })}
       {chip("add-filter", <><Icon name="plus" /><span>Filter</span></>, "Add a filter",
-        pickList((p) => { const f = [...filter, fresh(p)]; putFilter(f); setOpen(`f${f.length - 1}`); }, filterable), "chip add")}
+        pickList((p) => {
+          // A column already filtered once opens that filter rather than adding a second (Keith, 18 Dec).
+          const had = once(p) ? filter.findIndex((x) => testsOf(x).some((c) => c.key === p.key)) : -1;
+          if (had >= 0) { setOpen(`f${had}`); return; }
+          const f = [...filter, fresh(p)]; putFilter(f); setOpen(`f${f.length - 1}`);
+        }, filterable, (p) => once(p) && filter.some((x) => testsOf(x).some((c) => c.key === p.key))), "chip add")}
       {chip("add-sort", <><Icon name="plus" /><span>Sort</span></>, "Sort: add an order",
         pickList((p) => { setOpen(null); putSort([...sort, { key: p.key, dir: "asc" }]); }, col.schema.filter((p) => !sort.some((s) => s.key === p.key))), "chip add")}
     </div>
