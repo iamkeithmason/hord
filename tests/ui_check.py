@@ -19,6 +19,28 @@ a new page is kept once anything is written, as New page until named (HORD-96).
 import json, os, socket, subprocess, sys, threading, http.server, functools, re, urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from playwright.sync_api import Browser, Page
+
+# A full-page screenshot switches Chromium's touch emulation off until the next navigation (seen on Chromium 158,
+# 18 Dec 2026): the page then reports a fine, hovering pointer and lays a phone out like a desktop, so later checks
+# measured 24px folds and tickboxes and a ⋯ on gallery cards that a real phone never shows (HORD-120, HORD-121).
+# After every full-page shot in a touch context, switch touch back on. The context says whether it has touch
+# (the page can't: after the switch, navigator.maxTouchPoints reads 0 though the pointer is coarse again).
+_new_context = Browser.new_context
+def _new_context_noting_touch(self, *args, **kwargs):
+    ctx = _new_context(self, *args, **kwargs)
+    ctx.hord_touch = bool(kwargs.get("has_touch"))
+    return ctx
+Browser.new_context = _new_context_noting_touch
+_screenshot = Page.screenshot
+def _screenshot_keeping_touch(self, *args, **kwargs):
+    out = _screenshot(self, *args, **kwargs)
+    if kwargs.get("full_page") and getattr(self.context, "hord_touch", False):
+        cdp = self.context.new_cdp_session(self)
+        cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
+        cdp.detach()
+    return out
+Page.screenshot = _screenshot_keeping_touch
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
