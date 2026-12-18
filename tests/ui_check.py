@@ -21,11 +21,13 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from playwright.sync_api import Browser, Page
 
-# A full-page screenshot switches Chromium's touch emulation off until the next navigation (seen on Chromium 158,
-# 18 Dec 2026): the page then reports a fine, hovering pointer and lays a phone out like a desktop, so later checks
-# measured 24px folds and tickboxes and a ⋯ on gallery cards that a real phone never shows (HORD-120, HORD-121).
-# After every full-page shot in a touch context, switch touch back on. The context says whether it has touch
-# (the page can't: after the switch, navigator.maxTouchPoints reads 0 though the pointer is coarse again).
+# On some browser builds a full-page screenshot switches touch emulation off until the next navigation (local
+# Chrome 158 with Playwright 1.63, 18 Dec 2026; CI's Headless Shell 161 with Playwright 1.66 keeps it). The page
+# then reports a fine, hovering pointer and lays a phone out like a desktop, so later checks measured 24px folds
+# and tickboxes and a ⋯ on gallery cards that a real phone never shows (HORD-120, HORD-121).
+# So after a full-page shot in a touch context, switch touch back on, but only if the shot lost it: on a build
+# that keeps it, switching it on again through CDP is what turns the pointer fine.
+# The context says whether it has touch (the page can't: after the switch, navigator.maxTouchPoints reads 0).
 _new_context = Browser.new_context
 def _new_context_noting_touch(self, *args, **kwargs):
     ctx = _new_context(self, *args, **kwargs)
@@ -33,9 +35,11 @@ def _new_context_noting_touch(self, *args, **kwargs):
     return ctx
 Browser.new_context = _new_context_noting_touch
 _screenshot = Page.screenshot
+FINE = "matchMedia('(pointer: fine)').matches"
 def _screenshot_keeping_touch(self, *args, **kwargs):
+    watch = kwargs.get("full_page") and getattr(self.context, "hord_touch", False) and not self.evaluate(FINE)
     out = _screenshot(self, *args, **kwargs)
-    if kwargs.get("full_page") and getattr(self.context, "hord_touch", False):
+    if watch and self.evaluate(FINE):  # the shot lost touch
         cdp = self.context.new_cdp_session(self)
         cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 1})
         cdp.detach()
