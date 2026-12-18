@@ -54,12 +54,16 @@ COLLECT = r"""() => {
   const paint = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1);
     const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3]]; };
   const probe = document.createElement("div"); document.body.appendChild(probe);
-  const tokColour = {}, tokLen = {}, tokType = {}, tokDur = {}, tokEase = {};
+  const tokColour = {}, tokLen = {}, tokType = {}, tokDur = {}, tokEase = {}, tokEm = {};
   for (const t of tokens) {
     probe.style.cssText = `color: var(${t}); width: var(${t}); position: absolute; visibility: hidden`;
     const s = getComputedStyle(probe), raw = root.getPropertyValue(t).trim();
     if (/^(#|rgb|light-dark|color|oklch|hsl)/.test(raw)) tokColour[t] = paint(s.color).slice(0, 3).join(",");
-    else if (/(px|em)$/.test(raw) || /^calc\(/.test(raw)) tokLen[t] = parseFloat(s.width);
+    else if (/(px|em)$/.test(raw) || /^calc\(/.test(raw)) {
+      tokLen[t] = parseFloat(s.width);
+      // An em token is a multiple of the element's own font size, not the probe's (18 Dec 2026).
+      if (/^[\d.]+em$/.test(raw)) tokEm[t] = parseFloat(raw);
+    }
     else if (t.startsWith("--dur-")) { probe.style.cssText = `transition-duration: var(${t})`; tokDur[t] = getComputedStyle(probe).transitionDuration; }
     else if (t.startsWith("--ease-")) { probe.style.cssText = `transition-timing-function: var(${t})`; tokEase[t] = getComputedStyle(probe).transitionTimingFunction; }
     else if (t.startsWith("--t-")) {
@@ -79,7 +83,8 @@ COLLECT = r"""() => {
     const p = paint(c); if (p[3] === 0) return null;
     const rgb = p.slice(0, 3).join(","); const tok = Object.keys(tokColour).find((k) => tokColour[k] === rgb);
     return tok ? (p[3] < 255 ? tok + " at alpha" : tok) : `rgb(${rgb})` + (p[3] < 255 ? " alpha" : ""); };
-  const len = (v) => { const n = parseFloat(v); if (!n) return null; const tok = Object.keys(tokLen).find((k) => !k.startsWith("--icon") && !/^--r(-|$)/.test(k) && Math.abs(tokLen[k] - n) < 0.01);
+  const len = (v, fs) => { const n = parseFloat(v); if (!n) return null; let tok = Object.keys(tokLen).find((k) => !k.startsWith("--icon") && !/^--r(-|$)/.test(k) && Math.abs(tokLen[k] - n) < 0.01);
+    if (!tok && fs) tok = Object.keys(tokEm).find((k) => Math.abs(tokEm[k] * fs - Math.abs(n)) < 0.05);
     return tok || (Math.round(n * 100) / 100) + "px"; };
   for (const el of document.querySelectorAll("body *")) {
     if (!vis(el)) continue;
@@ -126,7 +131,7 @@ COLLECT = r"""() => {
       if (k.startsWith("margin")) { try { if (String(el.computedStyleMap().get(k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()))) === "auto") continue; } catch {} }
       // Older engines without the Typed OM: skip a centring pair (left and right within a pixel, over 40 px).
       if ((k === "marginLeft" || k === "marginRight") && Math.abs(parseFloat(s.marginLeft) - parseFloat(s.marginRight)) < 1 && parseFloat(s.marginLeft) > 40) continue;
-      const v = len(s[k]); if (v && !v.startsWith("-")) add("spacing", v, el);
+      const v = len(s[k], parseFloat(s.fontSize)); if (v && !v.startsWith("-")) add("spacing", v, el);
     }
     const rad = s.borderTopLeftRadius; if (parseFloat(rad)) {
       const rtok = Object.keys(tokLen).find((k) => /^--r(-|$)/.test(k) && Math.abs(tokLen[k] - parseFloat(rad)) < 0.01);

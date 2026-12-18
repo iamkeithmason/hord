@@ -6,14 +6,6 @@
  "radius": [],
  "motion": [],
  "source": [],
- "exceptions": {
-  "spacing": {
-   "110px": "Bottom clearance so the last row clears the floating add button (56 + 20 + room); layout, not rhythm.",
-   "19px": "Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm.",
-   "4.75px": "Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm.",
-   "24.7px": "Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm.",
-   "15px": "A table inside reading text keeps its 1em bottom margin at Body size. Reading text spaces itself in em (1em paragraphs, .25em list items, 1.3em list indent) so it scales with the type; not interface rhythm."
-  }
- },
+ "exceptions": {},
  "_note": "Design values today that are not tokens. This list may only shrink. See tests/design_check.py."
 }
