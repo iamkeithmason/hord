@@ -1728,6 +1728,31 @@ def run():
             page.goto(base + "/r/00000000-0000-4000-9000-000000000001")
             page.wait_for_selector("#reading.live-body")
             check(page.locator("#edit-btn").count() == 0, f"{label}: every page is written in place now, not only Scratch")
+            # HORD-114: a page goes out as Markdown, its name the heading and its links full addresses; or prints alone.
+            page.click("#export-btn")
+            with page.expect_download() as dl:
+                page.click("#export-md")
+            d = dl.value
+            text = open(d.path(), encoding="utf-8").read()
+            check(d.suggested_filename == "Lessons from the course.md" and text.startswith("# Lessons from the course\n\n## Why this matters")
+                  and f"]({base}/r/" in text, f"{label}: Download as Markdown gives the page as a .md file ({d.suggested_filename}, {text[:60]!r})")
+            page.emulate_media(media="print")
+            hidden = page.evaluate("['#top', '#rail', '#screenbar', '#tree'].map((s) => { const e = document.querySelector(s); return !e || getComputedStyle(e).display === 'none'; })")
+            check(all(hidden) and page.locator("#reading").is_visible(), f"{label}: printing shows the page alone ({hidden})")
+            page.screenshot(path=str(SHOTS / f"print-{w}.png"))
+            page.emulate_media(media="screen")
+            # HORD-116: a page reopens where it was left, on this device.
+            page.set_viewport_size({"width": w, "height": 320})
+            page.evaluate("window.scrollTo(0, 240)")
+            page.wait_for_timeout(450)
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000002")
+            page.wait_for_selector("#reading.live-body")
+            check(page.evaluate("scrollY") == 0, f"{label}: another page opens at its top")
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000001")
+            page.wait_for_selector("#reading.live-body")
+            page.wait_for_function("Math.abs(scrollY - 240) <= 2", timeout=3000)
+            check(True, f"{label}: a page reopens where it was left")
+            page.set_viewport_size({"width": w, "height": 860})
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-46: on a computer a row opens as a panel beside the live table; up and down step through the rows;
