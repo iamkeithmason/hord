@@ -19,6 +19,7 @@ import { rollupText } from "@/lib/calc";
 import { links, RelationList, toggled } from "@/components/RelationPicker";
 import { useWide } from "@/lib/wide";
 import { Icon, PageMark, Pill, Stone } from "@/components/icons";
+import { MentionedIn } from "@/components/MentionedIn";
 import { TextAssist } from "@/components/TextAssist";
 import { Md } from "@/components/Md";
 import { ImageInsert } from "@/components/ImageInsert";
@@ -331,6 +332,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
             {k.where && <span className="w">{k.where}</span>}</span></A></li>
         ))}</ul></section>
       )}
+      {rec.id && <MentionedIn id={rec.id} title={rec.title} />}
       {!rec.id && !first.clipped && <p className="note">It's kept as soon as you write anything. With no name it's called {NEW_ROW}.</p>}
     </div>
   );

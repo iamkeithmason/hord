@@ -171,6 +171,12 @@ FAKE = r"""
       if (x.kind === "row") { recs.push(...x.keep); return { restored: "row", id: x.keep[0].id, collection: "parked-actions" }; }
       pages.push(...x.keep); return { restored: "page", id: x.keep[0].id, collection: null };
     }
+    if (action === "mentions") {
+      const me = pages.find((x) => x.id === b.id) || recs.find((x) => x.id === b.id); const t = (me && me.title || "").toLowerCase();
+      if (t.length < 4) return { rows: [] };
+      return { rows: pages.filter((k) => k.id !== b.id && (k.body ?? "").toLowerCase().includes(t) && !(k.body ?? "").includes("/r/" + b.id))
+        .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) };
+    }
     if (action === "search") {
       const ws = b.query.toLowerCase().split(/\s+/).filter(Boolean);
       const hit = (t) => ws.every((w) => t.toLowerCase().includes(w));
@@ -1723,6 +1729,21 @@ def run():
               document.querySelector('#reading').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }""")
             page.wait_for_selector("#reading h3:text('Pasted')")
             check(page.locator("#reading h3 + ul strong:text('second')").count() == 1, f"{label}: a web page pastes with its headings, lists and bold")
+            # HORD-115: a row named in a page's text, without a link, lists the page under Mentioned in.
+            page.keyboard.press("Enter")
+            page.keyboard.type("Remember: file the autumn receipts soon.")
+            page.locator("#reading").blur()
+            page.wait_for_function("((window.__HORD_CALLS__.filter((c) => c.action === 'update' && 'body' in c).pop() || {}).body || '').includes('autumn receipts soon')")
+            page.keyboard.press("Control+k")
+            page.wait_for_selector("#palette .cmd-input")
+            page.keyboard.type("parked")
+            page.keyboard.press("Enter")
+            page.wait_for_selector("main .tr.row")
+            page.locator("main a.tl", has_text="File the autumn receipts").click()
+            page.wait_for_selector("#mentioned-in .hit")
+            check(page.locator("#mentioned-in .hit", has_text="A scratch page").count() == 1, f"{label}: a row lists the page that names it under Mentioned in")
+            page.locator("#mentioned-in .hit", has_text="A scratch page").click()
+            page.wait_for_selector("#reading.live-body")
             audit(page, f"{label} live page")
             page.screenshot(path=str(SHOTS / f"live-page-{w}.png"))
             page.goto(base + "/r/00000000-0000-4000-9000-000000000001")

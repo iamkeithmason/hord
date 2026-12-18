@@ -22,6 +22,7 @@ import { TopBar } from "@/components/TopBar";
 import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
 import { mdImg } from "@/components/Md";
+import { MentionedIn } from "@/components/MentionedIn";
 import { ImageInsert } from "@/components/ImageInsert";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { fileName, saveFile, toMarkdown } from "@/lib/export";
@@ -227,6 +228,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
               {k.where && <span className="w">{k.where}</span>}</span></A></li>
           ))}</ul></section>
         )}
+        {page.id && <MentionedIn id={page.id} title={page.title} />}
         {page.updated_at && <p className="meta">Last changed {stamp(page.updated_at)}</p>}
       </main>
       {page.id && <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "page", id: page.id, area: page.area, parent: page.parent?.id ?? page.parents?.at(-1)?.id ?? null }}
