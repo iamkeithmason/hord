@@ -3,11 +3,15 @@
 import { cn } from "@/lib/utils";
 
 // solid: the drawing's filled shape, for small marks such as the tree's carets.
+// Every icon sits in a box one line of its text tall (.ic-box, 1lh), so it lines up with the first line of the text
+// beside it and its size comes from the type, as the design-guardrails icon rule asks (18 Dec 2026).
 export function Icon({ name, className, solid }: { name: string; className?: string; solid?: boolean }) {
   return (
-    <svg viewBox="0 0 256 256" className={cn("ic", className)} aria-hidden="true">
-      <use href={`/icons/ph/${name}.svg#${solid ? "f" : "l"}`} />
-    </svg>
+    <span className="ic-box">
+      <svg viewBox="0 0 256 256" className={cn("ic", className)} aria-hidden="true">
+        <use href={`/icons/ph/${name}.svg#${solid ? "f" : "l"}`} />
+      </svg>
+    </span>
   );
 }
 
@@ -30,7 +34,7 @@ export const Pill = ({ tone, children }: { tone: string; children: React.ReactNo
 
 // Pinned: the pin drawn with its light shape filled in, so the button shows its state.
 export const PinnedIcon = () => (
-  <svg viewBox="0 0 256 256" className="ic" aria-hidden="true"><use href="/icons/ph/push-pin.svg#f" className="pf" /><use href="/icons/ph/push-pin.svg#l" /></svg>
+  <span className="ic-box"><svg viewBox="0 0 256 256" className="ic" aria-hidden="true"><use href="/icons/ph/push-pin.svg#f" className="pf" /><use href="/icons/ph/push-pin.svg#l" /></svg></span>
 );
 
 // A view's mark: a table, a board, a calendar (HORD-59) or a gallery (HORD-22).

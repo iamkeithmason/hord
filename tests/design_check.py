@@ -122,7 +122,9 @@ COLLECT = r"""() => {
     }
     if (s.boxShadow !== "none") add("colour", "shadow " + s.boxShadow.replace(/rgba?\([^)]*\)/g, (m) => colour(m) || "none"), el);
     for (const k of ["marginTop", "marginRight", "marginBottom", "marginLeft", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "rowGap", "columnGap"]) {
-      // Auto margins come back as used pixels: skip a centring pair (left and right within a pixel, over 40 px).
+      // Auto margins come back as used pixels; the Typed OM still says auto (18 Dec 2026, from the shared checker).
+      if (k.startsWith("margin")) { try { if (String(el.computedStyleMap().get(k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()))) === "auto") continue; } catch {} }
+      // Older engines without the Typed OM: skip a centring pair (left and right within a pixel, over 40 px).
       if ((k === "marginLeft" || k === "marginRight") && Math.abs(parseFloat(s.marginLeft) - parseFloat(s.marginRight)) < 1 && parseFloat(s.marginLeft) > 40) continue;
       const v = len(s[k]); if (v && !v.startsWith("-")) add("spacing", v, el);
     }
