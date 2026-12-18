@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { useNav } from "@/lib/nav";
 import { rowChanged } from "@/lib/rows";
+import { fileName, saveFile, toMarkdown } from "@/lib/export";
 import type { Collection, Rec } from "@/lib/types";
 import { Icon, PinnedIcon } from "./icons";
 import { MoveRowSheet } from "./MoveRowSheet";
@@ -59,6 +60,14 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect, card }: {
     try { await run(); } catch (e) { fail(e, run); }
   }
 
+  // HORD-114: the row as a Markdown file, its properties as front matter.
+  async function exportMd() {
+    try {
+      const full: any = await api("fetch", { id: rec.id });
+      saveFile(fileName(full.title ?? rec.title, "md"), toMarkdown(full.title ?? rec.title, full.body, location.origin, full.properties));
+    } catch (e) { fail(e); }
+  }
+
   async function pin() {
     const on = !pinned;
     const run = async () => {
@@ -85,6 +94,7 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect, card }: {
         <DropdownMenuItem id="row-menu-pin" onSelect={pin}>
           {pinned ? <PinnedIcon /> : <Icon name="push-pin" />}{pinned ? "Unpin from home" : "Pin to home"}</DropdownMenuItem>
         <DropdownMenuItem id="row-menu-move" onSelect={() => setMoving(true)}><Icon name="arrow-bend-up-right" />Move to another table</DropdownMenuItem>
+        <DropdownMenuItem id="row-menu-md" onSelect={exportMd}><Icon name="download-simple" />Download as Markdown</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem id="row-menu-bin" onSelect={toBin}><Icon name="trash" />Move to bin</DropdownMenuItem>
       </DropdownMenuContent>
