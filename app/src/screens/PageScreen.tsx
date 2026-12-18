@@ -23,11 +23,16 @@ import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
 import { mdImg } from "@/components/Md";
 import { ImageInsert } from "@/components/ImageInsert";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { fileName, saveFile, toMarkdown } from "@/lib/export";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
 
 // HORD-96: a page with text but no name is kept as "New page" rather than lost.
 const named = (t: string | undefined) => (t ?? "").trim() ? t! : "New page";
+
+const POS = "hord-pos";
+const readPos = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(POS) || "{}"); } catch { return {}; } };
 
 /** The page as it reads: shown while the editor loads, and for an offline copy, which can't be written to. */
 function Reading({ body, id }: { body?: string | null; id?: string }) {
@@ -101,6 +106,32 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
     if (!state.current.id || isNew) titleRef.current?.focus();
   }, []);
 
+  // HORD-116: a long page reopens where it was left, on this device. A link to a heading wins; the caret isn't put back,
+  // because focusing the text would bring a phone's keyboard up on every visit.
+  useEffect(() => {
+    const id = page.id;
+    if (!id) return;
+    const want = location.hash ? 0 : readPos()[id] ?? 0;
+    let tries = 0, raf = 0, wait = 0;
+    const restore = () => {
+      // The text may still be coming in (the editor loads on the first page): wait, up to a second, for the page to be long enough.
+      if (document.documentElement.scrollHeight - innerHeight >= want - 4 || tries++ > 60) { window.scrollTo(0, want); return; }
+      raf = requestAnimationFrame(restore);
+    };
+    if (want) restore();
+    const keep = () => {
+      clearTimeout(wait);
+      wait = window.setTimeout(() => {
+        const all = readPos(); delete all[id]; all[id] = Math.round(scrollY);
+        const keys = Object.keys(all);
+        for (const k of keys.slice(0, Math.max(0, keys.length - 100))) delete all[k];
+        try { localStorage.setItem(POS, JSON.stringify(all)); } catch { /* full or private: forget it */ }
+      }, 200);
+    };
+    addEventListener("scroll", keep, { passive: true });
+    return () => { cancelAnimationFrame(raf); clearTimeout(wait); removeEventListener("scroll", keep); };
+  }, [page.id]);
+
   useEffect(() => {
     const away = () => { if (document.visibilityState === "hidden") saver.flush(); };
     document.addEventListener("visibilitychange", away);
@@ -147,6 +178,18 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         {!offline && <ImageInsert compact opener={picture} put={(src, alt) => insert.current?.(src, alt)} />}
         {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>
           {page.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>}
+        {/* HORD-114: take the page away as a Markdown file, or print it (and save as PDF) in Hord's type. */}
+        {page.id && <DropdownMenu>
+          <Tip label="Download or print"><DropdownMenuTrigger asChild>
+            <button type="button" className="icon-btn" id="export-btn" aria-label="Download or print"><Icon name="download-simple" /></button>
+          </DropdownMenuTrigger></Tip>
+          <DropdownMenuContent align="end" id="export-menu">
+            <DropdownMenuItem id="export-md" onSelect={async () => { await saver.flush(); const p = state.current.page; saveFile(fileName(p.title, "md"), toMarkdown(p.title, p.body, location.origin)); }}>
+              <Icon name="file-text" />Download as Markdown</DropdownMenuItem>
+            <DropdownMenuItem id="export-pdf" onSelect={async () => { await saver.flush(); setTimeout(() => window.print(), 50); }}>
+              <Icon name="printer" />Print or save as PDF</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>}
         {page.id && <button type="button" className="icon-btn" id="move-btn" aria-label="Move" onClick={() => setMoving(true)}>
           <Icon name="arrows-out-cardinal" /></button>}
         {page.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="page-bin" aria-label="Move to bin" onClick={toBin}>

@@ -1257,6 +1257,13 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 /* The chip that follows a link from the caret (a phone has no Cmd-click). */
 .link-chip { position: fixed; z-index: 30; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-4); border-radius: var(--r-sm); background: var(--ground); box-shadow: var(--shadow-menu); font: var(--t-caption); color: var(--ink); text-decoration: none; }
 .link-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* HORD-114: printing a page (or saving it as PDF) gives the page alone, in Hord's type. */
+@media print {
+  .apphead, .skip, .rail, .tree, .side-col, .tabbar, #tabbar, .topbar, #page-icon, .inside, .meta, .link-chip, .assist, .toast, .page-live .note { display: none !important; }
+  .shell, .page-col, main.page { display: block !important; margin: 0 !important; padding: 0 !important; max-width: none !important; height: auto !important; overflow: visible !important; }
+  .live-body .live-embed, .reading .embed { break-inside: avoid; }
+  .reading img { break-inside: avoid; }
+}
 
 /* Drop-downs (Keith, 18 Dec): the browser's own arrow sits hard against the edge and ignores padding, so every
    select draws Hord's caret a step in from its right edge, with the text kept clear of it. Kept last so the
