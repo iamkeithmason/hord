@@ -45,6 +45,9 @@
   --garnet-pale: light-dark(color-mix(in srgb, #6b0f24 28%, #fbfaf6), color-mix(in srgb, #d27d8b 42%, #161412));
   --gold: light-dark(#b08a3e, #c29b4c);
   --field: light-dark(#f4f2ee, color-mix(in srgb, #b5a58e 8%, #161412));
+  /* A field's underline (Keith, 18 Dec, design guardrails): --mute mixed into the ground, 3:1 or more against both the
+     ground and --field in each theme (WCAG 1.4.11), so a filled field still shows where it is. */
+  --field-line: light-dark(color-mix(in srgb, #6b6158 75%, #fbfaf6), color-mix(in srgb, #aaa196 65%, #161412));
   --field-strong: light-dark(color-mix(in srgb, #7a6a55 14%, #fbfaf6), color-mix(in srgb, #b5a58e 14%, #161412));
   --field-wait: light-dark(color-mix(in srgb, #6b0f24 5%, #fbfaf6), color-mix(in srgb, #9e2a40 6%, #1c1916));
   /* Option pills (HORD-45): quiet earth tints, never blue; the text on them stays --ink. */
@@ -149,6 +152,8 @@ button { cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-xs); }
 .ic { width: var(--icon); height: var(--icon); fill: currentColor; flex: none; }
+/* The icon's box: one line of the text it sits with (1lh), the icon centred in it (design guardrails, 18 Dec). */
+.ic-box { display: inline-flex; align-items: center; justify-content: center; height: 1lh; flex: none; vertical-align: top; }
 /* Buttons that hold only an icon set the base text size, so the icon is 15px (HORD-66). */
 .icon-btn, .row-more, .th .plus button, .gh-fold, .view-tool, .grip-btn, .tick-btn, .icon-pick, .rule-x, .cv-add { font: var(--t-body); }
 .note { color: var(--mute); font: var(--t-caption); }
@@ -159,7 +164,7 @@ a { color: inherit; }
 .signin-box img { margin: 0 auto; }
 .signin-box form { display: grid; gap: 8px; text-align: left; }
 label { font: var(--t-label); color: var(--mute); }
-input, select, textarea { background-color: var(--field); border: 0; border-radius: var(--r); padding: 10px 12px; min-height: var(--tap); width: 100%; }
+input, select, textarea { background-color: var(--field); border: 0; border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; padding: 10px 12px; min-height: var(--tap); width: 100%; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 0; }
 .primary { min-height: var(--tap); border: 0; border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); font: var(--t-body-strong); font-weight: 600; padding: 0 var(--sp-8); }
 .quiet { min-height: var(--tap); border: 0; background: none; color: var(--mute); text-decoration: underline; text-underline-offset: 3px; }
@@ -167,7 +172,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 /* Header */
 .bar { display: flex; align-items: center; gap: 8px; min-height: 56px; max-width: var(--page-max); margin: 0 auto; }
 .col-btn { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 6px 0; min-height: var(--tap); font: var(--t-title); text-align: left; }
-.col-btn .caret { color: var(--mute); margin-left: 4px; }
+.col-btn .caret { color: var(--mute); }
+.col-btn .ic-box:has(> .caret) { margin-left: 4px; }
 .icon-btn { margin-left: auto; width: var(--tap); height: var(--tap); border: 0; border-radius: var(--r); background: none; display: grid; place-items: center; color: var(--mute); }
 /* HORD-91: one hairline runs under the view tabs and the view tools, so the two read as one bar; the current tab's gold
    sits on it. */
@@ -182,7 +188,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .views .view-tool:focus-visible { outline: 2px solid var(--focus); border-radius: var(--r-xs); }
 @media (hover: hover) and (pointer: fine) { .views .view-tool:hover { color: var(--ink); } }
 /* Find in this view (HORD-51): the magnifier opens a field among the view tools; it narrows the rows as you type. */
-.find-box { display: inline-flex; flex: 0 1 calc(5 * var(--sp-20)); min-width: 0; align-items: center; gap: var(--sp-3); min-height: var(--row-nav); padding: 0 var(--sp-4); border-radius: var(--r); background: var(--field); color: var(--mute); }
+.find-box { display: inline-flex; flex: 0 1 calc(5 * var(--sp-20)); min-width: 0; align-items: center; gap: var(--sp-3); min-height: var(--row-nav); padding: 0 var(--sp-4); border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; background: var(--field); color: var(--mute); }
 .find-box .ic { flex: none; }
 .find-box input { width: 100%; min-width: 0; border: 0; background: none; font: var(--t-body); color: var(--ink); }
 .find-box input:focus { outline: none; }
@@ -327,7 +333,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .bin-note { color: var(--mute); font: var(--t-body); }
 .bin-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .bin-item { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--tap); padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair); font: var(--t-body); }
-.bin-item > .ic { flex: none; color: var(--mute); }
+.bin-item > .ic-box { flex: none; color: var(--mute); }
 .bin-what { flex: 1; min-width: 0; display: grid; }
 .bin-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .bin-meta { color: var(--mute); font: var(--t-caption); }
@@ -366,7 +372,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .icon-pick[aria-pressed="true"] { background: var(--field-strong); }
 @media (hover: hover) and (pointer: fine) { .icon-pick:hover { background: var(--field); } }
 .icon-btn.stone-btn { margin: 0; flex: none; font: inherit; } /* the mark beside a title is 1em of the title (HORD-66) */
-.title-in { font: var(--t-title); background: none; padding: 4px 0; border-radius: 0; resize: none; overflow: hidden; }
+.title-in { font: var(--t-title); background: none; border: 0; padding: 4px 0; border-radius: 0; resize: none; overflow: hidden; }
 .title-in:focus { outline: none; box-shadow: 0 1.5px 0 var(--gold); }
 .props { display: grid; gap: 2px; background: var(--field); border-radius: var(--r); padding: 6px 12px; }
 .prop { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: start; padding: 4px 0; }
@@ -435,6 +441,9 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 
 /* ---------- Shell (HORD-26): one full-width header; off home, a rail and the area's tree beneath it ---------- */
 :root { --head: 56px; --tree: 264px; --panel: min(520px, 40vw); }
+/* Focus never lands under the sticky header or the phone's tab bar (WCAG 2.4.11): the page scrolls clear of them. */
+html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
+@media (max-width: 899px) { html { scroll-padding-bottom: calc(var(--row-list) + env(safe-area-inset-bottom)); } }
 @media (min-width: 900px) and (pointer: fine) { :root { --row-nav: 32px; --row: 36px; --row-list: 36px; } }
 .apphead { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: var(--sp-4); min-height: var(--head); padding: env(safe-area-inset-top) var(--gap) 0; background: var(--ground); border-bottom: 1px solid var(--edge); }
 .apphead .spacer { flex: 1; }
@@ -457,13 +466,13 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 /* Menus (HORD-30): every dropdown is a shadcn Dropdown Menu, placed by Radix beside its control. */
 .menu { z-index: 20; display: grid; gap: var(--sp-1); min-width: var(--tree); max-height: min(70vh, var(--radix-dropdown-menu-content-available-height)); overflow-y: auto; padding: var(--sp-2); background: var(--ground); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 .menu-item { display: flex; align-items: center; gap: var(--sp-5); border-radius: var(--r-sm); cursor: pointer; outline: none; text-decoration: none; }
-.menu-item .tick { margin-left: auto; }
+.menu-item .ic-box:has(> .tick) { margin-left: auto; }
 .menu a, .menu button { display: flex; align-items: center; gap: var(--sp-5); width: 100%; min-height: var(--row-nav); padding: var(--sp-2) var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); text-align: left; text-decoration: none; font: var(--t-body); }
 .menu .stone, .menu .ic { flex: none; }
 .menu [aria-current="true"] { font-weight: 500; }
 .head-search { position: relative; display: none; flex: 0 1 360px; }
-.head-search .ic { position: absolute; left: var(--sp-5); top: 50%; transform: translateY(-50%); color: var(--mute); }
-.head-search input { width: 100%; min-height: var(--row); padding: 0 var(--sp-6) 0 var(--sp-20); border: 0; border-radius: var(--r); background: var(--field); font: var(--t-body); color: var(--ink); }
+.head-search .ic-box { position: absolute; left: var(--sp-5); top: 50%; transform: translateY(-50%); color: var(--mute); }
+.head-search input { width: 100%; min-height: var(--row); padding: 0 var(--sp-6) 0 var(--sp-20); background: var(--field); font: var(--t-body); color: var(--ink); }
 .head-add { display: none; place-items: center; width: var(--row); height: var(--row); flex: none; border: 0; border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); }
 /* Primary calls to action (Keith, 10 Dec): deepen and lift a pixel under the pointer, shrink a little when pressed. */
 .head-add, .primary { transition: background-color var(--dur-state) var(--ease-state), box-shadow var(--dur-state) var(--ease-state), translate var(--dur-state) var(--ease-state), scale var(--dur-press) var(--ease-state); }
@@ -519,6 +528,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .tabbar a, .tabbar button { display: grid; justify-items: center; align-content: center; gap: var(--sp-1); min-height: var(--row-list); border: 0; background: none; color: var(--mute); text-decoration: none; font: var(--t-caption); }
 .tabbar [aria-current="page"] { color: var(--ink); }
 .tabbar button:disabled { opacity: .4; }
+.tabbar .ic-box { height: auto; } /* stacked over its label, not beside text: no line box to sit in */
 @media (min-width: 900px) { .tabbar { display: none; } }
 
 .nav { display: grid; gap: 2px; padding: calc(10px + env(safe-area-inset-top)) 10px 24px; }
@@ -555,7 +565,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 @media (max-width: 899px) {
   :root:has(main.home) .tabbar { display: none; }
   .home .searchbox { position: fixed; left: var(--gap); right: var(--gap); bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); z-index: 7; margin: 0; }
-  .home .searchbox input { border: 1px solid var(--edge); border-radius: var(--r-lg); background: var(--ground); box-shadow: var(--shadow-menu); }
+  .home .searchbox input { border: 0; border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; background: var(--ground); box-shadow: var(--shadow-menu); }
   .home .found { margin-top: var(--sp-4); }
 }
 
@@ -632,14 +642,14 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 .area-sum.empty { color: var(--mute); }
 .area-sum-in { font: var(--t-group); font-style: italic; }
 .searchbox { position: relative; margin: var(--sp-4) 0 var(--sp-8); }
-.searchbox .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--mute); }
-.searchbox input { padding-left: 44px; min-height: 52px; font: var(--t-input); border-radius: var(--r); }
+.searchbox .ic-box { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--mute); }
+.searchbox input { padding-left: 44px; min-height: 52px; font: var(--t-input); border-radius: var(--r) var(--r) 0 0; }
 .list { display: grid; gap: 2px; margin: 0 0 8px; padding: 0; list-style: none; }
 .list-h { font: var(--t-label); color: var(--mute); margin: var(--sp-8) var(--sp-1) var(--sp-3); }
 /* A list row: its icon sits on the title's first line, however many lines follow (Keith, 15 Dec); the block stays
    centred in the row's height. */
 .hit { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: start; column-gap: var(--sp-6); min-height: var(--row-list); padding: var(--sp-3) var(--sp-5); border-radius: var(--r); text-decoration: none; }
-.hit > :first-child { margin-top: var(--sp-lead); }
+.hit > :first-child:not(.ic-box) { margin-top: var(--sp-lead); } /* an .ic-box is already one line tall, its icon centred */
 .hit:focus-visible { background: var(--field); }
 @media (hover: hover) and (pointer: fine) { .hit:hover { background: var(--field); } }
 .hit .tx { display: grid; min-width: 0; }
@@ -760,7 +770,8 @@ button.hit:disabled { cursor: default; }
 .colh .menu-anchor { position: absolute; inset: 0; pointer-events: none; }
 .colh button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; background: none; font: var(--t-caption); color: var(--mute); text-align: left; cursor: pointer; }
 .colh button .ty { flex: none; }
-.colh button .caret { flex: none; margin-left: auto; opacity: 0; }
+.colh button .caret { opacity: 0; }
+.colh button .ic-box:has(> .caret) { margin-left: auto; }
 .colh button[aria-expanded="true"] .caret { opacity: 1; }
 @media (hover: hover) and (pointer: fine) { .colh button:hover .caret { opacity: 1; } }
 .colh button .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -773,7 +784,7 @@ button.hit:disabled { cursor: default; }
 :root:has(.col-resize.on) { cursor: col-resize; user-select: none; }
 .th .plus button { display: grid; place-items: center; width: 100%; min-height: var(--row); border: 0; background: none; color: var(--mute); cursor: pointer; }
 /* HORD-54: a row's ⋯ sits in the column under +; quiet until the row is hovered, focused or its menu is open. */
-.tr .more { display: grid; place-items: center; padding: 0; }
+.tr .more { display: grid; place-items: center; padding: 0; margin: 0; }
 .row-more { display: grid; place-items: center; width: 100%; min-height: var(--row); border: 0; background: none; color: var(--mute); cursor: pointer; border-radius: var(--r-xs); }
 .row-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
@@ -1024,7 +1035,7 @@ a.rel-chip { min-height: var(--row-nav); }
 /* The command menu and the shortcuts list (HORD-34): a small dialog high on the screen with a mouse, full screen on a phone. */
 .palette { padding: var(--sp-4); }
 .palette .cmd-list { max-height: calc(10 * var(--row-nav)); }
-.palette .cmd-input { width: 100%; border: 0; border-bottom: 1px solid var(--hair); background: none; color: var(--ink); }
+.palette .cmd-input { width: 100%; border: 0; border-bottom: 1px solid var(--field-line); background: none; color: var(--ink); }
 .palette .cmd-input:focus { outline: none; border-bottom-color: var(--edge); }
 .palette [cmdk-group-heading] { padding: var(--sp-4) var(--sp-4) var(--sp-2); font: var(--t-label); color: var(--mute); }
 .palette .menu-item { min-height: var(--row-nav); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-sm); cursor: pointer; }
@@ -1095,8 +1106,8 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .shell.tree-open.panel-open, .shell.tree-open:has(> .side-col:not(:empty)) { grid-template-columns: var(--head) var(--tree) minmax(0, 1fr) var(--panel); }
   .side-col { min-width: 0; position: relative; }
   /* HORD-103: the left edge drags the panel wider; a hairline shows on hover and focus. */
-  .panel-edge { display: block; position: absolute; z-index: 2; top: 0; bottom: 0; left: calc(var(--sp-1) * -1); width: var(--sp-2); cursor: col-resize; touch-action: none; }
-  .panel-edge::after { content: ""; position: sticky; top: var(--head); display: block; margin-left: var(--sp-1); width: 1px; height: calc(100dvh - var(--head)); background: transparent; transition: background var(--dur-state) var(--ease-state); }
+  .panel-edge { display: flex; justify-content: center; position: absolute; z-index: 2; top: 0; bottom: 0; left: calc(var(--sp-6) * -1); width: var(--sp-12); cursor: col-resize; touch-action: none; }
+  .panel-edge::after { content: ""; position: sticky; top: var(--head); display: block; width: 1px; height: calc(100dvh - var(--head)); background: transparent; transition: background var(--dur-state) var(--ease-state); }
   .panel-edge:focus-visible { outline: none; }
   .panel-edge:focus-visible::after, .panel-dragging .panel-edge::after { background: var(--ink); }
   .panel-dragging { cursor: col-resize; user-select: none; }
@@ -1174,7 +1185,8 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .calc-btn:hover { background: var(--field); color: var(--ink); }
 }
 /* HORD-62: a column's own icon beside its name in the open row, sized to the label's text. */
-.pk-ic { width: 1em; height: 1em; margin-right: var(--sp-2); vertical-align: -0.125em; }
+.pk-ic { width: 1em; height: 1em; }
+.ic-box:has(> .pk-ic) { margin-right: var(--sp-2); }
 
 /* HORD-59: a calendar. A month grid on a computer (rows drag between days), an agenda from a picked day on a phone.
    Today wears a garnet fill, as the + button does; nothing else is coloured. */
@@ -1214,7 +1226,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .agenda .cv-bar { flex-wrap: wrap; }
 .cv-from { display: flex; align-items: center; gap: var(--sp-4); }
 .cv-from .k { font: var(--t-label); color: var(--mute); }
-.cv-from input { min-height: var(--tap); padding: 0 var(--sp-5); border: 1px solid var(--hair); border-radius: var(--r); background: var(--field); }
+.cv-from input { min-height: var(--tap); padding: 0 var(--sp-5); border: 0; border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; background: var(--field); }
 .agenda-day h2 { margin: var(--sp-10) 0 0; font: var(--t-label); color: var(--mute); }
 .agenda-day h2.today { color: var(--ink); }
 
