@@ -942,7 +942,11 @@ def run():
                       and len({d[3] for d in dress}) > 1, f"{label}: Pinned and Parked cards wear their area's wash and gem; Consultancy takes Work's; Other takes stone ({dress[:4]})")
                 pk = page.locator("#parked")
                 check(pk.locator(".shelf-k").inner_text() == "10 open · 2 doing · 3 waiting" and pk.locator(".item-card").count() == 8
-                      and pk.locator(".item-card .t").all_inner_texts()[:6] == ["File the autumn receipts", "Send the revised quote to the bakery",
+                      and page.evaluate("""(q) => { const cs = [...document.querySelectorAll(q + ' .cols2 > ul')];
+                          if (!cs.length) return [...document.querySelectorAll(q + ' .item-card .t')].map((e) => e.innerText);
+                          const cols = cs.map((u) => [...u.querySelectorAll('.item-card .t')].map((e) => e.innerText)), out = [];
+                          for (let i = 0; i < Math.max(...cols.map((c) => c.length)); i++) cols.forEach((c) => { if (c[i] !== undefined) out.push(c[i]); });
+                          return out; }""", "#parked")[:6] == ["File the autumn receipts", "Send the revised quote to the bakery",
                           "Read chapter four of the grammar and note the new endings", "Build the table view", "Collect three reference maps for the coast",
                           "Rewrite the onboarding screen copy with a much longer title that has to wrap over several lines on a small phone"]
                       and "over" in pk.locator(".item-card").first.inner_text()
@@ -953,8 +957,9 @@ def run():
                   return [Math.round(c.getBoundingClientRect().height), Math.round(t.getBoundingClientRect().height), parseFloat(getComputedStyle(t).lineHeight)]; })""")
                 check(len({h for h, _, _ in cards}) > 1 and all(th <= 3 * lh + 2 for _, th, lh in cards),
                       f"{label}: Parked cards size to their content, titles at most three lines ({cards[:6]})")
-                check(page.eval_on_selector("#parked .shelf-row", "u => u.hasAttribute('data-more') && getComputedStyle(u).maskImage !== 'none'"),
-                      f"{label}: the Parked row fades at its far edge while more cards wait")
+                if w >= 600:
+                    check(page.eval_on_selector("#parked .shelf-row", "u => u.hasAttribute('data-more') && getComputedStyle(u).maskImage !== 'none'"),
+                          f"{label}: the Parked row fades at its far edge while more cards wait")
                 rrow = page.locator("#recent .rc[data-kind=row]").first
                 check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and rrow.locator(".rc-k").inner_text().strip() == "Parked actions"
                       and rrow.locator(".rc-m").inner_text() == "Edited today", f"{label}: Recent says what changed and when, and shows a row under its table")
@@ -982,8 +987,17 @@ def run():
                     sb = page.evaluate("[getComputedStyle(document.querySelector('.home .searchbox')).position, getComputedStyle(document.querySelector('#tabbar')).display]")
                     check(sb == ["fixed", "none"], f"{label}: on a phone home's search floats at the foot, with no bottom bar ({sb})")
                 if w < 600:
-                    sr = page.evaluate("(() => { const r = document.querySelector('section[data-shelf=\"mentions:Mil Beluir\"] .shelf-row'); return [r.scrollWidth, r.clientWidth]; })()")
-                    check(sr[0] > sr[1], f"{label}: on a phone shelves swipe sideways ({sr})")
+                    # Keith (19 Dec, option B): on a phone home's cards sit in two columns, filled across, as in Keep.
+                    two = page.evaluate("""['#parked', 'section[aria-label=Pinned]', 'section.recent', 'section[data-shelf="mentions:Mil Beluir"]'].map((q) => {
+                      const cs = [...document.querySelectorAll(q + ' .cols2 > ul')]; const n = document.querySelectorAll(q + ' .item-card, ' + q + ' .rc').length;
+                      if (cs.length !== 2 || n < 2) return [q, cs.length, n];
+                      const cards = cs.map((u) => u.querySelector('.item-card, .rc'));
+                      const [a, b] = [cards[0].getBoundingClientRect(), cards[1].getBoundingClientRect()];
+                      return [q, cs.length, n, b.left > a.right && Math.abs(a.top - b.top) < 1, Math.round(a.width)]; })""")
+                    second = page.eval_on_selector("#parked .cols2 > ul:last-child .item-card .tt", "e => e.textContent")
+                    check(second == "Send the revised quote to the bakery", f"{label}: Parked fills across: its second action heads the right column ({second!r})")
+                    check(all(len(t) == 5 and t[3] and t[4] > 140 for t in two) and page.evaluate("document.documentElement.scrollWidth <= innerWidth"),
+                          f"{label}: on a phone home's cards sit in two columns, the second card beside the first ({two})")
                 # Keith's Figma home (19 Dec): the areas are one compact list at every width, each led by its gem on a tile.
                 if True:
                     cols = page.evaluate("getComputedStyle(document.querySelector('#home-areas')).gridTemplateColumns.split(' ').length")
