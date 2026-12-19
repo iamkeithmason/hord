@@ -334,8 +334,8 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 @media (hover: hover) and (pointer: fine) { .card:hover { background: var(--field-strong); } }
 /* Cards grow a touch in place under the pointer (Keith, 15 Dec; replaces Hopper's lift up and left): area cards, Recent and board cards. */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .rc, .card { transition: scale var(--dur-spring) var(--ease-spring), background-color var(--dur-state) var(--ease-state); }
-  .rc:hover, .card:hover { scale: var(--hover-scale); }
+  .rc, .item-card, .card { transition: scale var(--dur-spring) var(--ease-spring), background-color var(--dur-state) var(--ease-state); }
+  .rc:hover, .item-card:hover, .card:hover { scale: var(--hover-scale); }
 }
 .card .t { display: block; overflow-wrap: anywhere; }
 .card .m { display: block; font: var(--t-caption); color: var(--mute); margin-top: 4px; }
@@ -666,7 +666,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .shelf-row .item-card { height: auto; }
 .shelf-row[data-more] { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-16)), transparent); }
 .shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-20) * 5), 1fr)); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
-.item-card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: calc(var(--sp-20) * 2 + var(--sp-8)); padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); text-decoration: none; }
+.item-card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: calc(var(--sp-20) * 2 + var(--sp-8)); padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--r); background: var(--tint-wash, var(--field)); color: var(--ink); text-decoration: none; }
 .item-card.dashed { border: 1px dashed var(--mute); background: none; } /* a suggested shelf keeps its dashes: not yet kept */
 .item-card .t { display: flex; align-items: flex-start; gap: var(--sp-3); font: var(--t-group); }
 .item-card .t > .stone { flex: none; margin-top: var(--sp-lead); } /* centred on the title's first line */
@@ -692,7 +692,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .rc-k .gem { font: var(--t-input); } /* a size up from its caption, so the small cut reads */
 @media (pointer: fine) { .shelf-keep, .shelf-hide, .seg button { min-height: var(--sp-16); } }
 @media (hover: hover) and (pointer: fine) {
-  .item-card:hover { background: var(--field-strong); }
+  .item-card.dashed:hover { background: var(--field); }
   .shelf-more:hover, .shelf-hide:hover { color: var(--ink); }
   .seg button:hover { color: var(--ink); }
 }

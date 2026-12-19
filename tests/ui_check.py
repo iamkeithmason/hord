@@ -930,7 +930,14 @@ def run():
                 check(len(work) >= 1 and work[0][1] != rcs[0][1] and page.locator("#recent .rc .gem").count() >= 1,
                       f"{label}: Recent's cards wear their area's gem, name and colour ({rcs[:3]})")
                 order = page.evaluate("[...document.querySelectorAll('#home-areas, #recent, section[aria-label=Pinned]')].map((e) => e.id || 'pinned')")
-                check(order[:2] == ["home-areas", "recent"], f"{label}: Recent across the Hord sits right under the areas ({order})")
+                check(order[:3] == ["home-areas", "pinned", "recent"], f"{label}: Pinned leads, Recent follows ({order})")
+                # Keith (19 Dec): Pinned above Parked, and shelf cards dressed as Recent's: their area's wash, gem and name.
+                po = page.evaluate("[...document.querySelectorAll('section[aria-label=Pinned], #parked, #recent')].map((e) => e.id || 'pinned')")
+                check(po == ["pinned", "parked", "recent"], f"{label}: Pinned, then Parked, then Recent ({po})")
+                dress = page.evaluate("""[...document.querySelectorAll('section[aria-label=Pinned] .item-card, #parked .item-card')].map((c) => [c.querySelector('.rc-k').innerText.trim(), c.dataset.tint, !!c.querySelector('.rc-k .gem'), getComputedStyle(c).backgroundColor])""")
+                lesson = [d for d in dress if d[0] == "Work"]; hord = [d for d in dress if d[0] == "Hord"]; other = [d for d in dress if d[0] == "Other"]
+                check(lesson and lesson[0][2] and lesson[0][1] != "stone" and hord and hord[0][2] and other and not other[0][2] and other[0][1] == "stone"
+                      and len({d[3] for d in dress}) > 1, f"{label}: Pinned and Parked cards wear their area's wash and gem; a project outside the areas takes stone ({dress[:4]})")
                 pk = page.locator("#parked")
                 check(pk.locator(".shelf-k").inner_text() == "10 open · 2 doing · 3 waiting" and pk.locator(".item-card").count() == 8
                       and pk.locator(".item-card .t").all_inner_texts()[:6] == ["File the autumn receipts", "Send the revised quote to the bakery",
