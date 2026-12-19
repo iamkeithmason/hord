@@ -904,6 +904,8 @@ def run():
                 check(" · " in ex and not ex.rstrip("…").endswith(("·", " ")), f"{label}: Recent's excerpt keeps list items apart and ends on a whole word ({ex!r})")
                 hs = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('#parked .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#parked .item-card .tt')).fontSize)]")
                 check(hs[0] > hs[1], f"{label}: a shelf's heading outranks its cards' titles ({hs})")
+                rh = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('section.recent .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#recent .rc-t')).fontSize)]")
+                check(rh[0] >= rh[1], f"{label}: Recent's card titles sit no larger than its heading ({rh})")
                 check(page.locator("#recent .rc-rows").count() == 0 and page.locator("#recent .rc[data-kind=table] .rc-x").count() == 0,
                       f"{label}: a table's card carries no list of rows (HORD-95)")
                 check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
@@ -2419,6 +2421,12 @@ def run():
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
             last = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()")
+            # Keith (19 Dec): the funnel looks pressed while its chip row shows, and plain when it is hidden.
+            fill = lambda: page.eval_on_selector("#chips-toggle", "e => [e.getAttribute('aria-pressed'), getComputedStyle(e).backgroundColor]")
+            page.mouse.move(1, 1)
+            on = fill(); page.click("#chips-toggle"); page.mouse.move(1, 1); off = fill(); page.click("#chips-toggle"); page.mouse.move(1, 1)
+            check(on[0] == "true" and off[0] == "false" and on[1] != off[1] and off[1] in ("rgba(0, 0, 0, 0)", "transparent"),
+                  f"{label}: the funnel looks pressed while its chips show ({on}, {off})")
             page.click("#chip-add-filter")
             page.locator("#chip-pop-add-filter").get_by_role("option", name="Project").click()
             page.wait_for_selector('#chip-pop-f1 [aria-label="Project value"]')
