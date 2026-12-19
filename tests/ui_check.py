@@ -618,6 +618,9 @@ def run():
                 check(ink == [tl], f"{label}: every column's text in ink, as the title ({ink} vs {tl})")
                 pc = page.eval_on_selector("main .tr.row .pill", "e => getComputedStyle(e).color")
                 check((pc == "rgb(251, 250, 246)") == (scheme == "dark"), f"{label}: pill text {'near-white' if scheme == 'dark' else 'ink'} ({pc})")
+                # Keith (19 Dec): garnet's hover goes deeper than garnet in both modes, never lighter.
+                lum = page.evaluate("""(() => { const c = document.createElement('i'); document.body.append(c); const l = (v) => { c.style.color = `var(${v})`; const [r, g, b] = getComputedStyle(c).color.match(/[\\d.]+/g).map(Number); return r + g + b; }; const o = [l('--garnet'), l('--garnet-deep')]; c.remove(); return o; })()""")
+                check(lum[1] < lum[0], f"{label}: garnet hover is darker than garnet ({lum})")
                 sw = page.evaluate("(() => { const g = document.querySelector('.grid-wrap'); return [g.scrollWidth, g.clientWidth]; })()")
                 check((sw[0] > sw[1]) == (w < 900), f"{label}: table {'swipes sideways' if w < 900 else 'fits without swiping'} {sw}")
                 if w < 900:
@@ -976,6 +979,8 @@ def run():
                 # Page: reading view in Newsreader.
                 page.wait_for_selector("#reading h2")
                 check(page.url.endswith("/r/" + PAGE1), f"{label}: a page has its own address")
+                bq = page.eval_on_selector("#reading blockquote", "e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).borderLeftWidth]")
+                check(bq[0] in ("rgba(0, 0, 0, 0)", "transparent") and bq[1] == "2px", f"{label}: a quote is a rule down the left, not a filled box ({bq})")
                 gap = page.evaluate("(() => { const t = document.querySelector('.page-title, #page-title-read, #page-title'); const h = document.querySelector('#reading h2'); return Math.round(h.getBoundingClientRect().top - t.getBoundingClientRect().bottom); })()")
                 check(gap >= 28, f"{label}: a heading that opens a page sits clear of the title ({gap}px)")
                 font = page.eval_on_selector("#reading p", "e => getComputedStyle(e).fontFamily")

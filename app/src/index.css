@@ -41,7 +41,7 @@
   --mute: light-dark(#6b6158, #aaa196);
   --garnet: light-dark(#6b0f24, #9e2a40);
   /* A primary button under the pointer: garnet a step deeper. */
-  --garnet-deep: light-dark(#560b1c, #b33650);
+  --garnet-deep: light-dark(#560b1c, #7f1f33); /* hover goes deeper in both modes; a lighter dark hover read pink (critic round 2, Keith 19 Dec) */
   --garnet-pale: light-dark(color-mix(in srgb, #6b0f24 28%, #fbfaf6), color-mix(in srgb, #d27d8b 42%, #161412));
   --gold: light-dark(#b08a3e, #c29b4c);
   --field: light-dark(#f4f2ee, color-mix(in srgb, #b5a58e 8%, #161412));
@@ -787,7 +787,7 @@ button.hit:disabled { cursor: default; }
 .reading a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 /* A link in running text: inline padding makes a taller target (24px or more) without moving a line (jury, 10 Dec). */
 .reading a:not([class]) { padding-block: var(--sp-2); }
-.reading blockquote { background: var(--field); border-radius: var(--r); padding: var(--sp-6) var(--sp-8); font-style: italic; }
+.reading blockquote { border-left: 2px solid var(--field-line); padding: 0 0 0 var(--sp-8); font-style: italic; } /* a rule, not a fill: a filled box read as a field to type in (critic round 2, Keith 19 Dec) */
 .reading blockquote > :last-child, .reading li > :last-child { margin-bottom: 0; }
 .reading code { font: var(--t-mono); background: var(--field); padding: 1px var(--sp-2); border-radius: var(--r-xs); }
 .reading pre { background: var(--field); border-radius: var(--r); padding: var(--sp-6) var(--sp-8); overflow-x: auto; }
