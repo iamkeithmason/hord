@@ -113,13 +113,29 @@ export function Home() {
 const count = (n: number, word: string) => `${n || "no"} ${word}${n === 1 ? "" : "s"}`;
 const hrefOf = (it: Item) => (it.kind === "table" ? `/c/${it.id}` : `/r/${it.id}`);
 
+// A row of cards that scrolls sideways. While more cards sit past the right edge, that edge fades, so a cut card
+// reads as "more this way" (critic round 2, 19 Dec).
+function ShelfList({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLUListElement>(null);
+  const edge = () => { const u = ref.current; if (u) u.toggleAttribute("data-more", u.scrollLeft + u.clientWidth < u.scrollWidth - 2); };
+  useEffect(() => {
+    edge();
+    const u = ref.current;
+    if (!u || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(edge);
+    ro.observe(u);
+    return () => ro.disconnect();
+  });
+  return <ul className="shelf-row" ref={ref} onScroll={edge}>{children}</ul>;
+}
+
 // A shelf: a heading, what kind it is and how many, then a row of cards that swipes sideways on a phone.
 function ShelfRow({ shelf: s, onAnswered }: { shelf: Shelf; onAnswered: () => void }) {
   const head = <ShelfHead shelf={s} onAnswered={onAnswered} more />;
   return (
     <section className={`shelf ${s.kind}`} aria-label={s.title} data-shelf={s.key}>
       {head}
-      <ul className="shelf-row">{s.items.map((it) => <li key={it.kind + it.id}><ItemCard item={it} dashed={s.kind === "suggested"} /></li>)}</ul>
+      <ShelfList>{s.items.map((it) => <li key={it.kind + it.id}><ItemCard item={it} dashed={s.kind === "suggested"} /></li>)}</ShelfList>
     </section>
   );
 }
@@ -151,7 +167,7 @@ export function ShelfHead({ shelf: s, onAnswered, more, titled = true }: { shelf
 export function ItemCard({ item: it, dashed }: { item: Item; dashed?: boolean }) {
   return (
     <A className={`item-card${dashed ? " dashed" : ""}`} href={hrefOf(it)}>
-      <span className="t">{it.kind === "table" ? <Stone name={it.icon ?? "table"} /> : null}{it.title}</span>
+      <span className="t">{it.kind === "table" ? <Stone name={it.icon ?? "table"} /> : null}<span className="tt">{it.title}</span></span>
       {it.excerpt ? <span className="x">{it.excerpt}</span> : it.kind === "table" && it.rows !== undefined ? <span className="x">{count(it.rows, "row")}</span> : null}
       <span className="grow" aria-hidden="true" />
       {it.where && <span className="m">{it.where}</span>}
@@ -237,7 +253,7 @@ function Parked() {
         <span className="grow" aria-hidden="true" />
         <A className="shelf-more" href={`/c/${PARKED}`} aria-label={`Open ${table.name}`}>Open the table<Icon name="arrow-right" /></A>
       </div>
-      {items.length > 0 && <ul className="shelf-row">{items.map((it) => <li key={it.id}><ItemCard item={it} /></li>)}</ul>}
+      {items.length > 0 && <ShelfList>{items.map((it) => <li key={it.id}><ItemCard item={it} /></li>)}</ShelfList>}
     </section>
   );
 }
