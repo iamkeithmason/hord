@@ -120,9 +120,11 @@ export function Home() {
             </section>
           ) : (
             ready && <>
+              {/* Keith (19 Dec): Pinned comes first, then Parked, then Recent; other shelves follow. */}
+              {shelves.filter((s) => s.key === "pinned").map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
               {parkedTable && parked && <Parked name={parkedTable.name} rows={parked.rows} total={parked.total} />}
               {data && data.recent.length > 0 && <Recent items={data.recent} slugs={slugs} names={Object.fromEntries(areas.map((a) => [a.slug, a.name]))} />}
-              {shelves.map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
+              {shelves.filter((s) => s.key !== "pinned").map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
             </>
           )}
         </div>
@@ -185,13 +187,43 @@ export function ShelfHead({ shelf: s, onAnswered, more, titled = true }: { shelf
   );
 }
 
-export function ItemCard({ item: it, dashed }: { item: Item; dashed?: boolean }) {
+// Keith (19 Dec): shelf cards dress as Recent's do: their area's wash, led by its gem and name, so home reads as one set of
+// cards. The area comes from the outline: a table by its slug, a row by its table's name, a page by its area's name, a parked
+// action by its Project when that names an area. Anything outside the areas takes the stone wash with no gem.
+type Place = { slug: string | null; label: string };
+function useArea() {
+  const { outline } = useApp();
+  const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
+  const slugs = areas.map((a) => a.slug);
+  const byName = (n?: string | null) => (n ? areas.find((a) => a.name.toLowerCase() === n.toLowerCase()) : undefined);
+  const place = (it: Item): Place => {
+    if (it.kind === "table") {
+      const a = areas.find((x) => x.collections.some((c) => c.slug === it.id));
+      return a ? { slug: a.slug, label: a.name } : { slug: null, label: "Outside the areas" };
+    }
+    if (it.kind === "row") {
+      const a = areas.find((x) => x.collections.some((c) => c.name === it.where));
+      return { slug: a?.slug ?? null, label: [a?.name, it.where ?? "a table"].filter(Boolean).join(" › ") };
+    }
+    const a = byName(it.where);
+    return a ? { slug: a.slug, label: a.name } : { slug: null, label: it.where ?? "Outside the areas" };
+  };
+  const bySlug = (slug?: string) => (slug ? areas.find((a) => a.slug === slug) : undefined);
+  return { slugs, place, byName, bySlug };
+}
+
+export function ItemCard({ item: it, dashed, at, meta }: { item: Item; dashed?: boolean; at?: Place; meta?: string | null }) {
+  const { slugs, place } = useArea();
+  const pl = at ?? place(it);
+  const i = pl.slug ? slugs.indexOf(pl.slug) : -1;
+  const m = meta !== undefined ? meta : it.kind === "table" && it.rows !== undefined ? count(it.rows, "row") : null;
   return (
-    <A className={`item-card${dashed ? " dashed" : ""}`} href={hrefOf(it)}>
-      <span className="t">{it.kind === "table" ? <Stone name={it.icon ?? "table"} /> : null}<span className="tt">{it.title}</span></span>
-      {it.excerpt ? <span className="x">{it.excerpt}</span> : it.kind === "table" && it.rows !== undefined ? <span className="x">{count(it.rows, "row")}</span> : null}
+    <A className={`item-card${dashed ? " dashed" : ""}`} href={hrefOf(it)} data-tint={i < 0 ? "stone" : GEM_TINTS[i % GEM_TINTS.length]}>
+      <span className="rc-k"><Gem slugs={slugs} slug={pl.slug} />{pl.label}</span>
+      <span className="t"><span className="tt">{it.title}</span></span>
+      {it.excerpt ? <span className="x">{it.excerpt}</span> : null}
       <span className="grow" aria-hidden="true" />
-      {it.where && <span className="m">{it.where}</span>}
+      {m && <span className="m">{m}</span>}
     </A>
   );
 }
@@ -252,9 +284,10 @@ function Parked({ name, rows, total }: { name: string } & ParkedRows) {
     return {
       kind: "row", id: r.id, title: r.title, icon: null, updated_at: touched,
       excerpt: mentionsToPlain(String(r.properties["Resume note"] ?? "")).split("\n").filter((l) => l && !l.startsWith("Find it:")).join(" "),
-      where: [r.properties.Project, st(r) !== "Parked" && st(r), due(r) ? duePhrase(due(r)).text : touched && age(touched)].filter(Boolean).join(" · ") || null,
+      where: [st(r) !== "Parked" && st(r), due(r) ? duePhrase(due(r)).text : touched && age(touched)].filter(Boolean).join(" · ") || null,
     };
   });
+  const project = (id: string) => String(shown.find((r) => r.id === id)?.properties.Project ?? "");
   const meta = [`${total} open`, doing.length && `${doing.length} doing`, waiting && `${waiting} waiting`].filter(Boolean).join(" · ");
   return (
     <section className="shelf kept" aria-label={name} data-shelf={PARKED} id="parked">
@@ -264,9 +297,21 @@ function Parked({ name, rows, total }: { name: string } & ParkedRows) {
         <span className="grow" aria-hidden="true" />
         <A className="shelf-more" href={`/c/${PARKED}`} aria-label={`Open ${name}`}>Open the table<Icon name="arrow-right" /></A>
       </div>
-      {items.length > 0 && <ShelfList>{items.map((it) => <li key={it.id}><ItemCard item={it} /></li>)}</ShelfList>}
+      {items.length > 0 && <ShelfList>{items.map((it) => <li key={it.id}><ParkedCard item={it} project={project(it.id)} /></li>)}</ShelfList>}
     </section>
   );
+}
+
+// A parked action leads with its Project, in that area's colours when the Project names an area. Projects that aren't areas
+// take the area they belong to (Keith, 19 Dec); Other has none and stays stone.
+const PROJECT_AREA: Record<string, string> = {
+  "Consultancy": "work", "Job Search": "work", "Portfolio": "work",
+  "Personal domain": "personal", "Home & family": "personal", "Latin": "personal",
+};
+function ParkedCard({ item, project }: { item: Item; project: string }) {
+  const { byName, bySlug } = useArea();
+  const a = byName(project) ?? bySlug(PROJECT_AREA[project]);
+  return <ItemCard item={item} at={{ slug: a?.slug ?? null, label: project || "Parked" }} meta={item.where} />;
 }
 
 // The skeleton card among the areas: the only thing home makes (Keith, 9 Dec). A name, then the new area opens.
