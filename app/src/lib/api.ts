@@ -1,6 +1,7 @@
 // Talks only to the hord-api edge function. Owner-only sign-in by emailed code (Supabase Auth, shared with Hopper).
 // Tests swap the API for a fake through window.__HORD_TEST__ (tests/ui_check.py), which also skips Supabase entirely.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { track } from "./usage";
 
 export const SUPABASE_URL = "https://hhfjfbuiuhhdhwhfwlpv.supabase.co";
 export const PUBLISHABLE_KEY = "sb_publishable_GU1FVCM8tIsiGP8Zy_wZOQ_qac1hgnt"; // public by design
@@ -56,6 +57,8 @@ export async function api<T = any>(action: string, body: Record<string, unknown>
   try {
     const out = await Promise.race([online<T>(action, body), timeout()]);
     if (key && (action !== "fetch" || (out as any)?.collection === null)) keep(key, out);
+    if (action === "search") track("search", { n: (out as any)?.rows?.length ?? 0, len: String(body.query ?? "").length,
+      ...(typeof body.collection === "string" ? { table: body.collection } : {}) }); // HORD-122: never the words
     return out;
   } catch (e) {
     // Only a lost connection falls back to the kept copy; a refusal from Hord still shows.
@@ -79,6 +82,9 @@ async function online<T>(action: string, body: Record<string, unknown>): Promise
   if (!r.ok) throw new Error(out.error ?? `Hord answered ${r.status}.`);
   return out as T;
 }
+
+// HORD-122: usage lines go straight to Hord, never from the kept copy.
+export const sendUsage = (b: Record<string, unknown>) => online("usage", b);
 
 export const local = {
   get: (k: string) => { try { return localStorage.getItem(`hord.${k}`); } catch { return null; } },

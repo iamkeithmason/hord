@@ -2209,6 +2209,12 @@ def run():
             check(sent.get("formula") == 'prop("Project") + "!"', f"{label}: the formula goes as written, the column dropped in ({sent})")
             page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('Chase the plumber') && r.textContent.includes('Home & family!'))")
             check(True, f"{label}: each row shows its formula's value")
+            # HORD-122: use is logged as names and ids only: the table's screen and the controls pressed.
+            lines = page.evaluate("window.__HORD_USAGE__ || []")
+            check(any(l["event"] == "screen" and l.get("detail", {}).get("table") == "parked-actions" for l in lines)
+                  and any(l["event"] == "click" and l.get("detail", {}).get("id") == "col-add" for l in lines),
+                  f"{label}: the usage log names the screen and the Add column press ({len(lines)} lines)")
+            check(not any("Chase" in json.dumps(l) or "Home & family" in json.dumps(l) for l in lines), f"{label}: the usage log holds no titles or values")
             page.locator("main a.tl", has_text="Chase the plumber").click()
             page.wait_for_selector("aside#sheet .rel-v a.rel-chip")
             href = page.get_attribute("aside#sheet .rel-v a.rel-chip", "href")

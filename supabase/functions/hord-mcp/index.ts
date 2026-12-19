@@ -7,7 +7,7 @@ import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
   Actor, createPage, createRecords, fetchRecord, getCollection, getViews, listCollections, logEvent, move, outline, pageOut,
-  queryRecords, recordOut, searchRecords, updateRecord,
+  queryRecords, recordOut, searchRecords, updateRecord, logUsage, type UsageLine,
 } from "../_shared/store.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -189,7 +189,25 @@ const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
   move: async (a) => move(a ?? {}, WHO),
 };
 
-async function handle(msg: any) {
+// HORD-122: one usage line per tool call: how long it took, whether it worked, which arguments and filter ops were
+// used and how many rows came back. Names only, never values.
+function toolLine(name: string, args: any, started: number, ok: boolean, result: any, err?: string): UsageLine {
+  const detail: Record<string, unknown> = { ms: Date.now() - started, ok, args: Object.keys(args ?? {}) };
+  if (Array.isArray(args?.filter)) detail.ops = args.filter.map((f: any) => f?.op);
+  if (typeof args?.collection === "string") detail.table = args.collection;
+  const rows = Array.isArray(result) ? result : result?.rows ?? result?.records;
+  if (Array.isArray(rows)) detail.n = rows.length;
+  if (err) detail.err = err;
+  return { event: name, record_id: typeof args?.id === "string" ? args.id : undefined, detail };
+}
+
+// Which app called (claude.ai, Claude Code), read from its user agent: the first word only.
+function clientOf(req: Request) {
+  const ua = req.headers.get("user-agent") ?? "";
+  return ua.split(/[\s/(]/)[0].replace(/[^A-Za-z0-9._-]/g, "").slice(0, 40) || "unknown";
+}
+
+async function handle(msg: any, client = "unknown") {
   const { id, method, params } = msg ?? {};
   const ok = (result: unknown) => ({ jsonrpc: "2.0", id, result });
   const err = (code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
@@ -210,12 +228,15 @@ async function handle(msg: any) {
     case "tools/call": {
       const fn = HANDLERS[params?.name];
       if (!fn) return err(-32602, `Unknown tool: ${params?.name}`);
+      const started = Date.now(), args = params?.arguments ?? {};
       try {
-        const result = await fn(params?.arguments ?? {});
+        const result = await fn(args);
         if (["list_areas", "list_collections", "fetch", "query", "search"].includes(params.name)) await logEvent(WHO, params.name, null, null);
+        await logUsage("mcp", null, client, [toolLine(params.name, args, started, true, result)]);
         return ok({ content: [text(result)] });
       } catch (e) {
         const msg = e instanceof HordError ? e.message : `Hord error: ${String(e).slice(0, 300)}`;
+        await logUsage("mcp", null, client, [toolLine(params.name, args, started, false, null, e instanceof HordError ? e.code : "server")]);
         return ok({ content: [text(msg)], isError: true });
       }
     }
@@ -248,11 +269,12 @@ Deno.serve(async (req: Request) => {
     // Stateless server: no event stream to open (GET) and no session to end (DELETE).
     if (req.method !== "POST") return new Response("Method not allowed", { status: 405, headers: { allow: "POST" } });
     const body = await req.json().catch(() => undefined);
+    const client = clientOf(req);
     if (body === undefined) {
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }),
         { status: 400, headers: { "content-type": "application/json" } });
     }
-    const replies = Array.isArray(body) ? (await Promise.all(body.map(handle))).filter(Boolean) : await handle(body);
+    const replies = Array.isArray(body) ? (await Promise.all(body.map((m: any) => handle(m, client)))).filter(Boolean) : await handle(body, client);
     if (!replies || (Array.isArray(replies) && !replies.length)) return new Response(null, { status: 202 });
     return new Response(JSON.stringify(replies), { headers: { "content-type": "application/json" } });
   } catch (e) {
