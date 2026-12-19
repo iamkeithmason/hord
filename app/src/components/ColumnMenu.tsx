@@ -34,7 +34,8 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   const at = order.indexOf(prop.key);
   const sorted = view.config?.sort?.[0]?.key === prop.key ? (view.config.sort[0].dir ?? "asc") : null;
   const width: number | undefined = view.config?.widths?.[prop.key];
-  const wrap = !!view.config?.wrap?.includes(prop.key);
+  // A title wraps unless its view keeps it to one line (Keith, 19 Dec); other columns keep to one line unless set to wrap.
+  const wrap = prop.type === "title" ? !view.config?.title_line : !!view.config?.wrap?.includes(prop.key);
   const canRetype = TYPES.some((t) => t.type === prop.type);
 
   // Each change can be taken back from its toast (HORD-36): undo is the call that puts things as they were.
@@ -151,7 +152,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
           </>}
           <DropdownMenuItem id="col-menu-left" onSelect={() => openSheet({ kind: "add", beside: prop.key, side: "left" })}><Icon name="arrow-line-left" />Insert left</DropdownMenuItem>
           <DropdownMenuItem id="col-menu-right" onSelect={() => openSheet({ kind: "add", beside: prop.key, side: "right" })}><Icon name="arrow-line-right" />Insert right</DropdownMenuItem>
-          {saved && prop.type !== "title" && (
+          {saved && (
             <DropdownMenuItem id="col-menu-wrap" onSelect={() => run({ op: "wrap", key: prop.key, view: view.id, on: !wrap }, wrap ? `${prop.name} keeps to one line.` : `${prop.name} wraps in this view.`, "column",
               { op: "wrap", key: prop.key, view: view.id, on: wrap })}>
               <Icon name={wrap ? "text-align-justify" : "arrows-in-line-horizontal"} />{wrap ? "Keep to one line" : "Wrap text"}</DropdownMenuItem>

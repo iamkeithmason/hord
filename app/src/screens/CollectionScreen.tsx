@@ -292,6 +292,20 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   useEffect(() => { roveGrid(gridRef.current); });
   // A table wider than its screen fades at the right edge until the last column is in view (jury, 10 Dec).
   const wrapRef = useRef<HTMLDivElement>(null);
+  // On a phone the view tabs keep one line that swipes (critic round 2, Keith 19 Dec): the far edge fades while tabs wait past
+  // it, and the current tab is scrolled into sight.
+  const viewListRef = useRef<HTMLSpanElement>(null);
+  const viewEdge = () => { const u = viewListRef.current; if (u) u.toggleAttribute("data-more", u.scrollLeft + u.clientWidth < u.scrollWidth - 2); };
+  useEffect(() => {
+    const u = viewListRef.current;
+    if (!u) return;
+    const cur = u.querySelector<HTMLElement>("[aria-current=true]");
+    if (cur && u.scrollWidth > u.clientWidth) u.scrollLeft = Math.max(0, cur.offsetLeft - u.offsetLeft - (u.clientWidth - cur.offsetWidth) / 2);
+    viewEdge();
+    const ro = new ResizeObserver(viewEdge);
+    ro.observe(u);
+    return () => ro.disconnect();
+  });
   const edge = () => {
     const w = wrapRef.current;
     if (!w) return;
@@ -606,7 +620,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const table = (
     <div className="grid-wrap" ref={wrapRef} onScroll={edge}>
       <CellPeek root={wrapRef} />
-      <div className="grid" role="table" aria-label={col.name} data-picking={picked.length ? "" : undefined} data-freeze={view.config?.freeze_title ? "" : undefined} style={{ ["--nc" as string]: cols.length,
+      <div className="grid" role="table" aria-label={col.name} data-picking={picked.length ? "" : undefined} data-freeze={view.config?.freeze_title ? "" : undefined} data-title-line={view.config?.title_line ? "" : undefined} style={{ ["--nc" as string]: cols.length,
         ...(sized ? { ["--cols" as string]: [track(titleProp?.key ?? "title", "var(--tcol)"), ...cols.map((p) => track(p.key, "var(--ccol)")), "var(--tap)"].join(" ") } : {}) }} ref={gridRef} onKeyDown={tableKeys}>
         <div className="tr th" role="row">
           {titleProp ? colHead(titleProp, " t") : <span className="td t" role="columnheader">Title</span>}
@@ -689,10 +703,12 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           </div>
         ) :
         <><nav id="views" className="views" aria-label="Views">
+          <span className="view-list" ref={viewListRef} onScroll={viewEdge}>
           {col.views.map((v) => (
             <ViewTab key={v.id} col={col} view={v} current={v.id === view.id} onPick={() => pickView(v)} onChanged={columnsChanged} onSettings={() => setViewOpen("edit")} onExport={exportView} />
           ))}
           <Tip label="Add a view"><button type="button" className="view-tool" id="view-add" aria-label="Add a view" onClick={() => setViewOpen("new")}><Icon name="plus" /></button></Tip>
+          </span>
           <span className="view-tools">
           {view.id !== "all" && (() => {
             const n = (view.config?.filter?.length ?? 0) + (view.config?.sort?.length ?? 0);
