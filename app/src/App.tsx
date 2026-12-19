@@ -51,6 +51,9 @@ export default function App() {
   const [version, setVersion] = useState(0);
   const [outline, setOutline] = useState<Outline | null>(null);
   const [drawer, setDrawer] = useState(false);
+  // While a page or row is being fetched, the screen being left stays in view but takes no taps, so a second tap
+  // (nothing seemed to happen) can't land on whatever was under the finger there (Keith, 19 Dec).
+  const [going, setGoing] = useState(false);
   const wide = useWide();
   // The screen's trail, title and add action. The add action itself sits in a ref, so a new closure each render
   // doesn't re-render the shell; only a change in what the header shows does.
@@ -220,7 +223,8 @@ export default function App() {
         return;
       }
       if ((m = p.match(/^\/r\/([0-9a-f-]{36})$/i))) {
-        const rec = await api<Rec>("fetch", { id: m[1] });
+        setGoing(true);
+        const rec = await api<Rec>("fetch", { id: m[1] }).finally(() => setGoing(false));
         if (rec.collection) {
           const col = await collection(rec.collection);
           if (base?.kind !== "collection" || base.slug !== rec.collection) setBase({ kind: "collection", slug: rec.collection });
@@ -286,7 +290,7 @@ export default function App() {
         <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}${sheet && panel ? " panel-open" : ""}`} id="home">
           {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
           {!current.home && treeOpen && <Tree here={current} onFold={toggleTree} />}
-          <div className="page-col">{screen}</div>
+          <div className="page-col" inert={going || undefined} aria-busy={going || undefined}>{screen}</div>
           {/* The side column (HORD-46, 72): an open row, and the sheets that open beside the page on a computer. */}
           {!current.home && <div className="side-col" id={SIDE_SLOT}>{sheet && panel && <><PanelEdge />{rowSheet}</>}</div>}
         </div>

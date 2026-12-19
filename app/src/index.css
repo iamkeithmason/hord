@@ -450,6 +450,8 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 @media (prefers-reduced-motion: no-preference) {
   /* A new screen fades in over the old one's place, so moving about reads as one place (jury, 10 Dec). */
   main#main { animation: arrive var(--dur-state) var(--ease-enter); }
+  /* A screen held until its reads are back (home, an area) fades in once they are (19 Dec: no shifting as it loads). */
+  .home-body, .idx.is-ready { animation: arrive var(--dur-state) var(--ease-enter); }
   @keyframes arrive { from { opacity: 0; } }
   .toast { animation: settle var(--dur-enter) var(--ease-enter); }
   @keyframes settle { from { opacity: 0; transform: translate(-50%, 6px); } }
@@ -1284,6 +1286,9 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .live-body:focus { outline: none; }
 /* A row's text, written in place (16 Dec): shorter than a page's, so the closers and links below stay near. */
 .row-live .live-body { min-height: calc(var(--sp-20) * 2); }
+/* The text as it reads stands in while the editor loads; it holds the editor's height, so what sits below doesn't jump. */
+.page-live > .reading { min-height: calc(var(--sp-20) * 3); }
+.row-live { min-height: calc(var(--sp-20) * 2); }
 .live-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--mute); pointer-events: none; }
 .live-body ul[data-type="taskList"] { list-style: none; padding-left: 0; }
 /* A to-do's box sits in the middle of its first line, whatever the line's size. */

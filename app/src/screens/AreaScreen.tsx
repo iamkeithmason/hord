@@ -2,7 +2,7 @@
 // (each with its views) and its pages. The add button starts a new page here; New table sits on the Tables card.
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { areaOf, HIDDEN, useApp, useAreaSlugs } from "@/lib/app";
+import { areaOf, HIDDEN, HOLD_MS, useApp, useAreaSlugs } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import { Icon, PageMark, Stone, viewIcon } from "@/components/icons";
@@ -28,13 +28,17 @@ export function AreaScreen({ slug }: { slug: string }) {
   // "New table" from the + elsewhere in this area arrives as ?new=table.
   useEffect(() => { if (new URLSearchParams(path.split("?")[1] ?? "").get("new") === "table") setMaking(true); }, [path]);
   // The activity and recent changes come with the area's own read; the rest is in the outline already.
+  // The card waits for that read (or its failure) and draws once: drawn early, the summary and Recent arrived later and
+  // pushed Tables and Pages down under a finger (Keith, 19 Dec). A later read, after the outline changes, swaps in place.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     let live = true;
-    setIndex(null);
-    api<AreaIndex>("area", { area: slug }).then((x) => { if (live) setIndex(x); }).catch(() => { /* the card shows what the outline has */ });
-    return () => { live = false; };
+    api<AreaIndex>("area", { area: slug }).then((x) => { if (live) setIndex(x); }).catch(() => { /* the card shows what the outline has */ })
+      .finally(() => { if (live) setReady(true); });
+    const cap = setTimeout(() => setReady(true), HOLD_MS); // a dying connection doesn't keep the card blank
+    return () => { live = false; clearTimeout(cap); };
   }, [slug, outline]);
-  if (!outline) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
+  if (!outline) return <><TopBar /><main id="main" /></>;
   if (!area) return <Missing what={`There's no area called "${slug}".`} />;
   const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
   const recent = (index?.recent ?? []).filter((r) => !(r.kind === "record" && tables.every((c) => c.name !== r.where)));
@@ -44,7 +48,7 @@ export function AreaScreen({ slug }: { slug: string }) {
       <TopBar add={{ label: "New page", icon: "file-plus", run: () => go(`/new-page?area=${area.slug}`) }}
         more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h">{gem && <CutMark index={gem.index} tint={gem.tint} className="title-tile" />}{area.name}</h1></TopBar>
       <NewTableSheet open={making} onOpenChange={setMaking} area={area} />
-      <main id="main" className="area idx">
+      {!ready ? <main id="main" className="area idx" aria-busy="true" /> : <main id="main" className="area idx is-ready">
         <div className="idx-col">
           <Summary slug={area.slug} value={index?.summary} ready={index !== null} />
           <section className="panel" aria-label="Activity">
@@ -56,7 +60,7 @@ export function AreaScreen({ slug }: { slug: string }) {
             {recent.length ? <ul className="list" id="area-recent">{recent.map((r) => (
               <li key={r.id}><A className="hit" href={`/r/${r.id}`}>{r.kind === "page" ? <PageMark icon={r.icon} /> : <Stone name={r.icon ?? undefined} />}
                 <span className="tx"><span className="t">{r.title}</span><span className="w">{r.where ?? "Page"}, {age(r.updated_at) === "today" ? "today" : `${age(r.updated_at)} ago`}</span></span></A></li>
-            ))}</ul> : <p className="empty">{index ? "Nothing changed here yet." : "Fetching…"}</p>}
+            ))}</ul> : <p className="empty">{index ? "Nothing changed here yet." : "Couldn't fetch what changed here."}</p>}
           </section>
         </div>
         <div className="idx-col">
@@ -77,7 +81,7 @@ export function AreaScreen({ slug }: { slug: string }) {
             ))}</ul> : <p className="empty">No pages here yet.</p>}
           </section>
         </div>
-      </main>
+      </main>}
     </>
   );
 }
