@@ -206,6 +206,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .find-n { margin: var(--sp-2) 0 0; font: var(--t-caption); color: var(--mute); }
 /* A view's filters and sorts as chips (HORD-33): each opens a popover beside it and applies at once. */
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); max-width: var(--page-max); margin: 0 auto; padding: var(--sp-3) 0 var(--sp-4); }
+/* Critic loop round 1 (19 Dec): beside an open row, and on a phone, the chips keep one line and swipe, so "+ Sort"
+   never sits alone on a second line and the first row comes sooner. The right edge fades, so a chip past it reads
+   as more to swipe to, not as cut (round 2). */
+@media (max-width: 899px) { .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-12)), transparent); } .chips > * { flex: none; } }
+:root:has(.row-panel) .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-12)), transparent); }
+:root:has(.row-panel) .chips > * { flex: none; }
 .chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--row-nav); max-width: 100%; padding: 0 var(--sp-5) 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: var(--field); color: var(--ink); font: var(--t-label); }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip .ic { flex: none; color: var(--mute); }
@@ -560,6 +566,8 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 :root:has(main .grid-wrap, main .board, main .cv) { --page-max: 1640px; }
 .title-h { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 6px 0; min-height: var(--tap); font: var(--t-title); min-width: 0; }
 .title-h #col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On a phone a long table name wraps to a second line rather than losing its end (critic loop, 19 Dec). */
+@media (max-width: 899px) { .title-h #col-name { white-space: normal; overflow-wrap: anywhere; } }
 .bar .icon-btn { margin-left: 0; }
 .bar .spacer { flex: 1; }
 .bar .saved { font: var(--t-caption); color: var(--mute); padding-right: 4px; }
@@ -781,6 +789,8 @@ button.hit:disabled { cursor: default; }
    phone's width, so it is off unless chosen in the view's settings). */
 .grid[data-freeze] .td.t { position: sticky; left: 0; box-shadow: 1px 0 0 var(--hair); }
 @media (min-width: 900px) { .grid[data-freeze] .td.t { box-shadow: none; } }
+/* On a phone the title column ends in a hairline, pinned or not, so the columns that swipe start somewhere (critic loop, 19 Dec). */
+@media (max-width: 899px) { .grid .td.t { box-shadow: 1px 0 0 var(--hair); } }
 .colh .menu-anchor { position: absolute; inset: 0; pointer-events: none; }
 .colh button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; background: none; font: var(--t-caption); color: var(--mute); text-align: left; cursor: pointer; }
 .colh button .ty { flex: none; }

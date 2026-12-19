@@ -9,7 +9,7 @@ import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
@@ -744,10 +744,19 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         <span className="spacer" />
         <Tip label={summary?.pinned ? "Unpin" : "Pin to home"}><button type="button" className="icon-btn" id="pin-btn" aria-label={summary?.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!summary?.pinned} onClick={togglePin}>
           {summary?.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button></Tip>
-        <Tip label="Move to an area"><button type="button" className="icon-btn" id="move-btn" aria-label="Move to an area" onClick={() => setMoving(true)}><Icon name="arrows-out-cardinal" /></button></Tip>
-        {/* HORD-68: a table asks first, beside its button, then goes to the bin whole (views and rows). */}
+        {/* Critic loop round 1 (19 Dec): the bar keeps pin; move and bin wait in one menu, so a phone's title has room
+            and an open row's bin is the only bin in sight. A table still asks before the bin, beside this button. */}
         <Popover open={binAsk} onOpenChange={setBinAsk}>
-          <Tip label="Move to bin"><PopoverTrigger asChild><button type="button" className="icon-btn" id="table-bin" aria-label="Move this table to the bin"><Icon name="trash" /></button></PopoverTrigger></Tip>
+          <DropdownMenu>
+            <Tip label="More"><PopoverAnchor asChild><DropdownMenuTrigger asChild>
+              <button type="button" className="icon-btn" id="bar-more" aria-label="More for this table"><Icon name="dots-three" /></button>
+            </DropdownMenuTrigger></PopoverAnchor></Tip>
+            <DropdownMenuContent align="end" id="bar-more-menu">
+              <DropdownMenuItem id="move-btn" onSelect={() => setMoving(true)}><Icon name="arrows-out-cardinal" />Move to an area</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem id="table-bin" onSelect={() => setTimeout(() => setBinAsk(true), 0)}><Icon name="trash" />Move to bin…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <PopoverContent align="end" className="bin-ask" id="table-bin-ask" aria-label="Move this table to the bin?">
             <p>Move <b>{col.name}</b> to the bin, with its {summary?.records ?? rows?.length ?? 0} {(summary?.records ?? rows?.length ?? 0) === 1 ? "row" : "rows"} and views? You can restore it from the bin.</p>
             <div className="bin-ask-do">
