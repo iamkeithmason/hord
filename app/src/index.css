@@ -207,9 +207,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 /* A view's filters and sorts as chips (HORD-33): each opens a popover beside it and applies at once. */
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-3); max-width: var(--page-max); margin: 0 auto; padding: var(--sp-3) 0 var(--sp-4); }
 /* Critic loop round 1 (19 Dec): beside an open row, and on a phone, the chips keep one line and swipe, so "+ Sort"
-   never sits alone on a second line and the first row comes sooner. */
-@media (max-width: 899px) { .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } .chips > * { flex: none; } }
-:root:has(.row-panel) .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+   never sits alone on a second line and the first row comes sooner. The right edge fades, so a chip past it reads
+   as more to swipe to, not as cut (round 2). */
+@media (max-width: 899px) { .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-12)), transparent); } .chips > * { flex: none; } }
+:root:has(.row-panel) .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-12)), transparent); }
 :root:has(.row-panel) .chips > * { flex: none; }
 .chip { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--row-nav); max-width: 100%; padding: 0 var(--sp-5) 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: var(--field); color: var(--ink); font: var(--t-label); }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
