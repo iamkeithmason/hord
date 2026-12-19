@@ -536,6 +536,31 @@ export async function mentionedIn(id: string, title: string | null | undefined) 
   }));
 }
 
+// HORD-113: a page's or row's earlier versions, kept by the hord.keep_version trigger (the text as it stood before each
+// spell of writing, the last 50). The list leaves the text out; one version is fetched whole to read before restoring.
+export async function listVersions(ref: string) {
+  const { record } = await fetchRecord(ref);
+  const rows = await sql`select id, title, saved_at, length(coalesce(body, '')) as chars from hord.versions
+    where record_id = ${record.id} order by saved_at desc, id desc limit 50`;
+  return { id: record.id, versions: rows.map((v: any) => ({ id: String(v.id), title: v.title, saved_at: v.saved_at, chars: Number(v.chars) })) };
+}
+
+export async function getVersion(ref: string, version: unknown) {
+  const { record } = await fetchRecord(ref);
+  const [v] = await sql`select id, title, body, saved_at from hord.versions where id = ${Number(version)} and record_id = ${record.id}`;
+  if (!v) throw new HordError("That version isn't kept any more.", "not_found");
+  return { id: String(v.id), title: v.title, body: v.body ?? "", saved_at: v.saved_at };
+}
+
+// Restoring puts the old title and text back. The text it replaces is kept first as a version of its own, even inside
+// the trigger's 10 minute spell, so a restore can itself be undone from the same menu.
+export async function restoreVersion(ref: string, version: unknown, who: Actor) {
+  const { record } = await fetchRecord(ref);
+  const v = await getVersion(record.id, version);
+  await sql`insert into hord.versions (record_id, title, body) values (${record.id}, ${record.title ?? ""}, ${record.body ?? null})`;
+  return updateRecord(record.id, { title: v.title || record.title, body: v.body }, who);
+}
+
 async function pageParent(ref: string) {
   const { record } = await fetchRecord(ref);
   if (record.collection_id) throw new HordError("Pages sit inside other pages, not inside table rows.");

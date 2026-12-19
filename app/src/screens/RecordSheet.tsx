@@ -23,6 +23,7 @@ import { MentionedIn } from "@/components/MentionedIn";
 import { TextAssist } from "@/components/TextAssist";
 import { Md } from "@/components/Md";
 import { ImageInsert } from "@/components/ImageInsert";
+import { HistorySheet } from "@/components/HistorySheet";
 import { Tip } from "@/components/ui/tooltip";
 
 // The row's text is written in place, with the editor pages use. It loads with the first row or page opened.
@@ -66,6 +67,8 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   const state = useRef({ id: first.id, rec: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  const [showHistory, setHistory] = useState(false); // HORD-113
+  const [gen, setGen] = useState(0); // a restored version remounts the row's fields
   const [clipKept, setClipKept] = useState(false); // HORD-70: the clipped row has been kept (by its button or an edit)
   const editing = useRef(0); // long fields open for editing: Esc then cancels the edit, not the row
   const inText = useRef(false); // the caret is in the row's text: Esc then leaves the text, not the row
@@ -269,6 +272,10 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       </span>}
       <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
       <ImageInsert compact opener={picture} put={(src, alt) => insert.current?.(src, alt)} />
+      {rec.id && <Tip label="Earlier versions"><button type="button" className="icon-btn" id="row-history" aria-label="Earlier versions" onClick={() => setHistory(true)}>
+        <Icon name="clock-counter-clockwise" /></button></Tip>}
+      {rec.id && <HistorySheet<Rec> id={rec.id} open={showHistory} onOpenChange={setHistory} before={() => saver.flush()}
+        onRestored={(out) => { state.current.rec = out; setRec(out); setGen((g) => g + 1); rowChanged(out); }} />}
       {rec.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="row-bin" aria-label="Move to bin" onClick={toBin}>
         <Icon name="trash" /></button></Tip>}
       {mode !== "phone" && view && view.id !== "all" && (
@@ -289,7 +296,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   );
 
   const body = (
-    <div className="sheet-body" key={rec.id ?? "new"} ref={boxRef}>
+    <div className="sheet-body" key={`${rec.id ?? "new"}-${gen}`} ref={boxRef}>
       <p className="row-crumb"><Stone name={col.icon} /><span>{col.name}</span>
         {shortId && rec.properties?.[shortId.name] && <><span aria-hidden="true">·</span><span id={`p-${shortId.key}`}>{rec.properties[shortId.name]}</span></>}</p>
       <textarea ref={titleRef} className="title-in" id="sheet-title" rows={1} defaultValue={!first.id && rec.title === NEW_ROW ? "" : rec.title}
