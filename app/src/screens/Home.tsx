@@ -1,9 +1,9 @@
 // Home (HORD-26 step 3, frame I as Keith updated it on 10 Dec): search across everything, then the areas as cards with
 // their gems, then what was touched last, then shelves (Pinned, Drafts left unfinished, names several pages share).
-// While home's own read is on its way, the outline draws the areas and Pinned, so the screen is never empty.
+// The search box shows at once; the rest waits for its reads and arrives in one piece, so nothing shifts as it loads.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@/lib/api";
-import { areaOf, collectionOf, HIDDEN, useApp } from "@/lib/app";
+import { areaOf, collectionOf, HIDDEN, HOLD_MS, useApp } from "@/lib/app";
 import { age, duePhrase } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Rec, Shelf } from "@/lib/types";
@@ -31,8 +31,24 @@ export function Home() {
     if (matchMedia("(min-width: 900px)").matches || params.has("find")) input.current?.focus();
   }, []);
 
+  // Nothing under the search box draws until the outline, home's read and the open parked actions have all come
+  // back (or failed), so the screen arrives once and nothing moves under a finger already on its way (Keith, 19 Dec:
+  // cards drawn early were pushed down by the ones that came later, and a tap landed on the wrong one).
+  const [parked, setParked] = useState<ParkedRows | null>(null);
+  const [ready, setReady] = useState(false);
   const load = () => api<HomeData>("home", {}).then(setData).catch(() => { /* the outline still draws areas and Pinned */ });
-  useEffect(() => { load(); }, [outline]);
+  const parkedTable = outline?.loose.find((c) => c.slug === PARKED);
+  useEffect(() => {
+    if (!outline) return;
+    let live = true;
+    const rows = parkedTable ? api<ParkedRows>("query", {
+      collection: PARKED, filter: [{ key: "status", op: "group_is_not", value: "complete" }],
+      sort: [{ key: "updated_at", dir: "desc" }], limit: 100,
+    }).then((r) => { if (live) setParked(r); }).catch(() => { /* home still draws without it */ }) : null;
+    Promise.allSettled([load(), rows]).then(() => { if (live) setReady(true); });
+    const cap = setTimeout(() => setReady(true), HOLD_MS); // a dying connection doesn't keep home blank
+    return () => { live = false; clearTimeout(cap); };
+  }, [outline]);
 
   useEffect(() => {
     const words = q.trim();
@@ -53,7 +69,7 @@ export function Home() {
   };
 
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
-  // Before home's read arrives, Pinned comes from the outline, without excerpts.
+  // If home's read fails (no signal), Pinned comes from the outline, without excerpts.
   const early: Shelf[] = outline?.pinned.length ? [{
     key: "pinned", title: "Pinned", kind: "kept", total: outline.pinned.length,
     items: outline.pinned.map((p) => ({ kind: p.kind === "collection" ? "table" : p.kind === "record" ? "row" : "page", id: p.id, title: p.title,
@@ -79,7 +95,7 @@ export function Home() {
             })}</ul> : <p className="empty">Nothing kept matches that yet.</p>}
           </section>
         ) : (
-          <>
+          ready && <div className="home-body">
             <section aria-label="Areas">
               <ul className="area-cards" id="home-areas">
                 {areas.map((a, i) => {
@@ -100,10 +116,10 @@ export function Home() {
                 <li><NewArea /></li>
               </ul>
             </section>
-            <Parked />
+            {parkedTable && parked && <Parked name={parkedTable.name} rows={parked.rows} total={parked.total} />}
             {data && data.recent.length > 0 && <Recent items={data.recent} slugs={slugs} names={Object.fromEntries(areas.map((a) => [a.slug, a.name]))} />}
             {shelves.map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
-          </>
+          </div>
         )}
       </main>
     </>
@@ -201,19 +217,9 @@ function Recent({ items: all, slugs, names }: { items: Item[]; slugs: string[]; 
 export const PARKED = "parked-actions";
 const PARKED_CARDS = 8;
 
-function Parked() {
-  const { outline } = useApp();
-  const table = outline?.loose.find((c) => c.slug === PARKED);
-  const [rows, setRows] = useState<Rec[] | null>(null);
-  const [total, setTotal] = useState(0);
-  useEffect(() => {
-    if (!table) return;
-    api<{ rows: Rec[]; total: number }>("query", {
-      collection: PARKED, filter: [{ key: "status", op: "group_is_not", value: "complete" }],
-      sort: [{ key: "updated_at", dir: "desc" }], limit: 100,
-    }).then((r) => { setRows(r.rows); setTotal(r.total); }).catch(() => { /* home still draws without it */ });
-  }, [table?.slug]);
-  if (!table || !rows) return null;
+type ParkedRows = { rows: Rec[]; total: number };
+
+function Parked({ name, rows, total }: { name: string } & ParkedRows) {
   const st = (r: Rec) => String(r.properties.Status ?? "");
   const waiting = rows.filter((r) => st(r) === "Waiting").length;
   const doing = rows.filter((r) => st(r) === "Doing");
@@ -230,12 +236,12 @@ function Parked() {
   });
   const meta = [`${total} open`, doing.length && `${doing.length} doing`, waiting && `${waiting} waiting`].filter(Boolean).join(" · ");
   return (
-    <section className="shelf kept" aria-label={table.name} data-shelf={PARKED} id="parked">
+    <section className="shelf kept" aria-label={name} data-shelf={PARKED} id="parked">
       <div className="shelf-h">
-        <h2>{table.name}</h2>
+        <h2>{name}</h2>
         <span className="shelf-k">{total ? meta : "nothing parked"}</span>
         <span className="grow" aria-hidden="true" />
-        <A className="shelf-more" href={`/c/${PARKED}`} aria-label={`Open ${table.name}`}>Open the table<Icon name="arrow-right" /></A>
+        <A className="shelf-more" href={`/c/${PARKED}`} aria-label={`Open ${name}`}>Open the table<Icon name="arrow-right" /></A>
       </div>
       {items.length > 0 && <ul className="shelf-row">{items.map((it) => <li key={it.id}><ItemCard item={it} /></li>)}</ul>}
     </section>

@@ -17,6 +17,10 @@ export const useApp = () => useContext(AppContext);
 
 // Test rows and test pages live here; the app never shows them.
 export const HIDDEN = new Set(["scratch"]);
+// How long a screen that draws in one piece (home, an area) waits for its reads before it draws what it has anyway.
+// Waiting is what keeps cards from moving under a finger as later reads arrive; the cap keeps a dying connection from
+// leaving the screen blank (19 Dec).
+export const HOLD_MS = 2000;
 
 export function allCollections(o: Outline | null): CollectionSummary[] {
   if (!o) return [];

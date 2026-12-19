@@ -22,6 +22,7 @@ Read `README.md` for the layout and `CONCEPT.md` for what Hord is and how it sho
 - `bash tests/auth_check.sh` (live refusals)
 - `python3 tests/ui_check.py` (the app against a fake API; screenshots in tests/screens/, gitignored)
 - `python3 tests/offline_check.py` (the real app with the fake API at the real address: a table and a page read again in airplane mode and on a dead connection)
+- `python3 tests/shift_check.py` (nothing moves while a screen loads: home, an area, a table, a page, a row and the bin, with slow reads and a late editor, at 390 and 1280; layout-shift score under 0.01. A screen that would draw in stages waits for its reads, up to `HOLD_MS`, and draws once)
 - `python3 tests/design_check.py` (every rendered type style, icon, spacing, colour, corner and motion value must be a token in `app/src/index.css`: `--t-`, `--icon`, `--sp-`, `--r`, colours and `--shade`, `--dur-` and `--ease-`. The few exceptions sit in `tests/design-baseline.json` with a reason; the baseline is empty and may only shrink. A new value goes into the tokens first. `--selftest` proves the check fails). CI runs the offline checks on every push (`.github/workflows/checks.yml`)
 
 ## Style
