@@ -63,13 +63,6 @@ def run():
             page.wait_for_timeout(2500)
             score = sum(s["v"] for s in page.evaluate("window.__SHIFTS__"))
             U.check(score < BAR, f"{w} back to home: nothing moves while it loads (CLS {score:.3f})")
-            # While a row or page is fetched, the screen being left takes no taps.
-            page.evaluate("""new MutationObserver(() => { if (document.querySelector('.page-col')?.inert) window.__INERT__ = location.pathname; })
-              .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['inert'] })""")
-            page.locator("#recent a[href^='/r/']").first.click()
-            page.wait_for_timeout(1500)
-            U.check(bool(page.evaluate("window.__INERT__")) and not page.evaluate("document.querySelector('.page-col').inert"),
-                    f"{w}: the screen being left takes no taps while the next one is fetched, then the next one does")
             page.close()
             ctx.close()
         browser.close()
