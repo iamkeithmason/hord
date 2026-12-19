@@ -936,8 +936,10 @@ def run():
                 check(po == ["pinned", "parked", "recent"], f"{label}: Pinned, then Parked, then Recent ({po})")
                 dress = page.evaluate("""[...document.querySelectorAll('section[aria-label=Pinned] .item-card, #parked .item-card')].map((c) => [c.querySelector('.rc-k').innerText.trim(), c.dataset.tint, !!c.querySelector('.rc-k .gem'), getComputedStyle(c).backgroundColor])""")
                 lesson = [d for d in dress if d[0] == "Work"]; hord = [d for d in dress if d[0] == "Hord"]; other = [d for d in dress if d[0] == "Other"]
+                consult = [d for d in dress if d[0] == "Consultancy"]
                 check(lesson and lesson[0][2] and lesson[0][1] != "stone" and hord and hord[0][2] and other and not other[0][2] and other[0][1] == "stone"
-                      and len({d[3] for d in dress}) > 1, f"{label}: Pinned and Parked cards wear their area's wash and gem; a project outside the areas takes stone ({dress[:4]})")
+                      and consult and consult[0][2] and consult[0][1] == lesson[0][1]
+                      and len({d[3] for d in dress}) > 1, f"{label}: Pinned and Parked cards wear their area's wash and gem; Consultancy takes Work's; Other takes stone ({dress[:4]})")
                 pk = page.locator("#parked")
                 check(pk.locator(".shelf-k").inner_text() == "10 open · 2 doing · 3 waiting" and pk.locator(".item-card").count() == 8
                       and pk.locator(".item-card .t").all_inner_texts()[:6] == ["File the autumn receipts", "Send the revised quote to the bakery",

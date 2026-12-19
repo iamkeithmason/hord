@@ -208,7 +208,8 @@ function useArea() {
     const a = byName(it.where);
     return a ? { slug: a.slug, label: a.name } : { slug: null, label: it.where ?? "Outside the areas" };
   };
-  return { slugs, place, byName };
+  const bySlug = (slug?: string) => (slug ? areas.find((a) => a.slug === slug) : undefined);
+  return { slugs, place, byName, bySlug };
 }
 
 export function ItemCard({ item: it, dashed, at, meta }: { item: Item; dashed?: boolean; at?: Place; meta?: string | null }) {
@@ -301,10 +302,15 @@ function Parked({ name, rows, total }: { name: string } & ParkedRows) {
   );
 }
 
-// A parked action leads with its Project, in that area's colours when the Project names an area.
+// A parked action leads with its Project, in that area's colours when the Project names an area. Projects that aren't areas
+// take the area they belong to (Keith, 19 Dec); Other has none and stays stone.
+const PROJECT_AREA: Record<string, string> = {
+  "Consultancy": "work", "Job Search": "work", "Portfolio": "work",
+  "Personal domain": "personal", "Home & family": "personal", "Latin": "personal",
+};
 function ParkedCard({ item, project }: { item: Item; project: string }) {
-  const { byName } = useArea();
-  const a = byName(project);
+  const { byName, bySlug } = useArea();
+  const a = byName(project) ?? bySlug(PROJECT_AREA[project]);
   return <ItemCard item={item} at={{ slug: a?.slug ?? null, label: project || "Parked" }} meta={item.where} />;
 }
 
