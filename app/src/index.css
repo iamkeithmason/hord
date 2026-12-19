@@ -659,7 +659,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 /* Recent across the Hord (Keith, 10 Dec, 22:43): typographic cards framed in their area's colour, led by its gem. */
 .rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 1px solid var(--tint-edge); border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
 .rc-k { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-caption); color: var(--mute); } /* the gem carries the colour; words stay in ink (garnet never writes) */
-.rc-t { font: var(--t-heading); overflow-wrap: anywhere; }
+.rc-t { font: var(--t-subtitle); overflow-wrap: anywhere; } /* level with the section heads (Keith, 19 Dec) */
 .rc-x { font: var(--t-caption); font-style: italic; color: var(--mute); }
 .rc-m { font: var(--t-caption); color: var(--mute); }
 .rc-k .gem { font: var(--t-input); } /* a size up from its caption, so the small cut reads */
@@ -1056,7 +1056,7 @@ a.rel-chip { min-height: var(--row-nav); }
 @media (min-width: 900px) { .views .table-new { display: inline-flex; } }
 @media (hover: hover) and (pointer: fine) { .views .table-new .primary:hover, .views .table-new .primary[data-state="open"] { background: var(--garnet-deep); color: var(--on-garnet); } }
 .views .chips-tool { gap: var(--sp-2); }
-.views .chips-tool[aria-pressed="true"] { color: var(--ink); }
+.views .chips-tool[aria-pressed="true"] { color: var(--ink); background: var(--field); border-radius: var(--r); } /* pressed while its chip row shows: the row's switch, not a second filter (Keith, 19 Dec) */
 .views .chips-tool .tool-n { font: var(--t-caption); font-variant-numeric: tabular-nums; }
 @media (min-width: 900px) and (pointer: fine) {
   .views .view-tool { width: var(--row); min-width: var(--row); height: var(--row); min-height: var(--row); padding: 0; border-bottom: 0; border-radius: var(--r); }
