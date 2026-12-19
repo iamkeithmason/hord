@@ -131,6 +131,9 @@
   --hair-w: 1px;
   /* Half the leading of a line: drops a 1em icon to the middle of the first line of the text beside it (Keith, 15 Dec). */
   --sp-lead: calc((1lh - 1em) / 2);
+  /* Newsreader sets its capitals 0.1em above the middle of its line (ascent .735, descent .265, cap height .67), so an icon
+     centred on a serif line looks low. This lifts it to the capitals' middle (Keith, 19 Dec). Hanken Grotesk needs none. */
+  --cap-lift: -0.1em;
   /* Icons (HORD-66, Keith 10 Dec): an icon is the size of the text it sits beside (1em). An icon with no text beside it
      takes the base text size, 15px: its button sets font: var(--t-body). Tap targets keep their own sizes. */
   --icon: 1em;
@@ -287,8 +290,9 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 @media (hover: hover) and (pointer: fine) { .new-row-btn:hover { background: var(--field); color: var(--ink); } }
 .new-row-in { width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: 0; background: var(--ground); font: var(--t-body); color: var(--ink); outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (min-width: 900px) {
-  /* With room to spare, the other columns widen too (up to half again), so short values stop being cut (HORD-41). */
-  .grid { --tcol: minmax(280px, 2fr); --ccol: minmax(124px, 1fr); width: 100%; }
+  /* The title column takes what is left once the others reach half again their width (critic round 2, Keith 19 Dec):
+     titles wrap less, and short values no longer sit in wide empty columns. */
+  .grid { --tcol: minmax(280px, 1fr); --ccol: minmax(124px, calc(124px * 1.5)); width: 100%; }
 }
 
 /* The stone: a lozenge set in a gold wire. Solid when in progress, pale for to do, hollow when waiting. */
@@ -349,7 +353,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .bin-note { color: var(--mute); font: var(--t-body); }
 .bin-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .bin-item { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--tap); padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair); font: var(--t-body); }
-.bin-item > .ic-box { flex: none; color: var(--mute); }
+.bin-item > .ic-box { flex: none; align-self: flex-start; color: var(--mute); } /* on the name's first line, however long it runs */
 .bin-what { flex: 1; min-width: 0; display: grid; }
 .bin-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .bin-meta { color: var(--mute); font: var(--t-caption); }
@@ -388,6 +392,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .icon-pick[aria-pressed="true"] { background: var(--field-strong); }
 @media (hover: hover) and (pointer: fine) { .icon-pick:hover { background: var(--field); } }
 .icon-btn.stone-btn { margin: 0; flex: none; font: inherit; } /* the mark beside a title is 1em of the title (HORD-66) */
+.title-h > .stone-btn > svg, .title-h > svg, .title-h > .ic-box > svg, .item-card .t > .stone { translate: 0 var(--cap-lift); } /* centred on the serif capitals */
 .title-in { font: var(--t-title); background: none; border: 0; padding: 4px 0; border-radius: 0; resize: none; overflow: hidden; }
 .title-in:focus { outline: none; box-shadow: var(--shadow-underline); }
 .props { display: grid; gap: 2px; background: var(--field); border-radius: var(--r); padding: 6px 12px; }
@@ -628,10 +633,17 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .shelf-more { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-2); border-radius: var(--r-sm); font: var(--t-caption); color: var(--mute); text-decoration: none; }
 .shelf-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(calc(var(--sp-20) * 5), calc((100% - 4 * var(--sp-8)) / 5)); gap: var(--sp-8); margin: 0; padding: 0 0 var(--sp-4); list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
 .shelf-row > li { scroll-snap-align: start; }
+/* Cards on a shelf row take their own height (critic round 2, Keith 19 Dec): a one-line title no longer sits in a card as
+   tall as the longest. Titles stop at three lines; the far edge fades while more cards wait past it. */
+.shelf-row { align-items: start; }
+.shelf-row .item-card { height: auto; }
+.shelf-row[data-more] { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-16)), transparent); }
 .shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-20) * 5), 1fr)); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
 .item-card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: calc(var(--sp-20) * 2 + var(--sp-8)); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--edge); border-radius: var(--r); color: var(--ink); text-decoration: none; }
 .item-card.dashed { border-style: dashed; border-color: var(--mute); }
-.item-card .t { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-group); }
+.item-card .t { display: flex; align-items: flex-start; gap: var(--sp-3); font: var(--t-group); }
+.item-card .t > .stone { flex: none; margin-top: var(--sp-lead); } /* centred on the title's first line */
+.item-card .tt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .item-card .x { font: var(--t-caption); color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .item-card .m { font: var(--t-caption); color: var(--mute); }
 .seg { display: inline-flex; padding: var(--sp-1); border-radius: var(--r); background: var(--field); }
@@ -932,9 +944,9 @@ a.rel-chip { min-height: var(--row-nav); }
 /* New table (HORD-20) */
 .quiet-hit { color: var(--mute); }
 .shape-pick { display: grid; gap: var(--sp-2); }
-.shape-opt { position: relative; display: flex; align-items: center; gap: var(--sp-6); min-height: var(--row-list); padding: var(--sp-4) var(--sp-6); border-radius: var(--r); background: var(--field); color: var(--ink); cursor: pointer; }
+.shape-opt { position: relative; display: flex; align-items: flex-start; gap: var(--sp-6); min-height: var(--row-list); padding: var(--sp-4) var(--sp-6); border-radius: var(--r); background: var(--field); color: var(--ink); cursor: pointer; }
 .shape-opt input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; cursor: inherit; }
-.shape-opt .ic { flex: none; }
+.shape-opt .ic { flex: none; } /* its .ic-box is one line tall: the icon centres on the name, the first line (PR 106) */
 .shape-opt .tx { display: grid; min-width: 0; }
 .shape-opt .t { font: var(--t-body-strong); }
 .shape-opt .w { font: var(--t-caption); color: var(--mute); }
@@ -1000,7 +1012,7 @@ a.rel-chip { min-height: var(--row-nav); }
 .opt-dot { flex: none; width: var(--sp-4); height: var(--sp-4); border-radius: var(--r-xs); background: var(--field-strong); }
 .pick-btn { display: flex; align-items: center; gap: var(--sp-4); width: calc(100% + var(--sp-4)); min-height: var(--tap); margin-left: calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); border: 0; border-radius: var(--r); background: transparent; color: var(--ink); font: var(--t-input); text-align: left; }
 .pick-btn .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pick-btn .lbl.empty { color: var(--mute); }
+.pick-btn .lbl.empty { color: var(--mute); padding: 0; } /* not the page-wide .empty note's uneven padding, which set "Empty" 2px above its caret */
 .pick-btn .caret { flex: none; color: var(--mute); }
 .pick-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .pick-btn[data-state="open"] { background: var(--field-strong); }

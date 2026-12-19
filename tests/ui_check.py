@@ -484,8 +484,63 @@ AUDIT = r"""() => {
   return { overflow: document.documentElement.scrollWidth - innerWidth, small, red };
 }"""
 
+# Icon alignment (Keith, 19 Dec: a table's stone sat low beside its serif title). Every square icon set beside text (in its own
+# button or link, or an icon button inside a heading) must centre on the middle of the text's capitals, read from the font's
+# own metrics, within 8% of the icon's size (1.5 px at least). Centring on the line box is not enough: Newsreader's capitals
+# sit 0.1em above its line's middle.
+ALIGN = r"""async () => {
+  await document.fonts.ready;
+  const cv = document.createElement("canvas").getContext("2d");
+  const metrics = {};
+  const m = (font) => {
+    if (!metrics[font]) { cv.font = font; const t = cv.measureText("H"); metrics[font] = { asc: t.fontBoundingBoxAscent, cap: t.actualBoundingBoxAscent }; }
+    return metrics[font];
+  };
+  const bad = []; let n = 0;
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && r.bottom > 0 && r.top < innerHeight * 3; };
+  for (const svg of document.querySelectorAll("svg")) {
+    const r = svg.getBoundingClientRect();
+    if (r.width < 8 || r.width > 48 || Math.abs(r.width - r.height) > 1 || !vis(svg)) continue;
+    // the nearest ancestor (up to 3 up) that holds text of its own
+    // Where to look for the icon's text: inside its own control, or, for an icon-only control set in a heading, in that heading.
+    const ctl = svg.closest("button, a, label, [role=tab], [role=menuitem], li, .td");
+    const own = ctl && [...ctl.querySelectorAll("*"), ctl].some((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+    let hosts = [];
+    if (own) hosts = [ctl];
+    else if (ctl && ctl.parentElement && ctl.parentElement.matches("h1, h2, h3, .t")) hosts = [ctl.parentElement];
+    else if (!ctl) hosts = [svg.parentElement, svg.parentElement?.parentElement].filter(Boolean);
+    let tn = null;
+    for (const host of hosts) {
+      const w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.textContent.trim() && !n.parentElement.closest("svg") && n.parentElement.closest("[aria-hidden=true]") === null ? 1 : 3 });
+      let n; while ((n = w.nextNode())) {
+        const rg = document.createRange(); rg.selectNodeContents(n); const rs = [...rg.getClientRects()].filter((x) => x.width > 0);
+        if (!rs.length) continue;
+        // a line beside the icon: overlaps it vertically and sits to its side
+        const line = rs.find((x) => Math.min(x.bottom, r.bottom) - Math.max(x.top, r.top) >= r.height / 2 && (x.left >= r.right - 2 || x.right <= r.left + 2));
+        if (line) { tn = { n, line }; break; }
+      }
+      if (tn) break;
+    }
+    if (!tn) continue;
+    const st = getComputedStyle(tn.n.parentElement);
+    const f = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+    const mm = m(f);
+    const capMid = tn.line.top + mm.asc - mm.cap / 2;
+    const iconMid = r.top + r.height / 2;
+    const d = iconMid - capMid; n++;
+    const tol = Math.max(1.5, r.height * 0.08);
+    if (Math.abs(d) > tol) {
+      const path = (e) => { const p = []; for (let i = 0; i < 3 && e; i++, e = e.parentElement) p.unshift(e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "")); return p.join(">"); };
+      bad.push({ where: path(svg), text: tn.n.textContent.trim().slice(0, 24), d: Math.round(d * 10) / 10, size: Math.round(r.height), font: st.fontSize });
+    }
+  }
+  return { bad, n };
+}"""
+
 def audit(page, label):
     a = page.evaluate(AUDIT)
+    al = page.evaluate(ALIGN)
+    check(not al["bad"], f"{label}: icons centre on their text's capitals ({al['n']} checked) {al['bad'][:3]}")
     check(a["overflow"] <= 0, f"{label}: no sideways scroll ({a['overflow']} px over)")
     check(not a["small"], f"{label}: tap targets 44 px on touch, 24 px with a mouse {a['small'][:5]}")
     check(not a["red"], f"{label}: no red text {a['red'][:3]}")
@@ -548,6 +603,10 @@ def run():
                     check(nm[0] <= nm[1] and nm[2] == "normal", f"{label}: the table's name wraps rather than cuts ({nm})")
                     edge = page.eval_on_selector("main .tr.row .td.t", "e => getComputedStyle(e).boxShadow")
                     check(edge != "none", f"{label}: the title column ends in a hairline ({edge})")
+                if w >= 900:
+                    # Critic round 2 (Keith, 19 Dec): the title column takes the spare width; the others stop at half again.
+                    tw = page.evaluate("[...document.querySelectorAll('main .tr.th > .td')].map((e) => Math.round(e.getBoundingClientRect().width))")
+                    check(tw[0] > max(tw[1:-1]) and max(tw[1:-1]) <= 187, f"{label}: the title column takes the spare width ({tw})")
                 if w < 900:
                     # The right edge fades while columns wait off screen, and clears at the last one (jury, 10 Dec).
                     more = page.evaluate("document.querySelector('.grid-wrap').hasAttribute('data-more')")
@@ -815,6 +874,13 @@ def run():
                       and "over" in pk.locator(".item-card").first.inner_text()
                       and pk.locator(".shelf-more[href='/c/parked-actions']").count() == 1,
                       f"{label}: Parked actions shows its open actions under the areas by due date, overdue first, then Doing (HORD-94), with counts and a way into the table")
+                # Critic round 2 (Keith, 19 Dec): each card takes its own height, titles stop at three lines, the far edge fades.
+                cards = page.evaluate("""[...document.querySelectorAll('#parked .item-card')].map((c) => { const t = c.querySelector('.tt');
+                  return [Math.round(c.getBoundingClientRect().height), Math.round(t.getBoundingClientRect().height), parseFloat(getComputedStyle(t).lineHeight)]; })""")
+                check(len({h for h, _, _ in cards}) > 1 and all(th <= 3 * lh + 2 for _, th, lh in cards),
+                      f"{label}: Parked cards size to their content, titles at most three lines ({cards[:6]})")
+                check(page.eval_on_selector("#parked .shelf-row", "u => u.hasAttribute('data-more') && getComputedStyle(u).maskImage !== 'none'"),
+                      f"{label}: the Parked row fades at its far edge while more cards wait")
                 rrow = page.locator("#recent .rc[data-kind=row]").first
                 check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and rrow.locator(".rc-k").inner_text().strip() == "Parked actions"
                       and rrow.locator(".rc-m").inner_text() == "Edited today", f"{label}: Recent says what changed and when, and shows a row under its table")
