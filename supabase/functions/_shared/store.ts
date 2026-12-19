@@ -320,6 +320,42 @@ export async function logEvent(who: Actor, action: string, recordId: string | nu
   } catch (_) { /* never fail a call over a log line */ }
 }
 
+// HORD-122: how Hord is used, names and ids only. Each line is cleaned here whatever the caller sent: an event name,
+// ids that are ids, and a detail of at most 8 short names or numbers. Logging never fails a call.
+const NAME = /^[a-z_]{1,40}$/, ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SHORT = /^[A-Za-z0-9 ._:\[\]=#-]{0,60}$/;
+export interface UsageLine { event: string; at?: string; collection_id?: string; record_id?: string; detail?: Record<string, unknown> }
+export function cleanUsage(l: UsageLine) {
+  if (!l || typeof l.event !== "string" || !NAME.test(l.event)) return null;
+  const detail: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(l.detail ?? {}).slice(0, 8)) {
+    if (!NAME.test(k)) continue;
+    if (typeof v === "number" && Number.isFinite(v)) detail[k] = Math.round(v * 100) / 100;
+    else if (typeof v === "boolean") detail[k] = v;
+    else if (typeof v === "string" && SHORT.test(v)) detail[k] = v;
+    else if (Array.isArray(v)) { const names = v.filter((x) => typeof x === "string" && NAME.test(x)).slice(0, 10); if (names.length) detail[k] = names.join(","); }
+  }
+  const t = Date.parse(l.at ?? ""), now = Date.now();
+  return {
+    at: Number.isFinite(t) && t <= now + 60_000 && t > now - 7 * 86400_000 ? new Date(t).toISOString() : new Date(now).toISOString(),
+    event: l.event,
+    collection_id: typeof l.collection_id === "string" && ID.test(l.collection_id) ? l.collection_id : null,
+    record_id: typeof l.record_id === "string" && ID.test(l.record_id) ? l.record_id : null,
+    detail: Object.keys(detail).length ? detail : null,
+  };
+}
+export async function logUsage(via: "app" | "mcp", device: unknown, session: unknown, lines: UsageLine[]) {
+  try {
+    const dev = device === "phone" || device === "computer" ? device : null;
+    const ses = typeof session === "string" ? session.replace(/[^A-Za-z0-9._ -]/g, "").slice(0, 40) || null : null;
+    const rows = (Array.isArray(lines) ? lines : []).slice(0, 100).map(cleanUsage).filter(Boolean)
+      .map((r) => ({ ...r!, via, device: dev, session: ses }));
+    if (!rows.length) return { kept: 0 };
+    await sql`insert into hord.usage ${sql(rows as any, "at", "via", "device", "session", "event", "collection_id", "record_id", "detail")}`;
+    return { kept: rows.length };
+  } catch (_) { return { kept: 0 }; }
+}
+
 function cleanTitle(t: unknown) {
   const s = String(t ?? "").trim();
   if (!s) throw new HordError("Every record needs a title.");

@@ -3,7 +3,8 @@
 // bar (Home, Areas, Search, New) and the areas in a drawer. Home is search first; pages read in Newsreader.
 import { PanelEdge } from "./components/PanelEdge";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, local, noteRecent, NotOwner, Offline, SignedOut, supabase, TEST } from "@/lib/api";
+import { api, local, noteRecent, NotOwner, Offline, sendUsage, SignedOut, supabase, TEST } from "@/lib/api";
+import { startUsage, track } from "@/lib/usage";
 import { AppContext, areaOf, collectionOf } from "@/lib/app";
 import { NavContext, type Go } from "@/lib/nav";
 import { HeadContext, type Head } from "@/lib/head";
@@ -90,6 +91,7 @@ export default function App() {
     if (e instanceof SignedOut) return signedOut("Signed out. Sign in again.");
     if (e instanceof NotOwner) return signedOut("That account isn't Hord's owner. Sign in with the owner's email.");
     console.error(e);
+    track("error", { kind: e instanceof Offline ? "offline" : !navigator.onLine ? "no_signal" : (e as Error)?.name === "Error" ? "refused" : "unreached" });
     const msg = (e as Error)?.message ?? "";
     const plain = e instanceof Offline || /[.?!]$/.test(msg) && !/^(TypeError|Failed to fetch|NetworkError)/.test(msg) && !msg.startsWith("Hord error:")
       ? msg : !navigator.onLine ? "You're offline, so that wasn't kept." : "Hord couldn't reach its store, so that wasn't kept.";
@@ -154,6 +156,20 @@ export default function App() {
     })().catch(() => setAuth(keptSession() ? "in" : "out"));
   }, []);
   useEffect(() => { if (auth === "in") refreshOutline().catch(fail); }, [auth]);
+
+  // HORD-122: log use (names and ids only) once signed in; each screen and open row is one line.
+  useEffect(() => { if (auth === "in") startUsage(sendUsage); }, [auth]);
+  const seen = !base ? "" : base.kind === "collection" || base.kind === "area" ? `${base.kind}:${base.slug}`
+    : base.kind === "page" ? `page:${base.page.id ?? base.key}` : base.kind === "shelf" ? `shelf:${base.key}` : base.kind;
+  useEffect(() => {
+    if (!base) return;
+    track("screen", { screen: base.kind === "page" && base.isNew ? "new_page" : base.kind,
+      ...(base.kind === "collection" ? { table: base.slug } : base.kind === "area" ? { area: base.slug } : {}) },
+      base.kind === "page" ? { record_id: base.page.id } : undefined);
+  }, [seen]);
+  useEffect(() => {
+    if (sheet) track("screen", { screen: sheet.rec.id ? "row" : "new_row", table: sheet.col.slug }, { collection_id: sheet.col.id, record_id: sheet.rec.id });
+  }, [sheet?.rec.id ?? (sheet ? "new" : null)]);
   useEffect(() => {
     const pop = () => setPath(here());
     addEventListener("popstate", pop);
