@@ -742,7 +742,7 @@ button.hit:disabled { cursor: default; }
 .reading a:not([class]) { padding-block: var(--sp-2); }
 .reading blockquote { background: var(--field); border-radius: var(--r); padding: var(--sp-6) var(--sp-8); font-style: italic; }
 .reading blockquote > :last-child, .reading li > :last-child { margin-bottom: 0; }
-.reading code { font: var(--t-mono); background: var(--field); padding: 1px 5px; border-radius: var(--r-xs); }
+.reading code { font: var(--t-mono); background: var(--field); padding: 1px var(--sp-2); border-radius: var(--r-xs); }
 .reading pre { background: var(--field); border-radius: var(--r); padding: var(--sp-6) var(--sp-8); overflow-x: auto; }
 .reading pre code { background: none; padding: 0; }
 .reading table { border-collapse: collapse; font: var(--t-body); display: block; overflow-x: auto; }
@@ -751,7 +751,8 @@ button.hit:disabled { cursor: default; }
 .reading hr { border: 0; height: 1px; background: var(--hair); margin: 2em 0; }
 .reading img { max-width: 100%; height: auto; border-radius: var(--r-sm); }
 .reading .empty { font-family: var(--body); }
-.page-edit { display: grid; gap: 10px; }
+/* One column that can shrink below its content: a long code line scrolls inside its own box, not the page (19 Dec). */
+.page-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .page-edit .title-in { font: var(--t-display); }
 /* HORD-85: the @ and / list, beside the caret; it never takes the focus from the text. */
 .assist { position: fixed; z-index: 30; width: calc(7 * var(--sp-20)); max-height: calc(8 * var(--sp-20)); overflow-y: auto; padding: var(--sp-2); background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); }

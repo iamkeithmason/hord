@@ -144,7 +144,7 @@ FAKE = r"""
   const pid = (n) => "00000000-0000-4000-9000-" + String(n).padStart(12, "0");
   const pages = [
     { id: pid(1), area: "work", parent: null, title: "Lessons from the course", pinned: true, updated_at: "2026-12-08T10:00:00Z", created_at: "2026-12-01T10:00:00Z",
-      body: "## Why this matters\n\nA calm page for **long reading**, kept to read again.\n\n- One point\n- Another point\n\n> A quoted line.\n\n| Week | Topic |\n| --- | --- |\n| 1 | Framing |\n\nSee [the first lesson](/r/" + pid(2) + ")." },
+      body: "## Why this matters\n\nA calm page for **long reading**, kept to read again.\n\n- One point\n- Another point\n\n> A quoted line.\n\n| Week | Topic |\n| --- | --- |\n| 1 | Framing |\n\n```\npending → stage-1-done → stage-2-done → stage-3-done → stage-4-done → published\n```\n\nIt runs from `scripts/ingestion/prospect_pipeline_runner_with_a_long_name.py` each night.\n\nSee [the first lesson](/r/" + pid(2) + ")." },
     { id: pid(2), area: "work", parent: pid(1), title: "Lesson one: framing the problem", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "Start with the person, not the screen.\n\n[Parked actions](/c/parked-actions)" },
     { id: pid(3), area: "scratch", parent: null, title: "A scratch page", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "" },
   ];
