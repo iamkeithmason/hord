@@ -3,7 +3,7 @@
 
 export type PropType =
   | "title" | "text" | "number" | "select" | "status" | "date" | "url" | "image" | "created_time" | "last_edited_time"
-  | "product" | "unique_id" | "checkbox" | "multi_select" | "relation" | "rollup";
+  | "product" | "unique_id" | "checkbox" | "multi_select" | "relation" | "rollup" | "formula";
 export type Group = "todo" | "in_progress" | "complete";
 // tint: the option's pill colour, one of TINTS (HORD-49); without one, the app colours options by their place.
 export interface Option { name: string; group?: Group; tint?: string }
@@ -14,10 +14,11 @@ export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", 
 // icon: a Phosphor name Keith picked for the column, in place of its type's icon (HORD-62).
 // relation (HORD-61): links to rows of another table, or of this one; to is that table's id. back is the key of the
 // matching column in that table when the relation shows both ways (Keith, 10 Dec: optional, as in Notion).
+// formula (HORD-105): worked out from the row's other columns by a small formula (formula.ts), each time it is read.
 // rollup: reads one column (prop) of the rows linked through a relation (via), shown as a list or worked out (calc).
 export interface PropDef {
   key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string;
-  to?: string; back?: string; via?: string; prop?: string; calc?: string; infobox?: boolean;
+  to?: string; back?: string; via?: string; prop?: string; calc?: string; infobox?: boolean; formula?: string;
 }
 
 export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" | "num" }
@@ -37,7 +38,7 @@ export class HordError extends Error {
 
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const GROUPS: Group[] = ["todo", "in_progress", "complete"];
-const AUTO: PropType[] = ["title", "created_time", "last_edited_time", "product", "unique_id", "rollup"];
+const AUTO: PropType[] = ["title", "created_time", "last_edited_time", "product", "unique_id", "rollup", "formula"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // A property by key or by name, ignoring case and accents.
@@ -237,6 +238,7 @@ export function normaliseSort(schema: PropDef[], sort: SortInput[] | undefined):
   if (!Array.isArray(sort)) throw new HordError("sort must be a list.");
   return sort.map((s) => {
     const def = findProp(schema, s?.key);
+    if (def.type === "formula") throw new HordError(`${def.name} is worked out by a formula, so tables can't sort by it yet.`);
     const dir = (s.dir ?? "asc").toLowerCase();
     if (dir !== "asc" && dir !== "desc") throw new HordError(`Sort direction is asc or desc, not "${s.dir}".`);
     return { target: targetOf(def), type: def.type, dir };

@@ -1,7 +1,7 @@
 // Shape a table's columns from its header (HORD-4): add one (at the end or beside another), rename, change its type,
 // hide it from this view or show a hidden one again. A type change first shows how many values carry over and how many
 // won't fit; those are cleared only once Keith confirms.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "@/lib/api";
 import { allCollections, HIDDEN, useApp } from "@/lib/app";
 import { calcChoice, calcGroups, ROLLUP_SHOW } from "@/lib/calc";
@@ -24,13 +24,14 @@ export const TYPES: { type: string; label: string; icon: string }[] = [
 ];
 // HORD-61: a new column may also link to another table's rows, or roll up a column of the linked rows. Neither can be
 // changed into or out of afterwards.
-const LINK_TYPES = [{ type: "relation", label: "Relation", icon: "arrow-up-right" }, { type: "rollup", label: "Rollup", icon: "sigma" }];
+const LINK_TYPES = [{ type: "relation", label: "Relation", icon: "arrow-up-right" }, { type: "rollup", label: "Rollup", icon: "sigma" },
+  { type: "formula", label: "Formula", icon: "function" }]; // HORD-105
 const ROLL_FROM = ["title", "text", "number", "select", "status", "date", "url", "image", "checkbox", "multi_select", "product", "unique_id", "created_time", "last_edited_time"];
 const WITH_OPTIONS = ["select", "multi_select"];
 const AUTO: Record<string, string> = {
   title: "The row's title", status: "Status", created_time: "Set when kept", last_edited_time: "Set when changed",
   product: "Worked out from other columns", unique_id: "Numbered automatically",
-  relation: "Links to rows of a table", rollup: "Worked out from linked rows",
+  relation: "Links to rows of a table", rollup: "Worked out from linked rows", formula: "Worked out by a formula",
 };
 const calcLabel = (id?: string) => (!id || id === "show" ? ROLLUP_SHOW.label : calcChoice(id)?.label ?? id);
 
@@ -58,6 +59,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const [rollProp, setRollProp] = useState("");
   const [rollCalc, setRollCalc] = useState("show");
   const [linked, setLinked] = useState<Collection | null>(null); // the table a rollup reads, with its columns
+  const [formula, setFormula] = useState(""); // HORD-105
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +68,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     setType(target?.kind === "edit" ? target.prop.type : "text");
     setAbout(target?.kind === "edit" ? target.prop.description ?? "" : "");
     setOptions(""); setCheck(target?.kind === "edit" ? target.retype ?? null : null); setBusy(false);
+    setFormula(target?.kind === "edit" ? target.prop.formula ?? "" : "");
     setTo(""); setBoth(true); setBackName(""); setRollProp(""); setRollCalc(target?.kind === "edit" ? target.prop.calc ?? "show" : "show");
     setVia(target?.kind === "edit" ? target.prop.via ?? "" : col.schema.find((p) => p.type === "relation")?.key ?? "");
   }, [open, target]);
@@ -111,6 +114,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     if (type === "relation") return void run({ op: "add", name: n, type, to, both, back_name: backName.trim() || undefined, ...at },
       both ? `Added ${n}, linked both ways with ${toName}.` : `Added ${n}.`);
     if (type === "rollup") return void run({ op: "add", name: n, type, via, prop: rollProp, calc: rollCalc, ...at }, `Added ${n}.`);
+    if (type === "formula") return void run({ op: "add", name: n, type, formula, ...at, view: view.id }, `Added ${n}.`);
     run({ op: "add", name: n, type, ...(WITH_OPTIONS.includes(type) ? { options: optionList() } : {}),
       ...(mode.beside ? { beside: mode.beside, side: mode.side } : {}), view: view.id }, `Added ${n}.`);
   }
@@ -182,12 +186,13 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                   {rollChoices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select></label>}
             </> : <p className="w" id="col-roll-none">A rollup reads through a relation. Add a relation column first.</p>)}
+            {type === "formula" && <FormulaField value={formula} onChange={setFormula} columns={col.schema.filter((p) => p.name !== name.trim())} id="col-formula" />}
             {WITH_OPTIONS.includes(type) && (
               <label className="field"><span className="k">Options, one a line</span>
                 <textarea id="col-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder={"Small\nMedium\nLarge"} /></label>
             )}
             <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim() || (WITH_OPTIONS.includes(type) && !optionList().length)
-              || (type === "relation" && !to) || (type === "rollup" && (!via || !rollProp))}>Add column</Button></div>
+              || (type === "relation" && !to) || (type === "rollup" && (!via || !rollProp)) || (type === "formula" && !formula.trim())}>Add column</Button></div>
             {!mode.beside && hidden.length > 0 && (
               <section aria-label="Hidden in this view">
                 <h2 className="k">Hidden in this view</h2>
@@ -216,6 +221,11 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
             <fieldset className="field"><legend className="k">Type</legend>
               {canRetype ? typePicker(check?.type ?? prop.type, retype, "edit-type") : <p className="w" id="col-auto">{AUTO[prop.type] ?? typeLabel(prop.type)}</p>}
             </fieldset>
+            {prop.type === "formula" && <>
+              <FormulaField value={formula} onChange={setFormula} columns={col.schema.filter((p) => p.key !== prop.key)} id="col-formula-edit" />
+              <div className="actions"><Button type="button" id="col-formula-save" disabled={busy || !formula.trim() || formula.trim() === (prop.formula ?? "")}
+                onClick={() => run({ op: "formula", key: prop.key, formula }, `${prop.name} works from the new formula.`)}>Save formula</Button></div>
+            </>}
             {prop.type === "rollup" && linked && (() => {
               const src = linked.schema.find((p) => p.key === prop.prop);
               return src ? <label className="field"><span className="k">Reads {src.name} of {relations.find((p) => p.key === prop.via)?.name}; shows</span>
@@ -271,5 +281,29 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+// HORD-105: where a formula is written. A column's name goes in as prop("Name") at the caret; the functions are listed.
+function FormulaField({ value, onChange, columns, id }: { value: string; onChange: (v: string) => void; columns: PropDef[]; id: string }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const put = (name: string) => {
+    const t = box.current, bit = `prop("${name}")`;
+    if (!t) { onChange(value + bit); return; }
+    const a = t.selectionStart, b = t.selectionEnd;
+    onChange(value.slice(0, a) + bit + value.slice(b));
+    requestAnimationFrame(() => { t.focus(); t.setSelectionRange(a + bit.length, a + bit.length); });
+  };
+  return (
+    <div className="field formula-field">
+      <label className="k" htmlFor={id}>Formula</label>
+      <textarea ref={box} id={id} rows={3} value={value} spellCheck={false} maxLength={2000} onChange={(e) => onChange(e.target.value)}
+        placeholder={'prop("Demand") + prop("Gap")'} />
+      <p className="w">Press a column to add it.</p>
+      <div className="formula-cols">{columns.map((p) => (
+        <button type="button" key={p.key} className="chip" onClick={() => put(p.name)}>{p.name}</button>))}</div>
+      <p className="w">Works with + − × ÷ (as * and /), mod, ==, &lt;, &gt;, and, or, and if(test, then, otherwise), ifs, round, floor,
+        ceil, abs, min, max, sum, lower, upper, length, contains, replaceAll, test, empty, join and concat. Text goes in quotes.</p>
+    </div>
   );
 }

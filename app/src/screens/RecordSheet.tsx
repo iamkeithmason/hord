@@ -15,7 +15,7 @@ import { A, useNav } from "@/lib/nav";
 import { optionsChanged, rowChanged, rowOrder } from "@/lib/rows";
 import { grow, Saver, type Patch } from "@/lib/saver";
 import type { Collection, Link, PropDef, Rec } from "@/lib/types";
-import { rollupText } from "@/lib/calc";
+import { formulaText, rollupText } from "@/lib/calc";
 import { links, RelationList, toggled } from "@/components/RelationPicker";
 import { useWide } from "@/lib/wide";
 import { Icon, PageMark, Pill, Stone } from "@/components/icons";
@@ -239,6 +239,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     if (p.type === "checkbox") return <TickProp key={p.key} p={p} v={v === true} onTick={(x) => saver.change(`p.${p.key}`, x, 0)} />;
     if (p.type === "relation") return <RelProp key={p.key} p={p} self={rec.id} v={links(v)} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
     if (p.type === "rollup") return <div key={p.key} className="prop"><span className="k"><PropName p={p} /></span><span className="v" id={id}>{rollupText(p, v) || "–"}</span></div>;
+    if (p.type === "formula") return <div key={p.key} className="prop"><span className="k"><PropName p={p} /></span><span className="v" id={id} title={p.formula}>{formulaText(v) || "–"}</span></div>;
     if (p.type === "multi_select") return <TagsProp key={p.key} p={p} col={col} v={Array.isArray(v) ? v : []} onPick={(x) => saver.change(`p.${p.key}`, x.length ? x : null, 0)} />;
     if (p.type === "number") {
       return <div key={p.key} className="prop">{lab}<input id={id} type="number" inputMode="decimal" step="any" defaultValue={v ?? ""} placeholder="Empty"

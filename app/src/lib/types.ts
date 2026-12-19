@@ -4,7 +4,7 @@ export interface Option { name: string; group?: Group; mark?: string; tint?: str
 // rollup: reads column prop of the rows linked through relation via, as a list ("show") or a calculation (calc).
 export interface PropDef {
   key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string;
-  to?: string; back?: string; via?: string; prop?: string; calc?: string; infobox?: boolean;
+  to?: string; back?: string; via?: string; prop?: string; calc?: string; infobox?: boolean; formula?: string;
 }
 // A linked row as a relation cell shows it.
 export interface Link { id: string; title: string }

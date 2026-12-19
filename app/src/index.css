@@ -825,6 +825,9 @@ button.hit:disabled { cursor: default; }
 
 .col-form { gap: var(--sp-8); padding-bottom: var(--sp-8); }
 .col-form .field { display: grid; gap: var(--sp-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+/* HORD-105: a formula is written in mono; column names sit below as chips that drop prop("Name") in at the caret. */
+.formula-field textarea { font: var(--t-mono); resize: vertical; }
+.formula-cols { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .col-form .k { font: var(--t-label); color: var(--mute); margin: 0; padding: 0; }
 .col-form .w { font: var(--t-body); color: var(--mute); margin: 0; }
 .col-form textarea { resize: vertical; }

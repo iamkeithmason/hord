@@ -124,6 +124,11 @@ FAKE = r"""
         const v = p.calc === "count_all" ? l.length : p.calc === "earliest" ? (l.sort()[0] ?? null) : l.length ? l : null;
         if (v !== null) properties[p.name] = v;
       }
+      else if (p.type === "formula") {
+        // HORD-105: the fake works a formula out with the browser itself, each prop("Name") swapped for its value.
+        try { const src = p.formula.replace(/prop\("([^"]+)"\)/g, (_, n) => { const d = schema.find((x) => x.name === n); return JSON.stringify(d?.type === "title" ? r.title : r.props[d?.key] ?? null); });
+          const v = Function(`return (${src})`)(); if (v !== null && v !== undefined) properties[p.name] = v; } catch { /* left empty, as the server does */ }
+      }
       else if (r.props[p.key] !== undefined && r.props[p.key] !== null) properties[p.name] = r.props[p.key];
     }
     return { id: r.id, collection: "parked-actions", title: r.title, properties, body: r.body, link: "/r/" + r.id };
@@ -250,6 +255,12 @@ FAKE = r"""
           def.back = back.key; schema.push(back); for (const v of views) if (v.config.columns) v.config.columns.push(back.key); }
         return { column: def };
       }
+      if (b.op === "add" && b.type === "formula") {
+        const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: "formula", formula: b.formula };
+        schema.push(def); for (const v of views) if (v.config.columns) v.config.columns.push(def.key);
+        return { column: def };
+      }
+      if (b.op === "formula") { p.formula = b.formula; return { column: p }; }
       if (b.op === "add" && b.type === "rollup") {
         const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: "rollup", via: b.via, prop: b.prop, calc: b.calc };
         schema.push(def); for (const v of views) if (v.config.columns) v.config.columns.push(def.key);
@@ -2184,6 +2195,20 @@ def run():
             check(sent.get("via") == "blocked_by" and sent.get("prop") == "due" and sent.get("calc") == "earliest", f"{label}: the rollup asks for its relation, column and calculation ({sent})")
             page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('Chase the plumber') && r.textContent.includes('16 Nov 2026'))")
             check(True, f"{label}: the rollup shows the linked row's earliest due date")
+            # HORD-105: a formula column, its column names dropped in from chips, worked out on every row.
+            page.click("#col-plus")
+            page.wait_for_selector("#column #col-new-name")
+            page.fill("#col-new-name", "Shout")
+            page.check('#column input[value="formula"]')
+            page.locator("#column .formula-cols .chip", has_text="Project").click()
+            page.wait_for_function("document.activeElement?.id === 'col-formula' && document.activeElement.value === 'prop(\"Project\")' && document.activeElement.selectionStart === 15")
+            page.locator("#col-formula").type(' + "!"')
+            page.click("#col-add")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'add' && c.type === 'formula')")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'add' && c.type === 'formula').pop()")
+            check(sent.get("formula") == 'prop("Project") + "!"', f"{label}: the formula goes as written, the column dropped in ({sent})")
+            page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('Chase the plumber') && r.textContent.includes('Home & family!'))")
+            check(True, f"{label}: each row shows its formula's value")
             page.locator("main a.tl", has_text="Chase the plumber").click()
             page.wait_for_selector("aside#sheet .rel-v a.rel-chip")
             href = page.get_attribute("aside#sheet .rel-v a.rel-chip", "href")
