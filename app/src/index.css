@@ -50,7 +50,7 @@
   --field-line: light-dark(color-mix(in srgb, #6b6158 75%, #fbfaf6), color-mix(in srgb, #aaa196 65%, #161412));
   --field-strong: light-dark(color-mix(in srgb, #7a6a55 14%, #fbfaf6), color-mix(in srgb, #b5a58e 14%, #161412));
   --field-wait: light-dark(color-mix(in srgb, #6b0f24 5%, #fbfaf6), color-mix(in srgb, #9e2a40 6%, #1c1916));
-  /* Option pills (HORD-45): quiet earth tints, never blue; the text on them stays --ink. */
+  /* Area tints (HORD-45): quiet earth tints, never blue. Pills use the stronger --pill-<hue>-fill below. */
   --pill-rose: light-dark(color-mix(in srgb, #9e2a40 16%, #fbfaf6), color-mix(in srgb, #c25468 30%, #161412));
   --pill-amber: light-dark(color-mix(in srgb, #c08a1e 22%, #fbfaf6), color-mix(in srgb, #c99a3a 28%, #161412));
   --pill-moss: light-dark(color-mix(in srgb, #5c7a3a 20%, #fbfaf6), color-mix(in srgb, #7f9d5a 28%, #161412));
@@ -59,6 +59,17 @@
   --pill-ochre: light-dark(color-mix(in srgb, #9a8a2a 22%, #fbfaf6), color-mix(in srgb, #b5a64a 26%, #161412));
   --pill-pine: light-dark(color-mix(in srgb, #2f6b5a 18%, #fbfaf6), color-mix(in srgb, #5a9a86 28%, #161412));
   --pill-stone: light-dark(color-mix(in srgb, #74695c 16%, #fbfaf6), color-mix(in srgb, #a89c8c 18%, #161412));
+  /* Option pills, punchier (Keith, 19 Dec, after Notion): deeper tints in light with ink text; in dark, fills about twice
+     as strong with near-white text. Area tints, gems and washes keep the quieter --pill-<hue> above. Earth tints, never blue. */
+  --pill-ink: light-dark(#332a21, #fbfaf6);
+  --pill-rose-fill: light-dark(color-mix(in srgb, #9e2a40 30%, #fbfaf6), color-mix(in srgb, #c25468 55%, #161412));
+  --pill-amber-fill: light-dark(color-mix(in srgb, #c08a1e 36%, #fbfaf6), color-mix(in srgb, #c99a3a 55%, #161412));
+  --pill-moss-fill: light-dark(color-mix(in srgb, #5c7a3a 34%, #fbfaf6), color-mix(in srgb, #7f9d5a 55%, #161412));
+  --pill-clay-fill: light-dark(color-mix(in srgb, #a0583a 32%, #fbfaf6), color-mix(in srgb, #c07a5a 55%, #161412));
+  --pill-plum-fill: light-dark(color-mix(in srgb, #6d3b6b 30%, #fbfaf6), color-mix(in srgb, #9a6a98 55%, #161412));
+  --pill-ochre-fill: light-dark(color-mix(in srgb, #9a8a2a 36%, #fbfaf6), color-mix(in srgb, #b5a64a 55%, #161412));
+  --pill-pine-fill: light-dark(color-mix(in srgb, #2f6b5a 32%, #fbfaf6), color-mix(in srgb, #5a9a86 55%, #161412));
+  --pill-stone-fill: light-dark(color-mix(in srgb, #74695c 30%, #fbfaf6), color-mix(in srgb, #a89c8c 40%, #161412));
   /* Home's area gems (Keith, 10 Dec): each sits on its tint, engraved in a deeper tone of the same tint. */
   --pill-rose-line: light-dark(color-mix(in srgb, #9e2a40 60%, #332a21), color-mix(in srgb, #c25468 70%, #eee8df));
   --pill-amber-line: light-dark(color-mix(in srgb, #c08a1e 60%, #332a21), color-mix(in srgb, #c99a3a 70%, #eee8df));
@@ -195,6 +206,15 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .views button[aria-current="true"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--gold); }
 .views .view-tool { justify-content: center; min-width: var(--tap); padding-inline: var(--sp-2); margin-bottom: 0; }
 .views .view-tools { display: flex; flex: 1; justify-content: flex-end; }
+/* The view tabs and the add button. On a computer they sit in the bar as before; on a phone they keep one line that swipes,
+   its far edge fading while tabs wait past it, and the tools take the line below (critic round 2, Keith 19 Dec). */
+.views .view-list { display: contents; }
+@media (max-width: 899px) {
+  .views .view-list { display: flex; flex: 1 0 100%; gap: 0 20px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .views .view-list > * { flex: none; }
+  .views .view-list button { margin-bottom: 0; }
+  .views .view-list[data-more] { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-16)), transparent); }
+}
 .views .view-tab-at { position: relative; display: inline-flex; }
 .views .menu-anchor { position: absolute; inset: 0; pointer-events: none; }
 .views .view-tab .caret { color: var(--mute); }
@@ -263,9 +283,10 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .grid { --tcol: 196px; --ccol: 124px; --cols: var(--tcol) repeat(var(--nc, 3), var(--ccol)) var(--tap); width: max-content; min-width: 100%; }
 .tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--row); border-bottom: 1px solid var(--hair); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .tr.row:hover, .tr.row:hover .td.t { background: var(--field); } }
-.td { padding: var(--sp-3) var(--sp-5); font: var(--t-body); color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.td { padding: var(--sp-3) var(--sp-5); font: var(--t-body); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } /* every column in ink, like the title (Keith, 19 Dec); headers stay muted */
 .td.t { position: relative; z-index: 1; background: var(--ground); color: var(--ink); font: var(--t-body); white-space: normal; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.grid[data-title-line] .tr.row .tl .clamp { display: block; white-space: nowrap; text-overflow: ellipsis; } /* "Keep to one line" on the title (Keith, 19 Dec) */
 .td.st { display: flex; align-items: center; gap: var(--sp-4); color: var(--ink); }
 .td.over, .over { color: var(--ink); font-weight: 600; }
 .th { min-height: 36px; border-bottom: 1.5px solid var(--gold); }
@@ -590,7 +611,10 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 @media (max-width: 899px) {
   :root:has(main.home) .tabbar { display: none; }
   .home .searchbox { position: fixed; left: var(--gap); right: var(--gap); bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); z-index: 7; margin: 0; }
-  .home .searchbox input { border: 0; border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; background: var(--ground); box-shadow: var(--shadow-menu); }
+  /* Keith (19 Dec): the floating search takes the field's fill, so it stands apart from the ground, and the ground fades in
+     behind it, so cards slip under it rather than being cut (critic round 2). */
+  .home .searchbox input { border: 0; border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; background: var(--field-strong); box-shadow: var(--shadow-menu); }
+  .home .searchbox::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--sp-20) * 2 + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--ground) 60%); pointer-events: none; z-index: -1; }
   .home .found { margin-top: var(--sp-4); }
 }
 
@@ -752,6 +776,7 @@ button.hit:disabled { cursor: default; }
 .page h1.page-title { font: var(--t-display); margin: 0 0 var(--sp-8); overflow-wrap: anywhere; }
 .reading { font: var(--t-reading); overflow-wrap: anywhere; }
 .reading > :first-child { margin-top: 0; }
+.page .reading > :is(h1, h2, h3, h4):first-child { margin-top: var(--sp-3qem); } /* a heading that opens the page sits clear of its title (critic round 2, Keith 19 Dec) */
 .reading p, .reading ul, .reading ol, .reading blockquote, .reading pre, .reading table { margin: 0 0 var(--sp-1em); }
 .reading h1, .reading h2, .reading h3, .reading h4 { margin: var(--sp-head) 0 var(--sp-hem); }
 .reading h1 { font: var(--t-title); } .reading h2 { font: var(--t-heading); } .reading h3 { font: var(--t-subtitle); }
@@ -931,9 +956,9 @@ a.rel-chip { min-height: var(--row-nav); }
 .opt-name { flex: 1; min-width: 0; min-height: var(--row-nav); padding: 0 var(--sp-3); border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--ground); font: var(--t-body); color: var(--ink); }
 .opt-name:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .swatch { display: block; width: var(--sp-8); height: var(--sp-8); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--hair); }
-.swatch.tint-rose { background: var(--pill-rose); } .swatch.tint-amber { background: var(--pill-amber); } .swatch.tint-moss { background: var(--pill-moss); }
-.swatch.tint-clay { background: var(--pill-clay); } .swatch.tint-plum { background: var(--pill-plum); } .swatch.tint-ochre { background: var(--pill-ochre); }
-.swatch.tint-pine { background: var(--pill-pine); } .swatch.tint-stone { background: var(--pill-stone); }
+.swatch.tint-rose { background: var(--pill-rose-fill); } .swatch.tint-amber { background: var(--pill-amber-fill); } .swatch.tint-moss { background: var(--pill-moss-fill); }
+.swatch.tint-clay { background: var(--pill-clay-fill); } .swatch.tint-plum { background: var(--pill-plum-fill); } .swatch.tint-ochre { background: var(--pill-ochre-fill); }
+.swatch.tint-pine { background: var(--pill-pine-fill); } .swatch.tint-stone { background: var(--pill-stone-fill); }
 .swatches { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) 0 var(--sp-2) calc(var(--row-nav) + var(--sp-2)); }
 .swatch-btn[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
 .grip-btn:focus-visible, .swatch-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
@@ -1035,10 +1060,10 @@ a.rel-chip { min-height: var(--row-nav); }
 .day-quick .word-btn { font: var(--t-label); padding: 0 var(--sp-4); }
 
 /* Option pills (HORD-45): a select's or a status's value in its earth tint, ink text. */
-.pill { display: inline-flex; align-items: center; max-width: 100%; min-height: var(--sp-12); padding: 0 var(--sp-4); border-radius: var(--r-xs); background: var(--pill-stone); color: var(--ink); font: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pill.tint-rose { background: var(--pill-rose); } .pill.tint-amber { background: var(--pill-amber); } .pill.tint-moss { background: var(--pill-moss); }
-.pill.tint-clay { background: var(--pill-clay); } .pill.tint-plum { background: var(--pill-plum); } .pill.tint-ochre { background: var(--pill-ochre); }
-.pill.tint-pine { background: var(--pill-pine); } .pill.tint-stone { background: var(--pill-stone); }
+.pill { display: inline-flex; align-items: center; max-width: 100%; min-height: var(--sp-12); padding: 0 var(--sp-4); border-radius: var(--r-xs); background: var(--pill-stone-fill); color: var(--pill-ink); font: var(--t-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill.tint-rose { background: var(--pill-rose-fill); } .pill.tint-amber { background: var(--pill-amber-fill); } .pill.tint-moss { background: var(--pill-moss-fill); }
+.pill.tint-clay { background: var(--pill-clay-fill); } .pill.tint-plum { background: var(--pill-plum-fill); } .pill.tint-ochre { background: var(--pill-ochre-fill); }
+.pill.tint-pine { background: var(--pill-pine-fill); } .pill.tint-stone { background: var(--pill-stone-fill); }
 .td .pill { vertical-align: middle; min-width: 0; }
 .pill-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -1312,7 +1337,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .live-body ul[data-type="taskList"] p { margin: 0; }
 /* Typing # turns a line into a heading in place: a small step above it, so the page doesn't jump. */
 .live-body h1, .live-body h2, .live-body h3, .live-body h4 { margin: var(--sp-3qem) 0 var(--sp-qem); }
-.live-body > :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+.live-body > :is(h1, h2, h3, h4):first-child { margin-top: var(--sp-3qem); } /* clear of the page title above (critic round 2, Keith 19 Dec) */
 /* Tables span the page, columns share the width; a wide one scrolls sideways on a phone. */
 .live-body .tableWrapper { overflow-x: auto; margin: 0 0 var(--sp-1em); }
 .live-body table { display: table; width: 100%; table-layout: fixed; margin: 0; }

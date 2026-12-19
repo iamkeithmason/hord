@@ -265,8 +265,8 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
               {prop.type !== "title" && <li><button type="button" className="hit" id="col-infobox" disabled={busy}
                 onClick={() => run({ op: "infobox", key: prop.key, on: !prop.infobox }, prop.infobox ? `${prop.name} is back with the other properties.` : `${prop.name} shows in each row's infobox.`)}>
                 <Icon name="identification-card" /><span className="tx"><span className="t">{prop.infobox ? "Take out of the infobox" : "Show in the infobox"}</span></span></button></li>}
-              {prop.type !== "title" && view.id !== "all" && (() => {
-                const wrap = !!view.config?.wrap?.includes(prop.key); // HORD-55
+              {view.id !== "all" && (() => {
+                const wrap = prop.type === "title" ? !view.config?.title_line : !!view.config?.wrap?.includes(prop.key); // HORD-55; titles wrap by default
                 return <li><button type="button" className="hit" id="col-wrap" disabled={busy}
                   onClick={() => run({ op: "wrap", key: prop.key, view: view.id, on: !wrap }, wrap ? `${prop.name} keeps to one line.` : `${prop.name} wraps in this view.`)}>
                   <Icon name={wrap ? "text-align-justify" : "arrows-in-line-horizontal"} /><span className="tx"><span className="t">{wrap ? "Keep to one line" : "Wrap text"}</span></span></button></li>;

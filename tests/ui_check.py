@@ -244,6 +244,7 @@ FAKE = r"""
       const p = schema.find((x) => x.key === b.key);
       if (b.op === "icon") { const p = schema.find((x) => x.key === b.key); if (b.icon) p.icon = b.icon; else delete p.icon; return { column: p }; }
       if (b.op === "calc") { const v = views.find((x) => x.id === b.view); const c = { ...(v.config.calc || {}) }; delete c[b.key]; if (b.calc) c[b.key] = b.calc; v.config.calc = c; return { calc: c }; }
+      if (b.op === "wrap" && b.key === "title") { const v = views.find((x) => x.id === b.view); v.config.title_line = b.on === false; return { title_line: v.config.title_line }; }
       if (b.op === "wrap") { const v = views.find((x) => x.id === b.view); const now = (v.config.wrap || []).filter((k) => k !== b.key); v.config.wrap = b.on === false ? now : [...now, b.key]; return { wrap: v.config.wrap }; }
       if (b.op === "infobox") { if (b.on === false) delete p.infobox; else p.infobox = true; return { column: p }; }
       if (b.op === "describe") { if (b.description) p.description = b.description; else delete p.description; return { column: p }; }
@@ -611,6 +612,12 @@ def run():
                 check(page.locator("text=3 days over >> visible=true").count() > 0, f"{label}: overdue shows '3 days over'")
                 check(page.locator("text=3 weeks over >> visible=true").count() > 0, f"{label}: a long overdue counts in weeks")
                 check(page.locator("text=8 weeks >> visible=true").count() > 0, f"{label}: Last touched counts in weeks")
+                # Keith (19 Dec): every table column reads in ink, like the title; pills are punchier, near-white text in dark.
+                ink = page.evaluate("[...new Set([...document.querySelectorAll('main .tr.row .td:not(.t):not(.more)')].map((e) => getComputedStyle(e).color))]")
+                tl = page.eval_on_selector("main .tr.row .td.t", "e => getComputedStyle(e).color")
+                check(ink == [tl], f"{label}: every column's text in ink, as the title ({ink} vs {tl})")
+                pc = page.eval_on_selector("main .tr.row .pill", "e => getComputedStyle(e).color")
+                check((pc == "rgb(251, 250, 246)") == (scheme == "dark"), f"{label}: pill text {'near-white' if scheme == 'dark' else 'ink'} ({pc})")
                 sw = page.evaluate("(() => { const g = document.querySelector('.grid-wrap'); return [g.scrollWidth, g.clientWidth]; })()")
                 check((sw[0] > sw[1]) == (w < 900), f"{label}: table {'swipes sideways' if w < 900 else 'fits without swiping'} {sw}")
                 if w < 900:
@@ -906,6 +913,9 @@ def run():
                 check(hs[0] > hs[1], f"{label}: a shelf's heading outranks its cards' titles ({hs})")
                 rh = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('section.recent .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#recent .rc-t')).fontSize)]")
                 check(rh[0] >= rh[1], f"{label}: Recent's card titles sit no larger than its heading ({rh})")
+                if w < 900:
+                    sb = page.evaluate("[getComputedStyle(document.querySelector('.home .searchbox input')).backgroundColor, (() => { const t = document.createElement('i'); t.style.background = 'var(--ground)'; document.body.append(t); const c = getComputedStyle(t).backgroundColor; t.remove(); return c; })(), getComputedStyle(document.querySelector('.home .searchbox'), '::before').backgroundImage]")
+                    check(sb[0] != sb[1] and "gradient" in sb[2], f"{label}: the floating search stands apart from the ground, with a fade behind it ({sb[:2]})")
                 check(page.locator("#recent .rc-rows").count() == 0 and page.locator("#recent .rc[data-kind=table] .rc-x").count() == 0,
                       f"{label}: a table's card carries no list of rows (HORD-95)")
                 check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
@@ -966,6 +976,8 @@ def run():
                 # Page: reading view in Newsreader.
                 page.wait_for_selector("#reading h2")
                 check(page.url.endswith("/r/" + PAGE1), f"{label}: a page has its own address")
+                gap = page.evaluate("(() => { const t = document.querySelector('.page-title, #page-title-read, #page-title'); const h = document.querySelector('#reading h2'); return Math.round(h.getBoundingClientRect().top - t.getBoundingClientRect().bottom); })()")
+                check(gap >= 28, f"{label}: a heading that opens a page sits clear of the title ({gap}px)")
                 font = page.eval_on_selector("#reading p", "e => getComputedStyle(e).fontFamily")
                 check(font.startswith('"Newsreader"') or font.startswith("Newsreader"), f"{label}: page text set in Newsreader ({font})")
                 size = page.eval_on_selector("#reading p", "e => parseFloat(getComputedStyle(e).fontSize)")
@@ -2521,6 +2533,17 @@ def run():
             page.click("#col-menu-wrap" if w > 500 else "#col-wrap")
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.op === 'wrap').pop().on === false")
             check(True, f"{label}: the same item sets it back to one line")
+            # Keith (19 Dec): the title wraps by default and can keep to one line too.
+            page.click('.th button[aria-label="Action, column options"]')
+            page.click("#col-menu-wrap" if w > 500 else "#col-wrap")
+            page.wait_for_selector(".grid[data-title-line]")
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'wrap').pop()")
+            one = page.eval_on_selector(".tr.row .tl .clamp", "e => [getComputedStyle(e).whiteSpace, Math.round(e.getBoundingClientRect().height)]")
+            check(sent["key"] == "title" and sent["on"] is False and one[0] == "nowrap" and one[1] <= 24, f"{label}: the title keeps to one line when asked ({sent}, {one})")
+            page.click('.th button[aria-label="Action, column options"]')
+            page.click("#col-menu-wrap" if w > 500 else "#col-wrap")
+            page.wait_for_function("!document.querySelector('.grid[data-title-line]')")
+            check(True, f"{label}: and wraps again")
             # HORD-99: the view's tab menu wraps every column at once, and puts them all back.
             page.click(".view-tab[aria-current=true]")
             item = page.locator("#view-menu-wrap")

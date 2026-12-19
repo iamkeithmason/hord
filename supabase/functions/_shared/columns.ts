@@ -273,6 +273,13 @@ export async function editColumn(args: {
     const v = views.find((x: any) => x.id === args.view);
     if (!v) throw new HordError("Say which view to change.", "not_found");
     const p = find(args.key);
+    // A title wraps by default; on false keeps it to one line in this view (Keith, 19 Dec).
+    if (p.type === "title") {
+      const line = args.on === false;
+      await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{title_line}', ${sql.json(line as any)}) where id = ${v.id}`;
+      await logEvent(who, "column_wrap", null, c.id, { view: v.id, key: p.key, on: !line });
+      return { collection: c.slug, view: v.id, title_line: line };
+    }
     const now: string[] = (v.config?.wrap ?? []).filter((k: string) => k !== p.key && schema.some((x) => x.key === k));
     const next = args.on === false ? now : [...now, p.key];
     await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{wrap}', ${sql.json(next as any)}) where id = ${v.id}`;
