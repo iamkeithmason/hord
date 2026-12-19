@@ -26,6 +26,7 @@ import { MentionedIn } from "@/components/MentionedIn";
 import { ImageInsert } from "@/components/ImageInsert";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { fileName, saveFile, toMarkdown } from "@/lib/export";
+import { HistorySheet } from "@/components/HistorySheet";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
 
@@ -68,6 +69,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const [page, setPage] = useState<PageRec>(first);
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [showHistory, setHistory] = useState(false); // HORD-113
+  const [gen, setGen] = useState(0); // a restored version remounts the title and the text
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: (first as any).offline ? "Offline copy" : "" });
   const state = useRef({ id: first.id as string | null, page: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -106,6 +109,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
     grow(titleRef.current);
     if (!state.current.id || isNew) titleRef.current?.focus();
   }, []);
+  useEffect(() => { if (gen) grow(titleRef.current); }, [gen]); // a restored title sizes its box again
 
   // HORD-116: a long page reopens where it was left, on this device. A link to a heading wins; the caret isn't put back,
   // because focusing the text would bring a phone's keyboard up on every visit.
@@ -191,12 +195,16 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
               <Icon name="printer" />Print or save as PDF</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>}
+        {page.id && <Tip label="Earlier versions"><button type="button" className="icon-btn" id="history-btn" aria-label="Earlier versions" onClick={() => setHistory(true)}>
+          <Icon name="clock-counter-clockwise" /></button></Tip>}
         {page.id && <button type="button" className="icon-btn" id="move-btn" aria-label="Move" onClick={() => setMoving(true)}>
           <Icon name="arrows-out-cardinal" /></button>}
         {page.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="page-bin" aria-label="Move to bin" onClick={toBin}>
           <Icon name="trash" /></button></Tip>}
       </TopBar>
       <main id="main" className="page">
+        {page.id && <HistorySheet<PageRec> id={page.id} open={showHistory} onOpenChange={setHistory} before={() => saver.flush()}
+          onRestored={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); setGen((g) => g + 1); refreshOutline().catch(() => {}); }} />}
         {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
           onPicked={(icon) => setPage((p) => ({ ...p, icon }))} trigger={page.icon
             ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon"><Stone name={page.icon} /></button>
@@ -208,10 +216,10 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           </article>
         ) : (
           <div className="page-edit page-live">
-            <textarea ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
+            <textarea key={`t${gen}`} ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
             <Suspense fallback={<Reading body={page.body} />}>
-              <LiveEditor body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
+              <LiveEditor key={`b${gen}`} body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
             </Suspense>
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
           </div>

@@ -163,6 +163,10 @@ FAKE = r"""
       ...pages.filter((p) => p.pinned).map((p) => ({ kind: "page", id: p.id, title: p.title, icon: p.icon ?? null, where: "Work" }))] });
   let pn = 900, bn = 0;
   const bin = [];
+  // HORD-113: earlier versions, kept on every change of title or text (the real trigger keeps one per 10 minutes).
+  const versions = []; let vn = 0;
+  const keepVersion = (x, b) => { if ((b.title !== undefined && b.title !== x.title) || (b.body !== undefined && b.body !== x.body))
+    versions.push({ id: String(++vn), record_id: x.id, title: x.title, body: x.body ?? "", saved_at: "2026-12-0" + Math.min(9, vn) + "T10:00:00Z" }); };
   window.__HORD_TEST__ = { today: "%(today)s", api: async (action, b) => {
     calls.push({ action, ...b });
     await new Promise((r) => setTimeout(r, 20));
@@ -196,6 +200,15 @@ FAKE = r"""
       if (x.kind === "table") return { restored: "table", collection: "parked-actions" };
       if (x.kind === "row") { recs.push(...x.keep); return { restored: "row", id: x.keep[0].id, collection: "parked-actions" }; }
       pages.push(...x.keep); return { restored: "page", id: x.keep[0].id, collection: null };
+    }
+    if (action === "versions") return { id: b.id, versions: versions.filter((v) => v.record_id === b.id).reverse().map(({ body, ...v }) => ({ ...v, chars: body.length })) };
+    if (action === "version") { const v = versions.find((x) => x.id === b.version && x.record_id === b.id); if (!v) throw new Error("That version isn't kept any more."); return v; }
+    if (action === "restore_version") {
+      const v = versions.find((x) => x.id === b.version && x.record_id === b.id);
+      const x = pages.find((k) => k.id === b.id) || recs.find((k) => k.id === b.id);
+      versions.push({ id: String(++vn), record_id: x.id, title: x.title, body: x.body ?? "", saved_at: "2026-12-09T11:00:00Z" });
+      x.title = v.title || x.title; x.body = v.body;
+      return pages.includes(x) ? pageOut(x) : out(x);
     }
     if (action === "mentions") {
       const me = pages.find((x) => x.id === b.id) || recs.find((x) => x.id === b.id); const t = (me && me.title || "").toLowerCase();
@@ -351,6 +364,7 @@ FAKE = r"""
     }
     if (action === "update" && pages.find((x) => x.id === b.id)) {
       const pg = pages.find((x) => x.id === b.id);
+      keepVersion(pg, b);
       if (b.title !== undefined) pg.title = b.title;
       if (b.body !== undefined) pg.body = b.body;
       pg.updated_at = "%(today)sT12:00:00Z";
@@ -358,6 +372,7 @@ FAKE = r"""
     }
     if (action === "update") {
       const r = recs.find((x) => x.id === b.id);
+      keepVersion(r, b);
       if (b.title !== undefined) r.title = b.title;
       if (b.body !== undefined) r.body = b.body;
       for (const [k, v0] of Object.entries(b.properties || {})) {
@@ -1822,6 +1837,27 @@ def run():
             check(all(hidden) and page.locator("#reading").is_visible(), f"{label}: printing shows the page alone ({hidden})")
             page.screenshot(path=str(SHOTS / f"print-{w}.png"))
             page.emulate_media(media="screen")
+            # HORD-113: earlier versions. Writing keeps the text it replaced; Earlier versions reads one and puts it back.
+            page.click("#page-title")
+            page.keyboard.press("End")
+            page.keyboard.type(" (revised)")
+            page.locator("#page-title").blur()
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update' && (c.title || '').endsWith('(revised)'))")
+            page.click("#history-btn")
+            page.wait_for_selector("#history-list .hit")
+            page.locator("#history-list .hit").first.click()
+            page.wait_for_selector("#history-read")
+            check("Lessons from the course" in page.inner_text("#history-read") and "(revised)" not in page.inner_text("#history-read .history-title"),
+                  f"{label}: an earlier version shows as it was")
+            if w == 1280: page.screenshot(path=str(SHOTS / f"history-{w}.png"))
+            audit(page, f"{label} history")
+            page.click("#history-restore")
+            page.wait_for_selector("#history", state="detached")
+            page.wait_for_function("document.querySelector('#page-title').value === 'Lessons from the course'")
+            check(True, f"{label}: putting a version back brings back its title and text")
+            page.click("#toast-undo")
+            page.wait_for_function("document.querySelector('#page-title').value.endsWith('(revised)')")
+            check(True, f"{label}: Undo brings back the text the restore replaced")
             # HORD-116: a page reopens where it was left, on this device.
             page.set_viewport_size({"width": w, "height": 320})
             page.evaluate("window.scrollTo(0, 240)")

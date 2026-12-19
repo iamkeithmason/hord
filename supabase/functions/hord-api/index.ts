@@ -5,7 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { caller } from "../_shared/auth.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, binCollection, fillImages, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, mentionedIn, getCollection, getViews, importRecords, listCollections,
+  Actor, binCollection, fillImages, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, mentionedIn, listVersions, getVersion, restoreVersion, getCollection, getViews, importRecords, listCollections,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord, withLinks,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
@@ -43,6 +43,13 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   },
   // HORD-115: what names a page or row without linking it, asked for once the page is showing.
   mentions: async (b) => { const { record } = await fetchRecord(b.id); return { rows: await mentionedIn(record.id, record.title) }; },
+  // HORD-113: page history. versions lists, version reads one whole, restore_version puts it back.
+  versions: async (b) => listVersions(b.id),
+  version: async (b) => getVersion(b.id, b.version),
+  restore_version: async (b) => {
+    const out: any = await restoreVersion(b.id, b.version, APP);
+    return out.collection ? out : pageOut((await fetchRecord(b.id)).record);
+  },
   outline: async () => outline(),
   area: async (b) => areaIndex(b),
   home: async () => home(),
