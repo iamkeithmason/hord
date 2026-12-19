@@ -2,13 +2,23 @@
 // No database here, so it can be tested on its own (shelves_test.ts). home.ts reads the records and calls these.
 
 // The opening words of a body as plain text, for a card: headings are skipped, links keep their words, marks go.
+// List items are kept apart with " · " (critic round 2, Keith 19 Dec: "One point Another point" read as one sentence),
+// and a cut ends on a whole word with "…".
+const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
 export function excerpt(body: string, max = 140): string {
-  const plain = String(body ?? "").replace(/^#{1,6}\s.*$/gm, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]+/g, "").replace(/^[#>\-+]+\s*/gm, "")
-    .replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+  let plain = "", prevItem = false;
+  for (const raw of String(body ?? "").replace(/^#{1,6}\s.*$/gm, "").split("\n")) {
+    const item = ITEM.test(raw);
+    const line = raw.replace(ITEM, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]+/g, "")
+      .replace(/^[#>\-+]+\s*/, "").replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!line) continue;
+    if (plain) plain += (item || prevItem) && !(item && plain.endsWith(":")) ? " · " : " ";
+    plain += line;
+    prevItem = item;
+  }
   if (plain.length <= max) return plain;
   const cut = plain.lastIndexOf(" ", max);
-  return plain.slice(0, cut > max / 2 ? cut : max) + "…";
+  return plain.slice(0, cut > max / 2 ? cut : max).replace(/[\s·,;:–-]+$/, "") + "…";
 }
 
 // HORD-74: Kindle's share line ("I thought of you when I read this quote from "Book" by Author - ") goes, so a quote card

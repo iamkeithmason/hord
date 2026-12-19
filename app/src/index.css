@@ -625,7 +625,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 /* Pushes what follows to the far end of a row or the foot of a card. */
 .grow { flex: 1; }
 .shelf-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0 0 var(--sp-6); min-height: var(--tap); }
-.shelf-h h2 { font: var(--t-group); margin: 0; }
+.shelf-h h2 { font: var(--t-subtitle); margin: 0; } /* a step above the cards' titles (critic round 2, Keith 19 Dec) */
 .shelf-k { font: var(--t-caption); color: var(--mute); }
 .shelf-keep, .shelf-hide { min-height: var(--tap); padding: 0 var(--sp-6); border-radius: var(--r-sm); font: var(--t-caption); color: var(--ink); background: none; cursor: pointer; }
 .shelf-keep { border: 1px dashed var(--mute); }

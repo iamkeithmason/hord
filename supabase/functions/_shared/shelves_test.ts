@@ -4,6 +4,11 @@ import { cardText, excerpt, leadWithQuote, mentionTitle, namesIn, parseShelf, pi
 Deno.test("excerpt keeps link words and drops marks", () => {
   assertEquals(excerpt("## Heading\n\nSee [the gate](/r/x) and **this**."), "See the gate and this.");
   assertEquals(excerpt("one two three four five", 12), "one two…");
+  // List items stay apart, and a cut never ends on a separator (critic round 2, 19 Dec).
+  assertEquals(excerpt("A calm page.\n\n- One point\n- Another point\n\n> A quote"), "A calm page. · One point · Another point · A quote");
+  assertEquals(excerpt("Bring:\n1. Rope\n2. Tea"), "Bring: Rope · Tea");
+  assertEquals(excerpt("- [ ] Ring Sam\n- [x] Pay"), "Ring Sam · Pay");
+  assertEquals(excerpt("- alpha beta\n- gamma", 13), "alpha beta…");
 });
 
 Deno.test("namesIn finds runs of capitalised words, not sentence openers", () => {
