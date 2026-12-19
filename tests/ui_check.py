@@ -408,7 +408,23 @@ FAKE = r"""
     }
     if (action === "home" || action === "shelf") {
       const where = (p) => areas.find((a) => a.slug === p.area).name;
-      const pageItem = (p) => ({ kind: "page", id: p.id, title: p.title, excerpt: p.body.replace(/^#{1,6}\s.*$/gm, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]+/g, "").replace(/^[#>\-+]+\s*/gm, "").replace(/[|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80), where: where(p), icon: p.icon ?? null, updated_at: p.updated_at });
+      // Mirrors excerpt() in supabase/functions/_shared/shelves.ts: list items kept apart with " · ", cut on a whole word.
+      const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
+      const excerptOf = (body, max) => {
+        let plain = "", prevItem = false;
+        for (const raw of String(body ?? "").replace(/^#{1,6}\s.*$/gm, "").split("\n")) {
+          const item = ITEM.test(raw);
+          const line = raw.replace(ITEM, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]+/g, "")
+            .replace(/^[#>\-+]+\s*/, "").replace(/[|]+/g, " ").replace(/\s+/g, " ").trim();
+          if (!line) continue;
+          if (plain) plain += (item || prevItem) && !(item && plain.endsWith(":")) ? " · " : " ";
+          plain += line; prevItem = item;
+        }
+        if (plain.length <= max) return plain;
+        const cut = plain.lastIndexOf(" ", max);
+        return plain.slice(0, cut > max / 2 ? cut : max).replace(/[\s·,;:–-]+$/, "") + "…";
+      };
+      const pageItem = (p) => ({ kind: "page", id: p.id, title: p.title, excerpt: excerptOf(p.body, 80), where: where(p), icon: p.icon ?? null, updated_at: p.updated_at });
       const table = { kind: "table", id: "parked-actions", title: "Parked actions", excerpt: "", where: null, icon: "push-pin", updated_at: "%(today)sT09:00:00Z",
         rows: recs.length, new_today: 1, row_titles: recs.slice(0, 4).map((r) => r.title) };
       const live = pages.filter((p) => p.area !== "scratch");
@@ -884,6 +900,10 @@ def run():
                 rrow = page.locator("#recent .rc[data-kind=row]").first
                 check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and rrow.locator(".rc-k").inner_text().strip() == "Parked actions"
                       and rrow.locator(".rc-m").inner_text() == "Edited today", f"{label}: Recent says what changed and when, and shows a row under its table")
+                ex = page.locator("#recent .rc[data-kind=page]", has_text="Lessons from the course").locator(".rc-x").inner_text()
+                check(" · " in ex and not ex.rstrip("…").endswith(("·", " ")), f"{label}: Recent's excerpt keeps list items apart and ends on a whole word ({ex!r})")
+                hs = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('#parked .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#parked .item-card .tt')).fontSize)]")
+                check(hs[0] > hs[1], f"{label}: a shelf's heading outranks its cards' titles ({hs})")
                 check(page.locator("#recent .rc-rows").count() == 0 and page.locator("#recent .rc[data-kind=table] .rc-x").count() == 0,
                       f"{label}: a table's card carries no list of rows (HORD-95)")
                 check(page.locator("#home-areas .area-card .stone").count() == 0, f"{label}: an area's gem is its mark, with no line icon on its card")
