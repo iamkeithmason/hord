@@ -24,7 +24,7 @@ import { MoveSheet } from "@/components/MoveSheet";
 import { mdImg } from "@/components/Md";
 import { MentionedIn } from "@/components/MentionedIn";
 import { ImageInsert } from "@/components/ImageInsert";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { fileName, saveFile, toMarkdown } from "@/lib/export";
 import { HistorySheet } from "@/components/HistorySheet";
 
@@ -183,24 +183,23 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
         {!offline && <ImageInsert compact opener={picture} put={(src, alt) => insert.current?.(src, alt)} />}
         {page.id && <button type="button" className="icon-btn" aria-label={page.pinned ? "Unpin" : "Pin to home"} aria-pressed={!!page.pinned} onClick={togglePin}>
           {page.pinned ? <PinnedIcon /> : <Icon name="push-pin" />}</button>}
-        {/* HORD-114: take the page away as a Markdown file, or print it (and save as PDF) in Hord's type. */}
+        {/* Critic loop round 1 (19 Dec): Image and pin stay in the bar; downloading, history, moving and the bin share
+            one menu (HORD-114's Markdown and print included), so the bar reads as a few tools, not a row of glyphs. */}
         {page.id && <DropdownMenu>
-          <Tip label="Download or print"><DropdownMenuTrigger asChild>
-            <button type="button" className="icon-btn" id="export-btn" aria-label="Download or print"><Icon name="download-simple" /></button>
+          <Tip label="More"><DropdownMenuTrigger asChild>
+            <button type="button" className="icon-btn" id="bar-more" aria-label="More for this page"><Icon name="dots-three" /></button>
           </DropdownMenuTrigger></Tip>
-          <DropdownMenuContent align="end" id="export-menu">
+          <DropdownMenuContent align="end" id="bar-more-menu">
             <DropdownMenuItem id="export-md" onSelect={async () => { await saver.flush(); const p = state.current.page; saveFile(fileName(p.title, "md"), toMarkdown(p.title, p.body, location.origin)); }}>
               <Icon name="file-text" />Download as Markdown</DropdownMenuItem>
             <DropdownMenuItem id="export-pdf" onSelect={async () => { await saver.flush(); setTimeout(() => window.print(), 50); }}>
               <Icon name="printer" />Print or save as PDF</DropdownMenuItem>
+            <DropdownMenuItem id="history-btn" onSelect={() => setHistory(true)}><Icon name="clock-counter-clockwise" />Earlier versions</DropdownMenuItem>
+            <DropdownMenuItem id="move-btn" onSelect={() => setMoving(true)}><Icon name="arrows-out-cardinal" />Move</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem id="page-bin" onSelect={toBin}><Icon name="trash" />Move to bin</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>}
-        {page.id && <Tip label="Earlier versions"><button type="button" className="icon-btn" id="history-btn" aria-label="Earlier versions" onClick={() => setHistory(true)}>
-          <Icon name="clock-counter-clockwise" /></button></Tip>}
-        {page.id && <button type="button" className="icon-btn" id="move-btn" aria-label="Move" onClick={() => setMoving(true)}>
-          <Icon name="arrows-out-cardinal" /></button>}
-        {page.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="page-bin" aria-label="Move to bin" onClick={toBin}>
-          <Icon name="trash" /></button></Tip>}
       </TopBar>
       <main id="main" className="page">
         {page.id && <HistorySheet<PageRec> id={page.id} open={showHistory} onOpenChange={setHistory} before={() => saver.flush()}

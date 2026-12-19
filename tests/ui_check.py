@@ -408,7 +408,7 @@ FAKE = r"""
     }
     if (action === "home" || action === "shelf") {
       const where = (p) => areas.find((a) => a.slug === p.area).name;
-      const pageItem = (p) => ({ kind: "page", id: p.id, title: p.title, excerpt: p.body.replace(/[#*>|\[\]()-]/g, "").slice(0, 80), where: where(p), icon: p.icon ?? null, updated_at: p.updated_at });
+      const pageItem = (p) => ({ kind: "page", id: p.id, title: p.title, excerpt: p.body.replace(/^#{1,6}\s.*$/gm, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]+/g, "").replace(/^[#>\-+]+\s*/gm, "").replace(/[|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80), where: where(p), icon: p.icon ?? null, updated_at: p.updated_at });
       const table = { kind: "table", id: "parked-actions", title: "Parked actions", excerpt: "", where: null, icon: "push-pin", updated_at: "%(today)sT09:00:00Z",
         rows: recs.length, new_today: 1, row_titles: recs.slice(0, 4).map((r) => r.title) };
       const live = pages.filter((p) => p.area !== "scratch");
@@ -543,6 +543,12 @@ def run():
                 sw = page.evaluate("(() => { const g = document.querySelector('.grid-wrap'); return [g.scrollWidth, g.clientWidth]; })()")
                 check((sw[0] > sw[1]) == (w < 900), f"{label}: table {'swipes sideways' if w < 900 else 'fits without swiping'} {sw}")
                 if w < 900:
+                    # Critic loop round 1 (19 Dec): the name is never cut short, and the title column ends in a hairline.
+                    nm = page.eval_on_selector("#col-name", "e => [e.scrollWidth, e.clientWidth, getComputedStyle(e).whiteSpace]")
+                    check(nm[0] <= nm[1] and nm[2] == "normal", f"{label}: the table's name wraps rather than cuts ({nm})")
+                    edge = page.eval_on_selector("main .tr.row .td.t", "e => getComputedStyle(e).boxShadow")
+                    check(edge != "none", f"{label}: the title column ends in a hairline ({edge})")
+                if w < 900:
                     # The right edge fades while columns wait off screen, and clears at the last one (jury, 10 Dec).
                     more = page.evaluate("document.querySelector('.grid-wrap').hasAttribute('data-more')")
                     page.evaluate("(() => { const g = document.querySelector('.grid-wrap'); g.scrollLeft = g.scrollWidth; })()")
@@ -592,7 +598,7 @@ def run():
                     page.wait_for_function(f"document.querySelectorAll('main .tr.row').length === {before}")
                     # The title's icon buttons and the view tools share one size and one right edge.
                     rows = page.evaluate("""(() => { const r = (sel) => [...document.querySelectorAll(sel)].map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.right)]; });
-                      return [r('#pin-btn, #move-btn, #table-bin'), r('.views .view-tool:not(.chips-tool.set)'), r('#table-new-more')]; })()""")
+                      return [r('#pin-btn, #bar-more'), r('.views .view-tool:not(.chips-tool.set)'), r('#table-new-more')]; })()""")
                     # HORD-89: the toolbar now ends in New, which shares the title icons' right edge.
                     check(rows[0] and rows[1] and rows[2] and rows[0][-1][1] == rows[2][-1][1] and {w for w, _ in rows[0] + rows[1]} == {rows[0][0][0]}, f"{label}: the two rows of icons line up ({rows})")
                 if w == 1280 and scheme == "light":
@@ -1109,7 +1115,7 @@ def run():
                     page.wait_for_selector("#reading img.md-img")
                     check(True, f"{label}: back on the page, it shows as written")
                     # Move the new page to another area; the trail follows.
-                    page.click("#move-btn")
+                    page.click("#bar-more"); page.click("#move-btn")
                     page.locator("#move .hit", has_text="Lurûn").click()
                     page.wait_for_selector("#area-switch:has-text('Lurûn')", state="attached")
                     mv = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "move"]
@@ -1122,7 +1128,7 @@ def run():
                     page.wait_for_selector("#pin-btn[aria-pressed=false]")
                     pins = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "pin"]
                     check(pins and pins[-1] == {"action": "pin", "id": "parked-actions", "pinned": False}, f"{label}: a table unpins from its top bar")
-                    page.click("#move-btn")
+                    page.click("#bar-more"); page.click("#move-btn")
                     check(page.locator("#move .hit", has_text="Outside the areas").is_disabled(), f"{label}: a table's move sheet marks where it is now")
                     page.keyboard.press("Escape")
                 check(not errors, f"{label}: no script errors {errors[:2]}")
@@ -1836,7 +1842,7 @@ def run():
             page.wait_for_selector("#reading.live-body")
             check(page.locator("#edit-btn").count() == 0, f"{label}: every page is written in place now, not only Scratch")
             # HORD-114: a page goes out as Markdown, its name the heading and its links full addresses; or prints alone.
-            page.click("#export-btn")
+            page.click("#bar-more")
             with page.expect_download() as dl:
                 page.click("#export-md")
             d = dl.value
@@ -1854,7 +1860,7 @@ def run():
             page.keyboard.type(" (revised)")
             page.locator("#page-title").blur()
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update' && (c.title || '').endsWith('(revised)'))")
-            page.click("#history-btn")
+            page.click("#bar-more"); page.click("#history-btn")
             page.wait_for_selector("#history-list .hit")
             page.locator("#history-list .hit").first.click()
             page.wait_for_selector("#history-read")
@@ -1974,6 +1980,10 @@ def run():
             check(True, f"{label}: a factor edits where it sits")
             audit(page, f"{label}")
             page.screenshot(path=str(SHOTS / f"row-panel-{w}.png"))
+            # Critic loop round 1 (19 Dec): with a row open, its bin is the only bin in sight, and the chips keep one line.
+            check(page.locator("#table-bin").count() == 0 and page.locator("#row-bin").is_visible(), f"{label}: one bin in sight with a row open")
+            tops = page.eval_on_selector_all(".chips > *", "els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().top)))]")
+            check(len(tops) <= 1, f"{label}: the chips keep one line beside the open row ({tops})")
             # HORD-103: the panel's left edge drags it wider, up to 60% of the window; the width is kept; a double-click resets it.
             pw = lambda: page.locator(".side-col").bounding_box()["width"]
             before = pw()
@@ -2679,8 +2689,8 @@ def run():
             check(any(c["action"] == "restore" for c in page.evaluate("window.__HORD_CALLS__")), f"{label}: Restore brings a row back from the bin")
             # A page goes with the pages inside it, and the bin brings it back.
             page.goto(base + "/r/" + "00000000-0000-4000-9000-000000000001")
-            page.wait_for_selector("#page-bin")
-            page.click("#page-bin")
+            page.wait_for_selector("#bar-more")
+            page.click("#bar-more"); page.click("#page-bin")
             page.wait_for_selector("#toast:has-text('Moved Lessons from the course and 1 page inside it to the bin.')")
             check(page.evaluate("location.pathname") == "/a/work", f"{label}: a binned page leaves for its area ({page.evaluate('location.pathname')})")
             page.click("#toast-undo")
@@ -2689,16 +2699,16 @@ def run():
             # A table asks first, beside its button.
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
-            page.click("#table-bin")
+            page.click("#bar-more"); page.click("#table-bin")
             page.wait_for_selector("#table-bin-ask")
-            ask, btn = page.locator("#table-bin-ask").bounding_box(), page.locator("#table-bin").bounding_box()
+            ask, btn = page.locator("#table-bin-ask").bounding_box(), page.locator("#bar-more").bounding_box()
             check("Move Parked actions to the bin" in page.inner_text("#table-bin-ask") and abs(ask["y"] - (btn["y"] + btn["height"])) < 16,
                   f"{label}: a table asks first, beside its button")
             audit(page, f"{label} ask")
             page.click("#table-bin-no")
             page.wait_for_selector("#table-bin-ask", state="detached")
             check(not any(c["action"] == "delete" and c.get("collection") for c in page.evaluate("window.__HORD_CALLS__")), f"{label}: Keep it leaves the table alone")
-            page.click("#table-bin"); page.click("#table-bin-yes")
+            page.click("#bar-more"); page.click("#table-bin"); page.click("#table-bin-yes")
             page.wait_for_selector("#toast:has-text('Moved Parked actions to the bin.')")
             check(page.evaluate("location.pathname") == "/", f"{label}: a binned table leaves for its area or home")
             page.click("#toast-undo")
@@ -2917,11 +2927,11 @@ def run():
         page.keyboard.press("Escape")
         page.wait_for_selector("#cell-pick", state="detached")
         # HORD-44: one glyph size across the bar and the view tools; icon buttons name themselves on hover.
-        sizes = page.eval_on_selector_all("#pin-btn svg, #move-btn svg, #props-btn svg, #view-add svg, #view-edit svg", "els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().width)))]")
+        sizes = page.eval_on_selector_all("#pin-btn svg, #bar-more svg, #props-btn svg, #view-add svg, #view-edit svg", "els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().width)))]")
         check(len(sizes) == 1, f"{label}: header and view tools share one icon size ({sizes})")
-        page.hover("#move-btn")
+        page.hover("#bar-more")
         page.wait_for_selector(".tip", timeout=3000)
-        check("Move to an area" in page.locator(".tip").first.inner_text(), f"{label}: an icon button shows a tooltip on hover")
+        check("More" in page.locator(".tip").first.inner_text(), f"{label}: an icon button shows a tooltip on hover")
         page.mouse.move(5, 500)
         # HORD-41: title, tabs and table share one left edge, and a table runs wider than 1180px on a wide screen.
         edges = page.evaluate("(() => ['.title-h', '#views', '#view-chips', '.th'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)))()")
