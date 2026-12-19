@@ -1,5 +1,6 @@
 // 26 weeks of an area's activity, one square a day, Monday at the top (HORD-26, frame J). The squares stretch to fill
-// their card (Keith, 9 Dec). Ink at four strengths; no gold, which is spent elsewhere.
+// their card (Keith, 9 Dec). The area's gem colour at four strengths
+// (Keith, 19 Dec); no gold, which is spent elsewhere.
 import { dayNum, londonToday, ymd } from "@/lib/dates";
 
 const WEEKS = 26;
