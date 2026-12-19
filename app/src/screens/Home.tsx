@@ -81,46 +81,51 @@ export function Home() {
   return (
     <>
       <TopBar />
-      <main id="main" className="home">
-        <form role="search" className="searchbox" onSubmit={(e) => e.preventDefault()}>
-          <Icon name="magnifying-glass" />
-          <input ref={input} id="search" type="search" className="field" placeholder="Search every area, page and table" aria-label="Search everything"
-            autoComplete="off" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} />
-        </form>
-        {hits !== null ? (
-          <section aria-label="Found" className="found">
-            {hits.length ? <ul className="list" id="hits">{hits.map((h) => {
-              const p = placeOf(h);
-              return <li key={h.id}><A className="hit" href={`/r/${h.id}`}><Stone name={p.icon} /><span className="tx"><span className="t">{h.title}</span>{h.snippet && <span className="w snip">{marked(h.snippet, q)}</span>}<span className="w">{p.where}</span></span></A></li>;
-            })}</ul> : <p className="empty">Nothing kept matches that yet.</p>}
-          </section>
-        ) : (
-          ready && <div className="home-body">
-            <section aria-label="Areas">
-              <ul className="area-cards" id="home-areas">
-                {areas.map((a, i) => {
-                  const info = data?.areas.find((x) => x.slug === a.slug);
-                  const pages = info?.pages ?? a.pages.length, tables = info?.tables ?? a.collections.length;
-                  return (
-                    <li key={a.slug}><A className="area-card" href={`/a/${a.slug}`} data-tint={GEM_TINTS[i % GEM_TINTS.length]}>
-                      <span className="ac-tx">
-                        <span className="ac-name">{a.name}</span>
-                        {info?.summary ? <span className="ac-sum">{info.summary}</span> : null}
-                        <span className="grow" aria-hidden="true" />
-                        <span className="ac-meta"><span className="ac-no">{String(i + 1).padStart(2, "0")} · </span>{count(tables, "table")} · {count(pages, "page")}</span>
-                      </span>
-                      <CutMark index={i} className="ac-cut" tint={GEM_TINTS[i % GEM_TINTS.length]} />
-                    </A></li>
-                  );
-                })}
-                <li><NewArea /></li>
-              </ul>
+      <main id="main" className="home" data-finding={hits !== null ? "" : undefined}>
+        {/* Keith's Figma home (19 Dec): the search and the areas make one column, on the left on a computer. */}
+        <div className="home-side">
+          <form role="search" className="searchbox" onSubmit={(e) => e.preventDefault()}>
+            <Icon name="magnifying-glass" />
+            <input ref={input} id="search" type="search" className="field" placeholder="Search every area, page and table" aria-label="Search everything"
+              autoComplete="off" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} />
+          </form>
+          {ready && <section aria-label="Areas">
+            <ul className="area-cards" id="home-areas">
+              {areas.map((a, i) => {
+                const info = data?.areas.find((x) => x.slug === a.slug);
+                const pages = info?.pages ?? a.pages.length, tables = info?.tables ?? a.collections.length;
+                return (
+                  <li key={a.slug}><A className="area-card" href={`/a/${a.slug}`} data-tint={GEM_TINTS[i % GEM_TINTS.length]}>
+                    <span className="ac-tx">
+                      <span className="ac-name">{a.name}</span>
+                      {info?.summary ? <span className="ac-sum">{info.summary}</span> : null}
+                      <span className="grow" aria-hidden="true" />
+                      <span className="ac-meta"><span className="ac-no">{String(i + 1).padStart(2, "0")} · </span>{count(tables, "table")} · {count(pages, "page")}</span>
+                    </span>
+                    <CutMark index={i} className="ac-cut" tint={GEM_TINTS[i % GEM_TINTS.length]} />
+                  </A></li>
+                );
+              })}
+              <li><NewArea /></li>
+            </ul>
+          </section>}
+        </div>
+        <div className="home-main">
+          {hits !== null ? (
+            <section aria-label="Found" className="found">
+              {hits.length ? <ul className="list" id="hits">{hits.map((h) => {
+                const p = placeOf(h);
+                return <li key={h.id}><A className="hit" href={`/r/${h.id}`}><Stone name={p.icon} /><span className="tx"><span className="t">{h.title}</span>{h.snippet && <span className="w snip">{marked(h.snippet, q)}</span>}<span className="w">{p.where}</span></span></A></li>;
+              })}</ul> : <p className="empty">Nothing kept matches that yet.</p>}
             </section>
-            {parkedTable && parked && <Parked name={parkedTable.name} rows={parked.rows} total={parked.total} />}
-            {data && data.recent.length > 0 && <Recent items={data.recent} slugs={slugs} names={Object.fromEntries(areas.map((a) => [a.slug, a.name]))} />}
-            {shelves.map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
-          </div>
-        )}
+          ) : (
+            ready && <>
+              {parkedTable && parked && <Parked name={parkedTable.name} rows={parked.rows} total={parked.total} />}
+              {data && data.recent.length > 0 && <Recent items={data.recent} slugs={slugs} names={Object.fromEntries(areas.map((a) => [a.slug, a.name]))} />}
+              {shelves.map((s) => <ShelfRow key={s.key} shelf={s} onAnswered={load} />)}
+            </>
+          )}
+        </div>
       </main>
     </>
   );
