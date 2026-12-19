@@ -5,6 +5,7 @@ import {
   Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, rollupValue, sameProps, SortKey, Target,
   validateProps,
 } from "./model.ts";
+import { evalFormula, parseFormula, type Value } from "./formula.ts";
 import { imageForLink, linkAndImageKeys } from "./linkimage.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
@@ -45,6 +46,9 @@ export async function getViews(collectionId: string) {
 // A standalone page has no collection: it carries its area instead, and no properties.
 export function recordOut(r: any, c: Collection | null, fields?: string[]) {
   const props: Record<string, unknown> = {};
+  // A formula asked for needs the columns it reads, asked for or not: work them all out, then keep what was asked.
+  const want = fields;
+  if (fields && c?.schema.some((p) => p.type === "formula" && want!.includes(p.key))) fields = undefined;
   for (const p of c?.schema ?? []) {
     if (fields && !fields.includes(p.key) && p.type !== "title") continue;
     if (p.type === "title") continue;
@@ -55,8 +59,11 @@ export function recordOut(r: any, c: Collection | null, fields?: string[]) {
     // HORD-61: linked rows as { id, title } once withLinks has looked them up; a rollup as withLinks worked it out.
     else if (p.type === "relation") { const v = r._links?.[p.key] ?? r.props?.[p.key]; if (Array.isArray(v) && v.length) props[p.name] = v; }
     else if (p.type === "rollup") { const v = r._rollups?.[p.key]; if (v !== undefined && v !== null) props[p.name] = v; }
+    else if (p.type === "formula") continue;
     else if (r.props?.[p.key] !== undefined && r.props?.[p.key] !== null) props[p.name] = r.props[p.key];
   }
+  if (c) workFormulas(c.schema, props, r.title, want);
+  if (want && !fields) for (const p of c?.schema ?? []) if (!want.includes(p.key)) delete props[p.name];
   return {
     id: r.id,
     collection: c?.slug ?? null,
@@ -66,6 +73,40 @@ export function recordOut(r: any, c: Collection | null, fields?: string[]) {
     ...(r.body !== undefined ? { body: r.body } : {}),
     link: `${APP_URL}/r/${r.id}`,
   };
+}
+
+// HORD-105: formula columns, worked out from the row's values as callers see them (a relation as its titles). A formula
+// may read another; one that reads itself, round about, gives nothing.
+const trees = new Map<string, ReturnType<typeof parseFormula> | null>();
+function treeOf(src: string) {
+  if (!trees.has(src)) { try { trees.set(src, parseFormula(src)); } catch { trees.set(src, null); } }
+  return trees.get(src) ?? null;
+}
+function workFormulas(schema: PropDef[], props: Record<string, unknown>, title: string, fields?: string[]) {
+  const fs = schema.filter((p) => p.type === "formula" && p.formula);
+  if (!fs.length) return;
+  const done = new Map<string, Value>(), busy = new Set<string>();
+  const plain = (v: unknown): Value => Array.isArray(v) ? v.map((x: any) => (x && typeof x === "object" && "title" in x ? x.title : x)) as Value
+    : (v === undefined ? null : v as Value);
+  const get = (name: string): Value => {
+    const want = fold(name);
+    const p = schema.find((x) => fold(x.name) === want);
+    if (!p) return null;
+    if (p.type === "title") return title;
+    if (p.type !== "formula") return plain(props[p.name]);
+    if (done.has(p.key)) return done.get(p.key)!;
+    if (busy.has(p.key)) return null;
+    busy.add(p.key);
+    const t = treeOf(p.formula ?? "");
+    const v = t ? evalFormula(t, get) : null;
+    busy.delete(p.key); done.set(p.key, v);
+    return v;
+  };
+  for (const p of fs) {
+    if (fields && !fields.includes(p.key)) continue;
+    const v = get(p.name);
+    if (v !== null && v !== "") props[p.name] = v;
+  }
 }
 
 // ---------- Relations and rollups (HORD-61) ----------

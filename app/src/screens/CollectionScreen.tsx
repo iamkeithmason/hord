@@ -30,7 +30,7 @@ import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { CellPeek } from "@/components/CellPeek";
 import { ViewChips } from "@/components/ViewChips";
 import { LinkChips, links } from "@/components/RelationPicker";
-import { calcChoice, calcValue, rollupText } from "@/lib/calc";
+import { calcChoice, calcValue, formulaText, rollupText } from "@/lib/calc";
 import { download, toCsv } from "@/lib/csv";
 import { moveBefore, reorder } from "@/lib/order";
 import { useWide } from "@/lib/wide";
@@ -58,6 +58,7 @@ function cellText(rec: Rec, p: PropDef): { text: string; over?: boolean } {
   if (p.type === "url") { try { return { text: new URL(v).hostname }; } catch { return { text: v }; } }
   if (p.type === "relation") return { text: links(v).map((l) => l.title).join(", ") };
   if (p.type === "rollup") return { text: rollupText(p, v) };
+  if (p.type === "formula") return { text: formulaText(v) };
   if (Array.isArray(v)) return { text: v.join(", ") };
   if (p.type === "checkbox") return { text: v === true ? "Ticked" : "" };
   return { text: mentionsToPlain(String(v)) };
@@ -71,6 +72,7 @@ function exportText(rec: Rec, p: PropDef): string {
   if (p.type === "checkbox") return v === true ? "Yes" : "No";
   if (p.type === "relation") return links(v).map((l) => l.title).join(", ");
   if (p.type === "rollup") return rollupText(p, v);
+  if (p.type === "formula") return formulaText(v);
   if (Array.isArray(v)) return v.join(", ");
   return String(v);
 }

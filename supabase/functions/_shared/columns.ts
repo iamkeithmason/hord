@@ -5,6 +5,7 @@ import {
   planMove, rollupCalcs, ROLLUP_SOURCES, validateProps,
 } from "./model.ts";
 import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, recordOut, sql } from "./store.ts";
+import { formulaProps, renameInFormula } from "./formula.ts";
 
 // Keith shapes a table's columns from its header: add (optionally beside another), rename, hide and show again.
 // Hiding belongs to one view, as in Notion; the column and its values stay. A new column joins every view that lists its columns.
@@ -16,7 +17,7 @@ export async function editColumn(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
   to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null; icon?: string | null;
-  both?: boolean; back_name?: string; via?: string; prop?: string;
+  both?: boolean; back_name?: string; via?: string; prop?: string; formula?: string;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -86,6 +87,28 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, back: { collection: target.slug, column: back } };
   }
 
+  // HORD-105: a formula column, worked out from the row's other columns each time it's read.
+  if (args.op === "add" && args.type === "formula") {
+    const name = cleanName(args.name);
+    if (schema.some((p) => fold(p.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
+    const def: PropDef = { key: newKey(name, schema), name, type: "formula", formula: checkFormula(schema, args.formula, name) };
+    const at = args.beside ? schema.findIndex((p) => p.key === args.beside) : -1;
+    schema.splice(at < 0 ? schema.length : args.side === "left" ? at : at + 1, 0, def);
+    await saveSchema(c, schema);
+    await addToViews(views, def.key, args);
+    await logEvent(who, "column_add", null, c.id, { key: def.key, type: "formula" });
+    return { collection: c.slug, column: def };
+  }
+  if (args.op === "formula") {
+    const p = find(args.key);
+    if (p.type !== "formula") throw new HordError(`${p.name} isn't a formula column.`);
+    const def: PropDef = { ...p, formula: checkFormula(schema, args.formula, p.name) };
+    schema[schema.indexOf(p)] = def;
+    await saveSchema(c, schema);
+    await logEvent(who, "column_formula", null, c.id, { key: p.key });
+    return { collection: c.slug, column: def };
+  }
+
   // A rollup's calculation changed from its column menu.
   if (args.op === "rollup") {
     const p = find(args.key);
@@ -137,6 +160,8 @@ export async function editColumn(args: {
     if (schema.some((x) => x !== p && fold(x.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
     const i = schema.indexOf(p);
     schema[i] = { ...p, name };
+    // Formulas name the columns they read, so they follow a rename (HORD-105).
+    for (const [j, x] of schema.entries()) if (x.type === "formula" && x.formula) schema[j] = { ...x, formula: renameInFormula(x.formula, p.name, name) };
     await saveSchema(c, schema);
     await logEvent(who, "column_rename", null, c.id, { key: p.key, from: p.name, to: name });
     return { collection: c.slug, column: schema[i] };
@@ -374,7 +399,7 @@ export async function editColumn(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, describe, icon, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
+  throw new HordError("op is add, rename, describe, icon, formula, infobox, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
 }
 
 // A new column joins every view that lists its columns, beside the column it was added from where there is one.
@@ -387,6 +412,26 @@ async function addToViews(views: any[], key: string, args: { beside?: string; si
     next.splice(i < 0 ? next.length : args.side === "left" ? i : i + 1, 0, key);
     await saveViewColumns(v.id, next);
   }
+}
+
+// A formula that parses, names only columns this table has, and doesn't come back round to itself.
+function checkFormula(schema: PropDef[], src: unknown, self: string): string {
+  const text = String(src ?? "").trim();
+  const names = formulaProps(text);
+  for (const n of names) {
+    if (fold(n) === fold(self)) throw new HordError("A formula can't read its own column.");
+    if (!schema.some((p) => fold(p.name) === fold(n))) throw new HordError(`The formula reads "${n}", and this table has no column called that.`);
+  }
+  const reads = (name: string, seen: Set<string>): boolean => {
+    const p = schema.find((x) => fold(x.name) === fold(name));
+    if (!p || p.type !== "formula" || !p.formula) return false;
+    if (fold(p.name) === fold(self)) return true;
+    if (seen.has(p.key)) return false;
+    seen.add(p.key);
+    return formulaProps(p.formula).some((n) => reads(n, seen));
+  };
+  if (names.some((n) => reads(n, new Set()))) throw new HordError("The formula reads a formula that reads this one, so neither could be worked out.");
+  return text;
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {

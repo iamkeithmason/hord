@@ -85,3 +85,12 @@ export function rollupText(p: PropDef, v: unknown): string {
   return typeof v === "number" ? num(v) : String(v);
 }
 export const ROLLUP_SHOW: CalcChoice = { id: "show", label: "Show values", short: "Values" };
+
+// A formula's value as text (HORD-105): numbers to at most four places, yes or no for a test, a list joined.
+export function formulaText(v: unknown): string {
+  if (v === undefined || v === null || v === "") return "";
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (typeof v === "number") return Number.isFinite(v) ? String(Math.round(v * 10000) / 10000) : "";
+  if (Array.isArray(v)) return v.map(formulaText).filter(Boolean).join(", ");
+  return String(v);
+}
