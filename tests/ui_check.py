@@ -554,9 +554,48 @@ ALIGN = r"""async () => {
   return { bad, n };
 }"""
 
+# Nested corners (Keith, 19 Dec): a rounded thing set near a rounded parent's corner takes the parent's radius less its inset
+# (outer = inner + gap: a tile 12 px in from a 16 px corner is 4 px), so the two curves run parallel. The parent is the nearest
+# ancestor that draws a rounded box (a fill, a border or a shadow); a child is checked at a corner it shares with that box,
+# that is, one closer to both of its edges than the box's radius. Pills and circles (radius half their height) and a child
+# flush with an edge its parent clips are exempt. Within 1.5 px; where the inset is the radius or more, the child may be square.
+CORNERS = r"""() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && r.bottom > 0 && r.top < innerHeight * 3; };
+  const rad = (s, k) => parseFloat(s[k]) || 0;
+  const drawn = (s) => (s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent") || parseFloat(s.borderTopWidth) > 0 || parseFloat(s.borderLeftWidth) > 0 || s.boxShadow !== "none";
+  const path = (e) => { const p = []; for (let i = 0; i < 2 && e; i++, e = e.parentElement) p.unshift(e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "")); return p.join(">"); };
+  const corners = [["borderTopLeftRadius", "left", "top"], ["borderTopRightRadius", "right", "top"], ["borderBottomLeftRadius", "left", "bottom"], ["borderBottomRightRadius", "right", "bottom"]];
+  const bad = []; let n = 0;
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.parentElement.closest("svg") || el.closest(".reading, .live-body") || !vis(el)) continue;
+    const s = getComputedStyle(el), r = el.getBoundingClientRect();
+    if (!drawn(s) || !corners.some(([k]) => rad(s, k) > 0)) continue;
+    let par = el.parentElement, clipped = false;
+    while (par && par !== document.body) {
+      const ps = getComputedStyle(par);
+      if (ps.overflow !== "visible" && corners.some(([k]) => rad(ps, k) > 0)) clipped = true;
+      if (corners.some(([k]) => rad(ps, k) > 0) && drawn(ps)) break;
+      par = par.parentElement;
+    }
+    if (!par || par === document.body) continue;
+    const ps = getComputedStyle(par), pr = par.getBoundingClientRect();
+    for (const [k, x, y] of corners) {
+      const R = rad(ps, k), cr = rad(s, k);
+      if (!R || cr >= Math.min(r.width, r.height) / 2 - 0.5) continue;
+      const dx = Math.abs(r[x] - pr[x]), dy = Math.abs(r[y] - pr[y]);
+      if (dx > R - 1 || dy > R - 1 || (clipped && Math.min(dx, dy) < 1)) continue; // less than a pixel of curve left to match
+      const inset = Math.max(dx, dy), want = R - inset; n++;
+      if (Math.abs(cr - want) > 1.5) bad.push({ where: path(el), in: path(par), corner: k.replace("border", "").replace("Radius", ""), r: cr, parent: R, inset: Math.round(inset), want: Math.round(want) });
+    }
+  }
+  return { bad, n };
+}"""
+
 def audit(page, label):
     a = page.evaluate(AUDIT)
     al = page.evaluate(ALIGN)
+    co = page.evaluate(CORNERS)
+    check(not co["bad"], f"{label}: nested corners run parallel, outer = inner + inset ({co['n']} checked) {co['bad'][:3]}")
     check(not al["bad"], f"{label}: icons centre on their text's capitals ({al['n']} checked) {al['bad'][:3]}")
     check(a["overflow"] <= 0, f"{label}: no sideways scroll ({a['overflow']} px over)")
     check(not a["small"], f"{label}: tap targets 44 px on touch, 24 px with a mouse {a['small'][:5]}")
@@ -884,7 +923,7 @@ def run():
                 tints = page.eval_on_selector_all("#home-areas .area-card .cut", "els => els.map(e => [getComputedStyle(e).backgroundColor, getComputedStyle(e).stroke])")
                 check(len({t[0] for t in tints}) == 3 and len({t[1] for t in tints}) == 3 and all(t[0] != "rgba(0, 0, 0, 0)" and t[1] != t[0] for t in tints), f"{label}: each area's gem sits on its own tint, engraved in a deeper tone ({tints})")
                 metas = page.eval_on_selector_all("#home-areas .ac-meta", "els => els.map((e) => e.innerText)")
-                check(metas[0] == ("no tables · 2 pages" if w < 600 else "01 · no tables · 2 pages"), f"{label}: an area shows its table and page counts ({metas[0]!r})")
+                check(metas[0] == "no tables · 2 pages", f"{label}: an area shows its table and page counts ({metas[0]!r})")
                 check(page.locator("#home-areas .area-card .ac-sum", has_text="Lessons, reviews and the roles in play.").count() == 1, f"{label}: an area card keeps its line")
                 rcs = page.eval_on_selector_all("#recent .rc", "els => els.map((e) => [e.querySelector('.rc-k').innerText, getComputedStyle(e).backgroundColor])")
                 work = [r for r in rcs if r[0] == "Work"]
@@ -935,12 +974,26 @@ def run():
                     check(sb == ["fixed", "none"], f"{label}: on a phone home's search floats at the foot, with no bottom bar ({sb})")
                 if w < 600:
                     sr = page.evaluate("(() => { const r = document.querySelector('section[data-shelf=\"mentions:Mil Beluir\"] .shelf-row'); return [r.scrollWidth, r.clientWidth]; })()")
+                    check(sr[0] > sr[1], f"{label}: on a phone shelves swipe sideways ({sr})")
+                # Keith's Figma home (19 Dec): the areas are one compact list at every width, each led by its gem on a tile.
+                if True:
                     cols = page.evaluate("getComputedStyle(document.querySelector('#home-areas')).gridTemplateColumns.split(' ').length")
-                    check(cols == 1 and sr[0] > sr[1], f"{label}: on a phone the area cards stack and shelves swipe sideways ({cols}, {sr})")
+                    check(cols == 1, f"{label}: the areas stack as one list ({cols})")
                     rows = page.evaluate("""[...document.querySelectorAll('#home-areas a.area-card')].map((a) => [Math.round(a.getBoundingClientRect().height),
                       a.querySelector('.ac-sum') ? getComputedStyle(a.querySelector('.ac-sum')).display : 'none', a.querySelector('.stone') ? 'present' : 'none', Math.round(a.querySelector('.ac-cut').getBoundingClientRect().width)])""")
                     check(all(h <= 66 and sum_ == "none" and st == "none" and 30 <= g <= 50 for h, sum_, st, g in rows),
-                          f"{label}: on a phone the areas are a compact list, each led by its gem ({rows})")
+                          f"{label}: the areas are a compact list, each led by its gem ({rows})")
+                # Fills, not lines (Keith, 19 Dec): cards and the area list sit on a fill with no edge; the big search is rounded all
+                # round with no underline.
+                edges = page.evaluate("""[...document.querySelectorAll('#home-areas, #recent .rc, #parked .item-card, section[aria-label=Pinned] .item-card')].map((e) => {
+                  const s = getComputedStyle(e); return [e.id || e.className, s.borderTopWidth, s.backgroundColor]; })""")
+                check(all(b == "0px" and bg != "rgba(0, 0, 0, 0)" for _, b, bg in edges), f"{label}: cards sit on a fill with no edge ({[e for e in edges if e[1] != '0px' or e[2] == 'rgba(0, 0, 0, 0)'][:3]})")
+                sbx = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('#search')); return [s.borderBottomWidth, s.borderTopLeftRadius, s.borderBottomRightRadius]; })()")
+                check(sbx == ["0px", "16px", "16px"], f"{label}: the big search is rounded all round, with no underline ({sbx})")
+                if w >= 900:
+                    geo = page.evaluate("""(() => { const b = (q) => document.querySelector(q).getBoundingClientRect();
+                      return [b('#search').right <= b('#recent').left, b('#home-areas').right <= b('#recent').left, Math.round(b('#home-areas').left - b('#search').left), Math.round(b('#home-areas').top - b('#search').bottom)]; })()""")
+                    check(geo[0] and geo[1] and geo[2] == 0 and 0 < geo[3] <= 24, f"{label}: on a computer the search and the areas make a left column beside Recent ({geo})")
                 audit(page, f"{label} home")
                 page.screenshot(path=str(SHOTS / f"home-{w}-{scheme}.png"), full_page=True)
                 page.fill("#search", "plumber")

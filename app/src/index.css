@@ -115,7 +115,11 @@
   --hover-scale: 1.02;
   --disp: "Newsreader", Georgia, serif;
   --body: "Hanken Grotesk", system-ui, sans-serif;
-  /* Corners: --r-xs for focus rings and inline code, --r-sm for nav rows and images, --r for fields, cards and buttons, --r-lg for the add button. */
+  /* Corners: --r-xs for focus rings and inline code, --r-sm for nav rows and images, --r for fields, cards and buttons, --r-lg for
+     home's list of areas, its big search and the add button.
+     Nested corners (Keith, 19 Dec): a rounded thing set near a rounded parent's corner takes the parent's radius less its inset
+     (a tile 12px in from a 16px corner is 4px; an item 4px in from a 12px menu is 8px), so the two curves run parallel. Choose
+     insets that land on these four steps. ui_check's audit holds every screen to it. */
   --r-xs: 4px;
   --r-sm: 8px;
   --r: 12px;
@@ -330,8 +334,8 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 @media (hover: hover) and (pointer: fine) { .card:hover { background: var(--field-strong); } }
 /* Cards grow a touch in place under the pointer (Keith, 15 Dec; replaces Hopper's lift up and left): area cards, Recent and board cards. */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .area-card:not(.new-area), .rc, .card { transition: scale var(--dur-spring) var(--ease-spring), background-color var(--dur-state) var(--ease-state); }
-  .area-card:not(.new-area):hover, .rc:hover, .card:hover { scale: var(--hover-scale); }
+  .rc, .card { transition: scale var(--dur-spring) var(--ease-spring), background-color var(--dur-state) var(--ease-state); }
+  .rc:hover, .card:hover { scale: var(--hover-scale); }
 }
 .card .t { display: block; overflow-wrap: anywhere; }
 .card .m { display: block; font: var(--t-caption); color: var(--mute); margin-top: 4px; }
@@ -382,6 +386,10 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 @media (hover: hover) and (pointer: fine) { .bin-restore:hover, .bin-ask-do button:not(.primary):hover { background: var(--field-strong); } }
 /* The icon picker as a popover beside the icon it changes (HORD-27): search on top, the grid scrolls beneath. */
 .popover { z-index: 20; background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
+/* Nested corners (Keith, 19 Dec): a popover keeps --sp-4 of room inside its --r corners, so what sits in them takes --r-xs
+   (4 + 8 = 12). A menu keeps --sp-2 and its items --r-sm (8 + 4 = 12). */
+.popover :is(input, select, textarea) { border-radius: var(--r-xs) var(--r-xs) 0 0; }
+.popover .menu-item { border-radius: var(--r-xs); }
 .icon-pop { width: min(calc(10 * var(--tap)), calc(100vw - 2 * var(--sp-8))); max-height: min(calc(10 * var(--tap)), var(--radix-popover-content-available-height)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: var(--sp-6); }
 .icon-pop .icon-grid, .icon-pop .icon-tray { overflow-y: auto; overscroll-behavior: contain; }
 /* Properties (HORD-32): the table's columns with an eye and a drag handle each. */
@@ -477,7 +485,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
   /* A new screen fades in over the old one's place, so moving about reads as one place (jury, 10 Dec). */
   main#main { animation: arrive var(--dur-state) var(--ease-enter); }
   /* A screen held until its reads are back (home, an area) fades in once they are (19 Dec: no shifting as it loads). */
-  .home-body, .idx.is-ready { animation: arrive var(--dur-state) var(--ease-enter); }
+  .home-side > section, .home-main > .shelf, .home-main > .recent, .idx.is-ready { animation: arrive var(--dur-state) var(--ease-enter); }
   @keyframes arrive { from { opacity: 0; } }
   .toast { animation: settle var(--dur-enter) var(--ease-enter); }
   @keyframes settle { from { opacity: 0; transform: translate(-50%, 6px); } }
@@ -613,38 +621,33 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
   .home .searchbox { position: fixed; left: var(--gap); right: var(--gap); bottom: calc(var(--sp-8) + env(safe-area-inset-bottom)); z-index: 7; margin: 0; }
   /* Keith (19 Dec): the floating search takes the field's fill, so it stands apart from the ground, and the ground fades in
      behind it, so cards slip under it rather than being cut (critic round 2). */
-  .home .searchbox input { border: 0; border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; background: var(--field-strong); box-shadow: var(--shadow-menu); }
+  .home .searchbox input { background: var(--field-strong); box-shadow: var(--shadow-menu); }
   .home .searchbox::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--sp-20) * 2 + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--ground) 60%); pointer-events: none; z-index: -1; }
   .home .found { margin-top: var(--sp-4); }
 }
 
-/* ---------- Home (HORD-26 step 3, frame I): area cards, shelves, recent ---------- */
-.area-cards { display: grid; grid-template-columns: 1fr; gap: var(--sp-6); margin: 0; padding: 0; list-style: none; }
-@media (min-width: 600px) { .area-cards { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1100px) { .area-cards { grid-template-columns: repeat(4, 1fr); gap: var(--sp-8); } }
-.area-card { display: grid; grid-template-columns: minmax(0, 1fr) 38%; height: 100%; min-height: calc(var(--sp-20) * 3); border: 1px solid var(--edge); border-radius: var(--r); background: var(--ground); color: var(--ink); text-decoration: none; overflow: hidden; }
-.ac-tx { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-6) var(--sp-6) var(--sp-5) var(--sp-8); }
-.ac-tx .stone { margin-bottom: var(--sp-2); }
-.ac-name { font: var(--t-title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ac-sum { font: var(--t-group); font-weight: 400; font-style: italic; color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ac-meta { padding-top: var(--sp-4); font: var(--t-caption); color: var(--mute); font-variant-numeric: tabular-nums; }
-.ac-cut { width: 100%; height: 100%; padding: var(--sp-6); }
-.new-area { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); width: 100%; grid-template-columns: none; border-style: dashed; background: none; color: var(--mute); font: var(--t-body-strong); cursor: pointer; }
-.new-area.open { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--sp-4); padding: var(--sp-6) var(--sp-8); cursor: auto; }
+/* ---------- Home (Keith's Figma home, 19 Dec): the areas as one list on a fill; on a computer the list and the search
+   make a left column and Parked, Recent and the shelves fill the rest ---------- */
+.area-cards { display: grid; grid-template-columns: 1fr; margin: 0; padding: 0; list-style: none; border-radius: var(--r-lg); background: var(--field); overflow: hidden; }
+.area-cards > li + li { border-top: 1px solid var(--hair); }
+.area-card { display: grid; grid-template-columns: calc(var(--sp-20) + var(--sp-6)) minmax(0, 1fr); align-items: center; min-height: calc(var(--sp-20) + var(--sp-12)); color: var(--ink); text-decoration: none; }
+/* The tile sits --sp-6 in from the list's --r-lg corner, so it takes --r-xs: 4 + 12 = 16. */
+.ac-cut { grid-column: 1; grid-row: 1; width: var(--sp-20); height: var(--sp-20); margin-left: var(--sp-6); padding: var(--sp-2); border-radius: var(--r-xs); }
+.ac-tx { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: var(--sp-4); min-width: 0; padding: 0 var(--sp-6) 0 var(--sp-4); }
+.ac-tx .stone, .ac-sum, .ac-no { display: none; }
+.ac-name { font: var(--t-group); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-meta { font: var(--t-caption); color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.new-area { display: flex; align-items: center; justify-content: center; gap: var(--sp-4); width: 100%; min-height: calc(var(--sp-20) + var(--sp-12)); padding: 0 var(--sp-6); border: 0; background: none; color: var(--ink); font: var(--t-input); cursor: pointer; }
+.new-area.open { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--sp-4); padding: var(--sp-6); cursor: auto; }
 .new-area-go { display: flex; align-items: center; gap: var(--sp-6); }
-/* On a phone the areas stack as one compact list: the gem as a small tile, the name, then table and page counts. */
-@media (max-width: 599px) {
-  .area-cards { gap: 0; border: 1px solid var(--edge); border-radius: var(--r); overflow: hidden; }
-  .area-cards > li + li { border-top: 1px solid var(--hair); }
-  .area-card { grid-template-columns: calc(var(--sp-20) + var(--sp-8)) minmax(0, 1fr); align-items: center; min-height: calc(var(--sp-20) + var(--sp-12)); border: 0; border-radius: 0; }
-  .ac-cut { grid-column: 1; grid-row: 1; width: var(--sp-20); height: var(--sp-20); margin-left: var(--sp-8); padding: var(--sp-2); border-radius: var(--r-sm); }
-  .ac-tx { grid-column: 2; grid-row: 1; flex-direction: row; align-items: baseline; gap: var(--sp-4); padding: 0 var(--sp-8) 0 var(--sp-4); }
-  .ac-tx .stone, .ac-sum, .ac-no { display: none; }
-  .ac-name { font: var(--t-group); }
-  .ac-meta { padding: 0; white-space: nowrap; }
-  .new-area { justify-content: flex-start; min-height: calc(var(--sp-20) + var(--sp-4)); padding: 0 var(--sp-8); border: 0; border-radius: 0; }
-  .new-area.open { padding: var(--sp-6) var(--sp-8); }
+@media (hover: hover) and (pointer: fine) { .area-card:hover, .new-area:not(.open):hover { background: var(--field-strong); } }
+.home-main { min-width: 0; container-type: inline-size; }
+@media (min-width: 900px) {
+  .home { display: grid; grid-template-columns: calc(var(--sp-20) * 8) minmax(0, 1fr); column-gap: var(--sp-12); align-items: start; }
+  .home-main > :first-child { margin-top: var(--sp-4); }
 }
+/* On a phone, a search's results take the screen; on a computer the areas stay beside them. */
+@media (max-width: 899px) { .home[data-finding] .home-side > section { display: none; } }
 .shelf, .recent { margin-top: var(--sp-16); }
 /* Pushes what follows to the far end of a row or the foot of a card. */
 .grow { flex: 1; }
@@ -663,25 +666,25 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .shelf-row .item-card { height: auto; }
 .shelf-row[data-more] { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-16)), transparent); }
 .shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-20) * 5), 1fr)); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
-.item-card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: calc(var(--sp-20) * 2 + var(--sp-8)); padding: var(--sp-6) var(--sp-8); border: 1px solid var(--edge); border-radius: var(--r); color: var(--ink); text-decoration: none; }
-.item-card.dashed { border-style: dashed; border-color: var(--mute); }
+.item-card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: calc(var(--sp-20) * 2 + var(--sp-8)); padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); text-decoration: none; }
+.item-card.dashed { border: 1px dashed var(--mute); background: none; } /* a suggested shelf keeps its dashes: not yet kept */
 .item-card .t { display: flex; align-items: flex-start; gap: var(--sp-3); font: var(--t-group); }
 .item-card .t > .stone { flex: none; margin-top: var(--sp-lead); } /* centred on the title's first line */
 .item-card .tt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .item-card .x { font: var(--t-caption); color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .item-card .m { font: var(--t-caption); color: var(--mute); }
-.seg { display: inline-flex; padding: var(--sp-1); border-radius: var(--r); background: var(--field); }
+.seg { display: inline-flex; padding: var(--sp-2); border-radius: var(--r); background: var(--field); }
 .seg button { min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-caption); color: var(--mute); cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ground); color: var(--ink); box-shadow: var(--shadow-lift); }
 /* Recent reads left to right, then down, newest first (HORD-95): a grid in row order, not columns that fill downwards. */
 .masonry { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
-@media (min-width: 600px) { .masonry { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 900px) { .masonry { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 1100px) { .masonry { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 440px) { .masonry { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 660px) { .masonry { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 880px) { .masonry { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .masonry > li { display: flex; min-width: 0; }
 .masonry > li > .rc { flex: 1; }
 /* Recent across the Hord (Keith, 10 Dec, 22:43): typographic cards framed in their area's colour, led by its gem. */
-.rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 1px solid var(--tint-edge); border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
+.rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 0; border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
 .rc-k { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-caption); color: var(--mute); } /* the gem carries the colour; words stay in ink (garnet never writes) */
 .rc-t { font: var(--t-subtitle); overflow-wrap: anywhere; } /* level with the section heads (Keith, 19 Dec) */
 .rc-x { font: var(--t-caption); font-style: italic; color: var(--mute); }
@@ -689,7 +692,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .rc-k .gem { font: var(--t-input); } /* a size up from its caption, so the small cut reads */
 @media (pointer: fine) { .shelf-keep, .shelf-hide, .seg button { min-height: var(--sp-16); } }
 @media (hover: hover) and (pointer: fine) {
-  .item-card:hover, .new-area:hover { background: var(--field); }
+  .item-card:hover { background: var(--field-strong); }
   .shelf-more:hover, .shelf-hide:hover { color: var(--ink); }
   .seg button:hover { color: var(--ink); }
 }
@@ -699,7 +702,8 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .area-sum-in { font: var(--t-group); font-style: italic; }
 .searchbox { position: relative; margin: var(--sp-4) 0 var(--sp-8); }
 .searchbox .ic-box { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--mute); }
-.searchbox input { padding-left: 44px; min-height: 52px; font: var(--t-input); border-radius: var(--r) var(--r) 0 0; }
+/* The big search (home, Keith 19 Dec): rounded all round with no underline, which form fields keep. */
+.searchbox input { padding-left: 44px; min-height: 52px; font: var(--t-input); border: 0; border-radius: var(--r-lg); }
 .list { display: grid; gap: 2px; margin: 0 0 8px; padding: 0; list-style: none; }
 .list-h { font: var(--t-label); color: var(--mute); margin: var(--sp-8) var(--sp-1) var(--sp-3); }
 /* A list row: its icon sits on the title's first line, however many lines follow (Keith, 15 Dec); the block stays
@@ -742,7 +746,10 @@ button.hit:disabled { cursor: default; }
 .area.idx { max-width: 1120px; display: grid; gap: var(--sp-8); align-items: start; }
 @media (min-width: 900px) { .area.idx { grid-template-columns: 1fr 1fr; } }
 .idx-col { display: grid; gap: var(--sp-8); min-width: 0; }
-.panel { border: 1px solid var(--edge); border-radius: var(--r); padding: var(--sp-6) var(--sp-8) var(--sp-8); background: var(--ground); min-width: 0; }
+.panel { border-radius: var(--r); padding: var(--sp-6) var(--sp-8) var(--sp-8); background: var(--field); min-width: 0; }
+/* On a panel's fill, what washes under the pointer takes the stronger fill. */
+@media (hover: hover) and (pointer: fine) { .panel .hit:hover, .panel .panel-add:hover, .panel .view-pill:hover { background: var(--field-strong); } }
+.panel .hit:focus-visible { background: var(--field-strong); }
 .panel .list { margin: 0 calc(-1 * var(--sp-5)); }
 .panel .empty { padding: var(--sp-2) 0 0; }
 .panel-h { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); }
@@ -1021,9 +1028,11 @@ a.rel-chip { min-height: var(--row-nav); }
 .word-btn.on { background: var(--ink); color: var(--ground); }
 .word-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .word-btn:not(.on):hover { background: var(--field-strong); } }
+/* In a popover's corners (4 + 8 = 12; see .popover). Out here, past the components layer, so it outranks .word-btn. */
+.popover .word-btn { border-radius: var(--r-xs); }
 
 /* Pickers (HORD-35): an option list to type into, and a day field with a month grid. */
-.opt-pop { width: calc(7 * var(--sp-20)); padding: var(--sp-3); }
+.opt-pop { width: calc(7 * var(--sp-20)); padding: var(--sp-4); }
 .day-pop { width: calc(8 * var(--sp-20)); padding: var(--sp-4); }
 .cmd { display: grid; gap: var(--sp-2); }
 .cmd-input, .day-in { min-height: var(--row); padding: var(--sp-3) var(--sp-4); font: var(--t-body); }
