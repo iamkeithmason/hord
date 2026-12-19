@@ -682,6 +682,13 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 @container (min-width: 660px) { .masonry { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 880px) { .masonry { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .masonry > li { display: flex; min-width: 0; }
+/* Two columns of cards on a phone, filled across (Keith, 19 Dec): home's shelves and Recent. A card takes its own height;
+   a page's excerpt stops at two lines, so a narrow card stays short. */
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6); align-items: start; }
+.cols2 > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.cols2 .item-card { height: auto; min-height: 0; padding: var(--sp-6); }
+.cols2 .rc { padding: var(--sp-6); }
+.cols2 .rc-x { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .masonry > li > .rc { flex: 1; }
 /* Recent across the Hord (Keith, 10 Dec, 22:43): typographic cards framed in their area's colour, led by its gem. */
 .rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 0; border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }

@@ -1,7 +1,7 @@
 // Home (HORD-26 step 3, frame I as Keith updated it on 10 Dec): search across everything, then the areas as cards with
 // their gems, then what was touched last, then shelves (Pinned, Drafts left unfinished, names several pages share).
 // The search box shows at once; the rest waits for its reads and arrives in one piece, so nothing shifts as it loads.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { areaOf, collectionOf, HIDDEN, HOLD_MS, useApp } from "@/lib/app";
 import { age, duePhrase } from "@/lib/dates";
@@ -136,9 +136,29 @@ export function Home() {
 const count = (n: number, word: string) => `${n || "no"} ${word}${n === 1 ? "" : "s"}`;
 const hrefOf = (it: Item) => (it.kind === "table" ? `/c/${it.id}` : `/r/${it.id}`);
 
+// On a phone, home's cards sit in two columns, as in Keep (Keith, 19 Dec, option B): they fill across, the first card on the
+// left, the second on the right, and so on, so an ordered shelf (Parked, by due date) still reads left to right. Each card
+// goes to the next column in turn, not the shorter one, so nothing is measured and nothing moves as the screen draws.
+const PHONE = "(max-width: 599px)";
+const onPhone = (cb: () => void) => { const m = matchMedia(PHONE); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
+function usePhone() { return useSyncExternalStore(onPhone, () => matchMedia(PHONE).matches, () => false); }
+function TwoCols({ cards, id }: { cards: ReactNode[]; id?: string }) {
+  return (
+    <div className="cols2" id={id}>
+      <ul>{cards.filter((_, i) => i % 2 === 0)}</ul>
+      <ul>{cards.filter((_, i) => i % 2 === 1)}</ul>
+    </div>
+  );
+}
+
 // A row of cards that scrolls sideways. While more cards sit past the right edge, that edge fades, so a cut card
 // reads as "more this way" (critic round 2, 19 Dec).
-function ShelfList({ children }: { children: ReactNode }) {
+function ShelfList({ children }: { children: ReactNode[] }) {
+  const phone = usePhone();
+  if (phone) return <TwoCols cards={children} />;
+  return <SideRow>{children}</SideRow>;
+}
+function SideRow({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLUListElement>(null);
   const edge = () => { const u = ref.current; if (u) u.toggleAttribute("data-more", u.scrollLeft + u.clientWidth < u.scrollWidth - 2); };
   useEffect(() => {
@@ -243,7 +263,7 @@ function Recent({ items: all, slugs, names }: { items: Item[]; slugs: string[]; 
         <h2>Recent across the Hord</h2>
         <span className="shelf-k">what you touched last</span>
       </div>
-      <ul className="masonry" id="recent">{items.map((it) => {
+      <RecentCards>{items.map((it) => {
         const i = it.area ? slugs.indexOf(it.area) : -1;
         const area = it.area ? names[it.area] ?? "" : "";
         const where = it.kind === "row" ? [area, it.where ?? "a table"].filter(Boolean).join(" › ") : area || "Outside the areas";
@@ -257,9 +277,12 @@ function Recent({ items: all, slugs, names }: { items: Item[]; slugs: string[]; 
             </A>
           </li>
         );
-      })}</ul>
+      })}</RecentCards>
     </section>
   );
+}
+function RecentCards({ children }: { children: ReactNode[] }) {
+  return usePhone() ? <TwoCols cards={children} id="recent" /> : <ul className="masonry" id="recent">{children}</ul>;
 }
 
 // Parked actions (Keith, 10 Dec, 23:44): the table outside the areas that park-this fills and the Monday briefing reads
