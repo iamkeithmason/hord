@@ -51,7 +51,7 @@ export function AreaScreen({ slug }: { slug: string }) {
       {!ready ? <main id="main" className="area idx" aria-busy="true" /> : <main id="main" className="area idx is-ready">
         <div className="idx-col">
           <Summary slug={area.slug} value={index?.summary} ready={index !== null} />
-          <section className="panel" aria-label="Activity">
+          <section className="panel" aria-label="Activity" data-tint={gem?.tint}>
             <div className="panel-h"><h2>Activity</h2><span className="w">26 weeks, one square a day</span></div>
             <Activity days={index?.activity ?? null} />
           </section>
