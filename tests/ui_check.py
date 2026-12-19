@@ -2201,7 +2201,7 @@ def run():
             page.fill("#col-new-name", "Shout")
             page.check('#column input[value="formula"]')
             page.locator("#column .formula-cols .chip", has_text="Project").click()
-            page.locator("#col-formula").press("End")
+            page.wait_for_function("document.activeElement?.id === 'col-formula' && document.activeElement.value === 'prop(\"Project\")' && document.activeElement.selectionStart === 15")
             page.locator("#col-formula").type(' + "!"')
             page.click("#col-add")
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'add' && c.type === 'formula')")
