@@ -1209,6 +1209,10 @@ def run():
                 if w >= 1280:
                     cols = page.eval_on_selector_all(".idx-col", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
                     check(len(cols) == 2 and cols[0] < cols[1], f"{label}: the index card sits in two columns ({cols})")
+                    check(page.eval_on_selector(".idx-nav", "e => getComputedStyle(e).position") == "sticky", f"{label}: the tables and pages stay in view as the page scrolls (HORD-129)")
+                order = page.eval_on_selector_all(".area.idx section.panel", "els => els.map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().left)])")
+                first = sorted(order, key=lambda x: (x[2], x[1]))[0][0] if w >= 900 else sorted(order, key=lambda x: x[1])[0][0]
+                check(first == "Tables", f"{label}: tables lead the area, Activity after (HORD-129: {order})")
                 if scheme == "light":
                     page.screenshot(path=str(SHOTS / f"area-index-{w}.png"), full_page=True)
                 audit(page, f"{label} area")

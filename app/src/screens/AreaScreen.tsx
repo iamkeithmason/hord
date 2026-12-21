@@ -1,5 +1,5 @@
-// An area's index card (HORD-26, frame J): its activity over 26 weeks and what changed lately, beside its tables
-// (each with its views) and its pages. The add button starts a new page here; New table sits on the Tables card.
+// An area's index card (HORD-26, frame J): its tables (each with its views) and its pages first, then its activity over
+// 26 weeks and what changed lately. The add button starts a new page here; New table sits on the Tables card.
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { areaOf, HIDDEN, HOLD_MS, useApp, useAreaSlugs } from "@/lib/app";
@@ -49,21 +49,10 @@ export function AreaScreen({ slug }: { slug: string }) {
         more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h">{gem && <CutMark index={gem.index} tint={gem.tint} className="title-tile" />}{area.name}</h1></TopBar>
       <NewTableSheet open={making} onOpenChange={setMaking} area={area} />
       {!ready ? <main id="main" className="area idx" aria-busy="true" /> : <main id="main" className="area idx is-ready">
-        <div className="idx-col">
-          <Summary slug={area.slug} value={index?.summary} ready={index !== null} />
-          <section className="panel" aria-label="Activity" data-tint={gem?.tint}>
-            <div className="panel-h"><h2>Activity</h2><span className="w">26 weeks, one square a day</span></div>
-            <Activity days={index?.activity ?? null} />
-          </section>
-          <section className="panel" aria-label="Recent">
-            <div className="panel-h"><h2>Recent</h2></div>
-            {recent.length ? <ul className="list" id="area-recent">{recent.map((r) => (
-              <li key={r.id}><A className="hit" href={`/r/${r.id}`}>{r.kind === "page" ? <PageMark icon={r.icon} /> : <Stone name={r.icon ?? undefined} />}
-                <span className="tx"><span className="t">{r.title}</span><span className="w">{r.where ?? "Page"}, {age(r.updated_at) === "today" ? "today" : `${age(r.updated_at)} ago`}</span></span></A></li>
-            ))}</ul> : <p className="empty">{index ? "Nothing changed here yet." : "Couldn't fetch what changed here."}</p>}
-          </section>
-        </div>
-        <div className="idx-col">
+        <Summary slug={area.slug} value={index?.summary} ready={index !== null} />
+        {/* HORD-129 (Keith, 19 and 21 Dec): tables and pages lead, and on a computer stay in view as the page scrolls;
+            on a phone they simply come first. Activity and Recent follow. */}
+        <nav className="idx-col idx-nav" aria-label={`${area.name}: tables and pages`}>
           <section className="panel" aria-label="Tables">
             <div className="panel-h"><h2>Tables</h2><button type="button" className="panel-add" id="new-table-btn" onClick={() => setMaking(true)}><Icon name="plus" />New table</button></div>
             {tables.length ? <ul className="list">{tables.map((c) => (
@@ -79,6 +68,19 @@ export function AreaScreen({ slug }: { slug: string }) {
               <li key={p.id}><A className="hit" href={`/r/${p.id}`}><PageMark icon={p.icon} /><span className="tx"><span className="t">{p.title}</span>
                 {!!p.children && <span className="w">{p.children} {p.children === 1 ? "page" : "pages"} inside</span>}</span></A></li>
             ))}</ul> : <p className="empty">No pages here yet.</p>}
+          </section>
+        </nav>
+        <div className="idx-col">
+          <section className="panel" aria-label="Activity" data-tint={gem?.tint}>
+            <div className="panel-h"><h2>Activity</h2><span className="w">26 weeks, one square a day</span></div>
+            <Activity days={index?.activity ?? null} />
+          </section>
+          <section className="panel" aria-label="Recent">
+            <div className="panel-h"><h2>Recent</h2></div>
+            {recent.length ? <ul className="list" id="area-recent">{recent.map((r) => (
+              <li key={r.id}><A className="hit" href={`/r/${r.id}`}>{r.kind === "page" ? <PageMark icon={r.icon} /> : <Stone name={r.icon ?? undefined} />}
+                <span className="tx"><span className="t">{r.title}</span><span className="w">{r.where ?? "Page"}, {age(r.updated_at) === "today" ? "today" : `${age(r.updated_at)} ago`}</span></span></A></li>
+            ))}</ul> : <p className="empty">{index ? "Nothing changed here yet." : "Couldn't fetch what changed here."}</p>}
           </section>
         </div>
       </main>}
