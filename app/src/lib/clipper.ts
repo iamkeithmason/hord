@@ -86,5 +86,12 @@ export function sharedFill(col: Collection, params: URLSearchParams): (Pick<Rec,
   const title = (params.get("title") ?? "").trim(), link = (params.get("link") ?? "").trim();
   if (!title && !link) return null;
   const urlCol = /^https?:\/\//i.test(link) ? col.schema.find((x) => x.type === "url") : undefined;
-  return { title, properties: urlCol ? { [urlCol.name]: link } : {}, body: link && !urlCol ? `${link}\n` : "" };
+  const properties: Record<string, unknown> = urlCol ? { [urlCol.name]: link } : {};
+  // The picture and price Hord read from the page, into the first picture column and a number column called Price.
+  const image = (params.get("image") ?? "").trim(), price = Number(params.get("price"));
+  const imgCol = /^https?:\/\//i.test(image) ? col.schema.find((x) => x.type === "image") : undefined;
+  if (imgCol) properties[imgCol.name] = image;
+  const priceCol = params.get("price") && Number.isFinite(price) ? col.schema.find((x) => x.type === "number" && /^price$/i.test(x.key) || x.type === "number" && /^price$/i.test(x.name)) : undefined;
+  if (priceCol) properties[priceCol.name] = price;
+  return { title, properties, body: link && !urlCol ? `${link}\n` : "" };
 }

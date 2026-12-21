@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { amazonAsin, imageFromHtml, isbnIn, linkAndImageKeys, notOneItem } from "./linkimage.ts";
+import { amazonAsin, imageFromHtml, isbnIn, linkAndImageKeys, notOneItem, priceFromHtml } from "./linkimage.ts";
 
 Deno.test("og:image, either attribute order, made absolute", () => {
   assertEquals(imageFromHtml(`<meta content="//cdn.shop.com/a.jpg?v=1&amp;w=800" property="og:image">`, "https://shop.com/products/x"),
@@ -51,4 +51,13 @@ Deno.test("ISBN-13s in bookshop links", () => {
   assertEquals(isbnIn("https://www.wordery.com/book/every-moment-holy-volume-iii/douglas-kaine-mckelvey/9781951872168"), "9781951872168");
   assertEquals(isbnIn("https://www.ospreypublishing.com/uk/stargrave-acceptable-losses-9781472875587/"), "9781472875587");
   assertEquals(isbnIn("https://www.ebay.co.uk/itm/146371895425"), null);
+});
+
+Deno.test("priceFromHtml reads JSON-LD offers, meta tags and Amazon's buy box", () => {
+  assertEquals(priceFromHtml(`<script type="application/ld+json">{"@type":"Product","name":"Lantern","offers":{"@type":"Offer","price":"24.50","priceCurrency":"GBP"}}</script>`), 24.5);
+  assertEquals(priceFromHtml(`<meta property="product:price:amount" content="1,299.00">`), 1299);
+  assertEquals(priceFromHtml(`<span itemprop="price" content="12,99"></span>`), 12.99);
+  assertEquals(priceFromHtml(`<div id="corePrice_feature_div"><span class="a-price"><span class="a-offscreen">£89.00</span></span></div>`), 89);
+  assertEquals(priceFromHtml(`{"priceAmount":34.99,"currencySymbol":"£"}`), 34.99);
+  assertEquals(priceFromHtml(`<p>No price here</p>`), null);
 });

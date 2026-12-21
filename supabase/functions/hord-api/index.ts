@@ -3,6 +3,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // POST {action, ...}. The app signs in as the owner (Supabase Auth); the import uses the invoke token (x-hord-token).
 // Shares validation, the event log and the store with hord-mcp (_shared/), so both behave the same way.
 import { caller } from "../_shared/auth.ts";
+import { linkFacts } from "../_shared/linkimage.ts";
 import { HordError } from "../_shared/model.ts";
 import {
   Actor, binCollection, fillImages, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, mentionedIn, listVersions, getVersion, restoreVersion, logUsage, getCollection, getViews, importRecords, listCollections,
@@ -83,6 +84,12 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   bin: async () => listBin(),
   // 16 Dec 2026: pictures for rows from their links (the shop page's own product picture, kept as an address).
   fill_images: async (b) => fillImages(await getCollection(b.collection), b, APP),
+  // HORD-135: a link shared from the phone, read for its picture and price before the row is kept.
+  link_facts: async (b) => {
+    const link = String(b.link ?? "");
+    if (!/^https?:\/\//i.test(link)) throw new HordError("link_facts needs a web address.");
+    return linkFacts(link);
+  },
   restore: async (b) => restoreBin(b.bin, APP),
   // HORD-122: the app's usage lines, in batches (names and ids only; cleaned in the store).
   usage: async (b) => logUsage("app", b.device, b.session, b.events),
