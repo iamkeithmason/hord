@@ -438,3 +438,16 @@ export function rollupValue(calc: string, type: PropType, vals: unknown[]): unkn
   }
   return null;
 }
+
+// Two rollup values in sort order: numbers as numbers, dates and text as text, lists by their first entries.
+// A blank sorts last either way.
+export function compareRollup(a: unknown, b: unknown, dir: "asc" | "desc"): number {
+  const blank = (v: unknown) => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
+  if (blank(a) || blank(b)) return blank(a) === blank(b) ? 0 : blank(a) ? 1 : -1;
+  const flat = (v: unknown) => (Array.isArray(v) ? v.map(String).join(", ") : v);
+  const x = flat(a), y = flat(b);
+  const d = typeof x === "number" && typeof y === "number"
+    ? x - y
+    : String(x).localeCompare(String(y), "en-GB", { numeric: true, sensitivity: "base" });
+  return dir === "desc" ? -d : d;
+}

@@ -2,7 +2,7 @@
 // so validation, the event log and the write cap apply the same way to Claude and to the app.
 import postgres from "npm:postgres@3.4.4";
 import {
-  Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, rollupValue, sameProps, SortKey, Target,
+  Clause, compareRollup, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, rollupValue, sameProps, SortKey, Target,
   validateProps,
 } from "./model.ts";
 import { evalFormula, parseFormula, type Value } from "./formula.ts";
@@ -233,20 +233,52 @@ function orderSql(sorts: SortKey[]) {
   return parts.reduce((acc, p, i) => (i === 0 ? p : sql`${acc}, ${p}`));
 }
 
+// A rollup is worked out from linked rows when rows are read, so Postgres can't order by it. A sort that takes in a
+// rollup reads every matching row, ranks the other sort columns in SQL, works the rollups out and sorts here.
+const ROLLUP_SORT_CAP = 5000;
+
+async function queryByRollup(c: Collection, where: any, sorts: SortKey[], limit: number, offset: number) {
+  const ranks = sorts.map((s, i) => s.type === "rollup"
+    ? sql`null::int as ${sql("k" + i)}`
+    : s.dir === "desc"
+      ? sql`dense_rank() over (order by ${expr(s.target, s.type)} desc nulls last)::int as ${sql("k" + i)}`
+      : sql`dense_rank() over (order by ${expr(s.target, s.type)} asc nulls last)::int as ${sql("k" + i)}`);
+  const cols = ranks.reduce((acc, k) => sql`${acc}, ${k}`, sql`r.id, r.title, r.props, r.num, r.created_at, r.updated_at`);
+  const rows = await sql`select ${cols} from hord.records r where ${where} order by r.updated_at asc, r.id asc limit ${ROLLUP_SORT_CAP}`;
+  const all = await withLinks([...rows], c);
+  const keyed = all.map((r: any, at: number) => ({ r, at, ks: sorts.map((s, i) => s.type === "rollup" ? r._rollups?.[(s.target as any).key] : r["k" + i]) }));
+  keyed.sort((a, b) => {
+    for (let i = 0; i < sorts.length; i++) {
+      const d = sorts[i].type === "rollup" ? compareRollup(a.ks[i], b.ks[i], sorts[i].dir) : a.ks[i] - b.ks[i];
+      if (d) return d;
+    }
+    return a.at - b.at;
+  });
+  return { total: keyed.length, rows: keyed.slice(offset, offset + limit).map((k) => k.r) };
+}
+
 export async function queryRecords(c: Collection, args: { filter?: any; sort?: any; limit?: number; offset?: number; fields?: string[] }) {
   const clauses = normaliseFilter(c.schema, args.filter, londonToday());
   const sorts = normaliseSort(c.schema, args.sort);
   const limit = Math.min(Math.max(Number(args.limit ?? 50) | 0, 1), 100);
   const offset = Math.max(Number(args.offset ?? 0) | 0, 0);
   const where = clauses.map(clauseSql).reduce((acc, w) => sql`${acc} and (${w})`, sql`r.collection_id = ${c.id}`);
+  const fieldKeys = args.fields?.map((f) => c.schema.find((p) => fold(p.key) === fold(f) || fold(p.name) === fold(f))?.key ?? f);
+  if (sorts.some((s) => s.type === "rollup")) {
+    const { total, rows } = await queryByRollup(c, where, sorts, limit, offset);
+    return {
+      total,
+      rows: rows.map((r: any) => recordOut(r, c, fieldKeys)),
+      ...(offset + rows.length < total ? { next_offset: offset + rows.length } : {}),
+    };
+  }
   const rows = await sql`
     select r.id, r.title, r.props, r.num, r.created_at, r.updated_at, count(*) over () as total
     from hord.records r where ${where} order by ${orderSql(sorts)} limit ${limit} offset ${offset}`;
   const total = rows.length ? Number(rows[0].total) : 0;
-  const fields = args.fields?.map((f) => c.schema.find((p) => fold(p.key) === fold(f) || fold(p.name) === fold(f))?.key ?? f);
   return {
     total,
-    rows: (await withLinks(rows, c)).map((r) => recordOut(r, c, fields)),
+    rows: (await withLinks(rows, c)).map((r) => recordOut(r, c, fieldKeys)),
     ...(offset + rows.length < total ? { next_offset: offset + rows.length } : {}),
   };
 }
