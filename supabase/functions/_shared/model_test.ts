@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -287,6 +287,14 @@ Deno.test("relation values are row ids, each once; rollups list or work out the 
   assertEquals(rollupValue("date_range", "date", ["2026-01-01", "2026-01-11T09:00:00Z"]), 10);
   assertEquals(rollupCalcs("text").includes("sum"), false);
   assertEquals(rollupCalcs("number").includes("sum"), true);
+});
+
+Deno.test("compareRollup: counts sort as numbers, blanks last both ways", () => {
+  const vals = [2, null, 10, 3, 5, 2];
+  assertEquals([...vals].sort((a, b) => compareRollup(a, b, "desc")), [10, 5, 3, 2, 2, null]);
+  assertEquals([...vals].sort((a, b) => compareRollup(a, b, "asc")), [2, 2, 3, 5, 10, null]);
+  assertEquals(["2026-03-01", "2025-12-31"].sort((a, b) => compareRollup(a, b, "asc")), ["2025-12-31", "2026-03-01"]);
+  assertEquals([["b"], [], ["a", "z"]].sort((a, b) => compareRollup(a, b, "asc")), [["a", "z"], ["b"], []]);
 });
 
 Deno.test("body edits: find and replace once, all, and refuse a miss or a double", () => {
