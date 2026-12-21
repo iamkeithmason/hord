@@ -438,3 +438,58 @@ export function rollupValue(calc: string, type: PropType, vals: unknown[]): unkn
   }
   return null;
 }
+
+// Changes inside a page's or row's text without sending it all again (21 Dec 2026, from the Notion comparison).
+// Each edit finds its text exactly once (or every time, with all) and swaps it; an insert puts a new paragraph at the
+// start or end, or just before or after the line holding some text. Nothing is saved unless every step matches, and a
+// step that misses says why, so a caller never writes over text it hasn't seen.
+export interface BodyEdit { find?: unknown; replace?: unknown; all?: unknown }
+export interface BodyInsert { text?: unknown; at?: unknown; after?: unknown; before?: unknown }
+
+const count = (hay: string, needle: string) => {
+  let n = 0;
+  for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + needle.length)) n++;
+  return n;
+};
+const short = (s: string) => (s.length > 60 ? `${s.slice(0, 57)}…` : s);
+
+export function applyBodyEdits(body: string, edits?: BodyEdit[], insert?: BodyInsert): string {
+  let out = String(body ?? "");
+  if (edits !== undefined) {
+    if (!Array.isArray(edits) || edits.length > 50) throw new HordError("edits is a list of at most 50 {find, replace}.");
+    edits.forEach((e, i) => {
+      const find = typeof e?.find === "string" ? e.find : "";
+      if (!find) throw new HordError(`Edit ${i + 1} needs text to find.`);
+      if (typeof e?.replace !== "string") throw new HordError(`Edit ${i + 1} needs replace text (an empty string removes the match).`);
+      const n = count(out, find);
+      if (!n) throw new HordError(`Edit ${i + 1}: "${short(find)}" isn't in the text. Fetch it and copy the words exactly.`, "invalid");
+      if (n > 1 && e.all !== true) throw new HordError(`Edit ${i + 1}: "${short(find)}" appears ${n} times. Give more of the text around it, or set all: true.`, "invalid");
+      out = out.split(find).join(e.replace);
+    });
+  }
+  if (insert !== undefined) {
+    const text = typeof insert?.text === "string" ? insert.text.replace(/^\n+|\n+$/g, "") : "";
+    if (!text) throw new HordError("insert needs text.");
+    const anchor = typeof insert.after === "string" ? insert.after : typeof insert.before === "string" ? insert.before : null;
+    if (anchor === null) {
+      const at = insert.at ?? "end";
+      if (at !== "start" && at !== "end") throw new HordError('insert goes at "start" or "end", or after or before some text.');
+      out = !out ? text : at === "start" ? `${text}\n\n${out}` : `${out}\n\n${text}`;
+    } else {
+      if (!anchor) throw new HordError("Say which text to insert beside.");
+      const n = count(out, anchor);
+      if (n !== 1) throw new HordError(n ? `"${short(anchor)}" appears ${n} times; give more of it so it matches once.` : `"${short(anchor)}" isn't in the text. Fetch it and copy the words exactly.`, "invalid");
+      const i = out.indexOf(anchor);
+      if (insert.after !== undefined) {
+        // After the whole line (and its paragraph's end), so a new block never splits a sentence.
+        let end = out.indexOf("\n", i + anchor.length);
+        if (end < 0) end = out.length;
+        out = `${out.slice(0, end)}\n\n${text}${out.slice(end).replace(/^\n+/, "\n\n")}`.replace(/\n\n$/, "");
+      } else {
+        const start = out.lastIndexOf("\n", i) + 1;
+        out = `${out.slice(0, start)}${text}\n\n${out.slice(start)}`;
+      }
+    }
+  }
+  return out;
+}

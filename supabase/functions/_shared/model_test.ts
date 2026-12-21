@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -287,4 +287,27 @@ Deno.test("relation values are row ids, each once; rollups list or work out the 
   assertEquals(rollupValue("date_range", "date", ["2026-01-01", "2026-01-11T09:00:00Z"]), 10);
   assertEquals(rollupCalcs("text").includes("sum"), false);
   assertEquals(rollupCalcs("number").includes("sum"), true);
+});
+
+Deno.test("body edits: find and replace once, all, and refuse a miss or a double", () => {
+  const body = "# Plan\n\nStep one.\n\nStep two.";
+  assertEquals(applyBodyEdits(body, [{ find: "Step one.", replace: "Step one, done." }]), "# Plan\n\nStep one, done.\n\nStep two.");
+  assertEquals(applyBodyEdits(body, [{ find: "Step", replace: "Stage", all: true }]), "# Plan\n\nStage one.\n\nStage two.");
+  assertThrows(() => applyBodyEdits(body, [{ find: "Step", replace: "Stage" }]), HordError, "appears 2 times");
+  assertThrows(() => applyBodyEdits(body, [{ find: "Step three", replace: "x" }]), HordError, "isn't in the text");
+  // A later edit that misses saves nothing: the function throws before returning anything.
+  assertThrows(() => applyBodyEdits(body, [{ find: "Step one.", replace: "x" }, { find: "nope", replace: "y" }]), HordError);
+  assertEquals(applyBodyEdits(body, [{ find: "\n\nStep two.", replace: "" }]), "# Plan\n\nStep one.");
+});
+
+Deno.test("body edits: insert at the start, the end, and beside a line", () => {
+  const body = "# Plan\n\nStep one.\n\nStep two.";
+  assertEquals(applyBodyEdits(body, undefined, { text: "Intro." , at: "start" }), "Intro.\n\n# Plan\n\nStep one.\n\nStep two.");
+  assertEquals(applyBodyEdits(body, undefined, { text: "Step three." }), "# Plan\n\nStep one.\n\nStep two.\n\nStep three.");
+  assertEquals(applyBodyEdits(body, undefined, { text: "Step one and a half.", after: "Step one" }), "# Plan\n\nStep one.\n\nStep one and a half.\n\nStep two.");
+  assertEquals(applyBodyEdits(body, undefined, { text: "Before two.", before: "two" }), "# Plan\n\nStep one.\n\nBefore two.\n\nStep two.");
+  assertEquals(applyBodyEdits(body, undefined, { text: "Last.", after: "Step two." }), "# Plan\n\nStep one.\n\nStep two.\n\nLast.");
+  assertEquals(applyBodyEdits("", undefined, { text: "Only." }), "Only.");
+  assertThrows(() => applyBodyEdits(body, undefined, { text: "x", after: "Step" }), HordError, "appears 2 times");
+  assertThrows(() => applyBodyEdits(body, undefined, { text: "" }), HordError, "needs text");
 });

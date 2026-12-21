@@ -2,7 +2,7 @@
 // so validation, the event log and the write cap apply the same way to Claude and to the app.
 import postgres from "npm:postgres@3.4.4";
 import {
-  Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, rollupValue, sameProps, SortKey, Target,
+  applyBodyEdits, Clause, fold, groupOf, HordError, hitSnippet, NUMERIC, normaliseFilter, normaliseSort, PropDef, parseDateWord, rollupValue, sameProps, SortKey, Target,
   validateProps,
 } from "./model.ts";
 import { evalFormula, parseFormula, type Value } from "./formula.ts";
@@ -10,7 +10,9 @@ import { imageForLink, linkAndImageKeys } from "./linkimage.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 export const APP_URL = Deno.env.get("HORD_APP_URL") ?? "https://hord-keith.vercel.app";
-export const MCP_WRITES_PER_HOUR = 120;
+// 120 until 21 Dec 2026; Keith raised it to 300 once a bad write could be put back (versions keep bodies and titles,
+// and each MCP update logs the property values it replaced).
+export const MCP_WRITES_PER_HOUR = 300;
 
 export type Actor = { actor: "claude" | "keith" | "import"; via: "mcp" | "app" | "import" };
 export interface Collection { id: string; slug: string; name: string; description: string; icon?: string; schema: PropDef[] }
@@ -260,15 +262,29 @@ export function terms(q: string): string[] {
 
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export async function searchRecords(q: string, collectionRef?: string, limit = 20) {
+// Scope (21 Dec 2026): area keeps pages in that area and rows of its tables; within keeps a page and every page inside
+// it; edited_after keeps what changed on or after a date (YYYY-MM-DD or -7d).
+export interface SearchScope { area?: string; within?: string; edited_after?: string }
+export async function searchRecords(q: string, collectionRef?: string, limit = 20, scope: SearchScope = {}) {
   const ts = terms(q);
   if (!ts.length) throw new HordError("Give some words to search for.");
   const c = collectionRef ? await getCollection(collectionRef) : null;
   const all = await sql<Collection[]>`select id, slug, name, description, icon, schema from hord.collections`;
   const byId = new Map(all.map((x) => [x.id, x]));
+  let base = c ? sql`r.collection_id = ${c.id}` : sql`true`;
+  if (scope.area) {
+    const a = await getArea(scope.area);
+    base = sql`${base} and (r.area_id = ${a.id} or r.collection_id in (select id from hord.collections where area_id = ${a.id}))`;
+  }
+  if (scope.within) {
+    const { record: top } = await fetchRecord(scope.within);
+    base = sql`${base} and r.id in (with recursive down as (select id from hord.records where id = ${top.id}
+      union all select k.id from hord.records k join down on k.parent_id = down.id) select id from down)`;
+  }
+  if (scope.edited_after) base = sql`${base} and r.updated_at >= ${parseDateWord(scope.edited_after, londonToday())}::date`;
   const where = ts.reduce(
     (acc, t) => sql`${acc} and r.search_text ~ ${"\\m" + reEscape(t)}`,
-    c ? sql`r.collection_id = ${c.id}` : sql`true`,
+    base,
   );
   const rows = await sql`select r.id, r.collection_id, r.title, r.props, r.num, r.body as text, r.created_at, r.updated_at, a.slug as area_slug
     from hord.records r left join hord.areas a on a.id = r.area_id
@@ -307,7 +323,8 @@ export async function fetchRecord(ref: string) {
 async function checkWriteCap(who: Actor, n: number) {
   if (who.via !== "mcp") return;
   const [{ count }] = await sql`select count(*)::int as count from hord.events
-    where via = 'mcp' and action in ('create', 'update', 'create_page', 'move') and at > now() - interval '1 hour'`;
+    where via = 'mcp' and action in ('create', 'update', 'create_page', 'move', 'row_move', 'column_option', 'icon')
+      and at > now() - interval '1 hour'`;
   if (count + n > MCP_WRITES_PER_HOUR) {
     throw new HordError(`Write limit reached: ${MCP_WRITES_PER_HOUR} writes an hour through MCP. Try again later.`, "rate_limited");
   }
@@ -395,14 +412,24 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
   const title = patch?.title !== undefined ? cleanTitle(patch.title) : record.title;
   const mode = patch?.body_mode ?? "replace";
   if (mode !== "replace" && mode !== "append") throw new HordError("body_mode is replace or append.");
+  const editing = patch?.edits !== undefined || patch?.insert !== undefined;
+  if (editing && patch?.body !== undefined) throw new HordError("Send body, or edits and insert, not both.");
   let body = record.body as string;
   if (patch?.body !== undefined) body = mode === "append" && body ? `${body}\n\n${String(patch.body)}` : String(patch.body);
+  if (editing) body = applyBodyEdits(body ?? "", patch.edits, patch.insert);
   if (c) await checkLinks(c, props, record.id);
   await checkWriteCap(who, 1);
   const [r] = await sql`update hord.records
     set title = ${title}, props = jsonb_strip_nulls(props || ${sql.json(props as any)}), body = ${body}, updated_at = now()
     where id = ${record.id} returning *, ${record.area_slug ?? null}::text as area_slug`;
-  await logEvent(who, "update", r.id, c?.id ?? null, { fields: [...Object.keys(props), ...(patch?.title !== undefined ? ["title"] : []), ...(patch?.body !== undefined ? ["body"] : [])] });
+  // The values a change replaced are kept in the event, so a wrong property write can be put back (the body and title
+  // are kept as versions already).
+  const before: Record<string, unknown> = {};
+  for (const k of Object.keys(props)) if (!sameProps({ v: record.props?.[k] ?? null }, { v: props[k] })) before[k] = record.props?.[k] ?? null;
+  await logEvent(who, "update", r.id, c?.id ?? null, {
+    fields: [...Object.keys(props), ...(patch?.title !== undefined ? ["title"] : []), ...(patch?.body !== undefined || editing ? ["body"] : [])],
+    ...(Object.keys(before).length ? { before } : {}),
+  });
   if (!c) return recordOut(r, c);
   await syncBack(c, r.id, record.props ?? {}, props);
   const lk = linkAndImageKeys(c.schema)?.link; // only a new or changed link sends for a picture, not every edit
@@ -656,6 +683,20 @@ export async function createPage(args: { area?: string; parent?: string; title?:
   return pageOut(r);
 }
 
+// A copy of a row (same table, values and text) or of a page (beside it, with its text and icon; the pages inside it
+// stay where they are). The copy keeps the title unless a new one is given, as the app's Duplicate does.
+export async function duplicateRecord(ref: string, title: string | undefined, who: Actor) {
+  const { record, collection: c } = await fetchRecord(ref);
+  const name = title !== undefined ? title : record.title;
+  if (c) {
+    const [made] = await createRecords(c, [{ title: name, properties: record.props ?? {}, body: record.body ?? "" }], who);
+    return made;
+  }
+  const made: any = await createPage({ title: name, body: record.body ?? "", ...(record.parent_id ? { parent: record.parent_id } : { area: record.area_id }) }, who);
+  if (record.icon) await sql`update hord.records set icon = ${record.icon} where id = ${made.id}`;
+  return { ...made, icon: record.icon ?? null };
+}
+
 // Move a page to another area or inside another page, or a collection into an area (area null: outside every area).
 export async function move(args: { id?: string; area?: string | null; parent?: string | null }, who: Actor) {
   const ref = String(args.id ?? "");
@@ -668,7 +709,7 @@ export async function move(args: { id?: string; area?: string | null; parent?: s
     return { collection: c.slug, area: area?.slug ?? null };
   }
   const { record } = await fetchRecord(ref);
-  if (record.collection_id) throw new HordError("Table rows stay in their table; only pages and tables move.");
+  if (record.collection_id) throw new HordError("A table row doesn't go into an area or a page; to move it to another table, give table.");
   let parentId: string | null = record.parent_id, areaId: string = record.area_id;
   if (args.parent) {
     const p = await pageParent(args.parent);
