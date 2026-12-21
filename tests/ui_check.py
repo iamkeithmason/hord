@@ -172,6 +172,16 @@ FAKE = r"""
   const versions = []; let vn = 0;
   const keepVersion = (x, b) => { if ((b.title !== undefined && b.title !== x.title) || (b.body !== undefined && b.body !== x.body))
     versions.push({ id: String(++vn), record_id: x.id, title: x.title, body: x.body ?? "", saved_at: "2026-12-0" + Math.min(9, vn) + "T10:00:00Z" }); };
+  // HORD-144: review notes. Claude's note beside a passage of the first page, one on a row, and one whose passage has gone.
+  const notes = [
+    { id: "n-1", record_id: pid(1), parent_id: null, quote: "long reading", text: "Long reading or slow reading? The next line says kept to read again, so slow may be the truer word.", author: "claude", created_at: "2026-12-08T11:00:00Z", resolved_at: null },
+    { id: "n-2", record_id: pid(1), parent_id: null, quote: "A quoted line.", text: "Whose line is this? A name under it would help when you come back.", author: "claude", created_at: "2026-12-08T11:05:00Z", resolved_at: null },
+    { id: "n-3", record_id: pid(1), parent_id: "n-1", quote: null, text: "Slow, I think. Leave it for now.", author: "keith", created_at: "2026-12-08T12:00:00Z", resolved_at: null },
+    { id: "n-4", record_id: recs[1].id, parent_id: null, quote: "the old plumber's number", text: "This row named a number that isn't in it any more.", author: "claude", created_at: "2026-12-08T11:10:00Z", resolved_at: null },
+  ];
+  let nn = 10;
+  const threadsOf = (id, body) => notes.filter((t) => t.record_id === id && !t.parent_id && !t.resolved_at).map(({ record_id, parent_id, ...t }) => ({ ...t,
+    detached: !(body ?? "").includes(t.quote), replies: notes.filter((r) => r.parent_id === t.id).map(({ id, text, author, created_at }) => ({ id, text, author, created_at })) }));
   window.__HORD_TEST__ = { today: "%(today)s", api: async (action, b) => {
     calls.push({ action, ...b });
     await new Promise((r) => setTimeout(r, 20));
@@ -180,9 +190,9 @@ FAKE = r"""
     if (action === "collection") return { ...col, views, template };
     if (action === "outline") return outline();
     if (action === "fetch") {
-      const pg = pages.find((x) => x.id === b.id); if (pg) return pageOut(pg);
+      const pg = pages.find((x) => x.id === b.id); if (pg) return { ...pageOut(pg), notes: threadsOf(pg.id, pg.body) };
       const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found.");
-      return { ...out(r), pinned: !!r.pinned, linked_from: pages.filter((k) => (k.body ?? "").includes("/r/" + r.id))
+      return { ...out(r), pinned: !!r.pinned, notes: threadsOf(r.id, r.body), linked_from: pages.filter((k) => (k.body ?? "").includes("/r/" + r.id))
         .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) }; }
     if (action === "discard") { const i = recs.findIndex((x) => x.id === b.id); if (i >= 0) recs.splice(i, 1); return { deleted: b.id }; }
     // HORD-68: delete moves a row, a page (with the pages inside it) or a table to the bin; restore brings it back.
@@ -205,6 +215,16 @@ FAKE = r"""
       if (x.kind === "table") return { restored: "table", collection: "parked-actions" };
       if (x.kind === "row") { recs.push(...x.keep); return { restored: "row", id: x.keep[0].id, collection: "parked-actions" }; }
       pages.push(...x.keep); return { restored: "page", id: x.keep[0].id, collection: null };
+    }
+    if (action === "reply_note") {
+      const t = notes.find((x) => x.id === b.note && !x.parent_id); if (!t) throw new Error("No note with that id.");
+      t.resolved_at = null;
+      const r = { id: "n-" + ++nn, record_id: t.record_id, parent_id: t.id, quote: null, text: b.text, author: "keith", created_at: new Date().toISOString(), resolved_at: null };
+      notes.push(r); return { note: t.id, id: r.id, text: r.text, author: r.author, created_at: r.created_at };
+    }
+    if (action === "resolve_note") {
+      const t = notes.find((x) => x.id === b.note && !x.parent_id); if (!t) throw new Error("No note with that id.");
+      t.resolved_at = b.reopen ? null : new Date().toISOString(); return { note: t.id, resolved: !b.reopen };
     }
     if (action === "versions") return { id: b.id, versions: versions.filter((v) => v.record_id === b.id).reverse().map(({ body, ...v }) => ({ ...v, chars: body.length })) };
     if (action === "version") { const v = versions.find((x) => x.id === b.version && x.record_id === b.id); if (!v) throw new Error("That version isn't kept any more."); return v; }
@@ -2935,6 +2955,73 @@ def run():
                 check(cur() == "Board", f"{label}: a right-click on another tab opens that view and its menu")
                 page.keyboard.press("Escape")
                 page.wait_for_selector("#view-menu", state="detached")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-144: review notes. On a wide screen each thread stands in the margin level with its passage; narrower, and in
+        # a row, the threads list under the text. Keith replies and resolves; Undo reopens.
+        for w in (1440, 390):
+            label = f"{w} notes"
+            ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/r/" + PAGE1)
+            page.wait_for_selector("#reading.live-body .noted")
+            marks = page.evaluate("[...document.querySelectorAll('.noted')].map((e) => [e.dataset.note, e.textContent])")
+            check(marks == [["n-1", "long reading"], ["n-2", "A quoted line."]], f"{label}: each note shades the passage it quotes ({marks})")
+            if w >= 1320:
+                page.wait_for_selector(".notes-margin[data-ready]", state="attached")
+                check(not page.locator(".notes-list").is_visible(), f"{label}: the list under the text gives way to the margin")
+                pos = page.evaluate("""['n-1', 'n-2'].map((id) => { const m = document.querySelector(`.noted[data-note="${id}"]`).getBoundingClientRect(),
+                  c = document.querySelector(`.notes-margin .note-card[data-note="${id}"]`).getBoundingClientRect(),
+                  t = document.querySelector('#reading').getBoundingClientRect(); return [Math.round(c.top - m.top), Math.round(c.left - t.right), Math.round(c.bottom)]; })""")
+                check(abs(pos[0][0]) <= 2, f"{label}: a note stands level with its passage ({pos[0]})")
+                check(pos[0][1] > 0 and pos[1][1] > 0, f"{label}: notes sit in the margin, clear of the text ({pos})")
+                check(pos[1][0] >= -2, f"{label}: a later note is never above its passage ({pos[1]})")
+                card = page.locator('.notes-margin .note-card[data-note="n-1"]')
+                check(card.locator(".note-quote").count() == 0, f"{label}: a note beside its passage doesn't repeat it")
+                card.hover()
+                page.wait_for_selector('.noted.on[data-note="n-1"]')
+                check(True, f"{label}: pointing at a note lights its passage")
+                cards = ".notes-margin"
+            else:
+                page.wait_for_selector(".notes-list")
+                check(page.evaluate("getComputedStyle(document.querySelector('.notes-margin')).display") == "none", f"{label}: no margin on a narrow screen")
+                quotes = page.locator(".notes-list .note-quote").all_inner_texts()
+                check(quotes == ["long reading", "A quoted line."], f"{label}: under the text, each note shows its passage ({quotes})")
+                page.locator(".notes-list .note-quote", has_text="A quoted line.").click()
+                page.wait_for_selector('.noted.on[data-note="n-2"]')
+                check(True, f"{label}: a note's passage button finds and lights the passage")
+                cards = ".notes-list"
+            first = page.locator(f'{cards} .note-card[data-note="n-1"]')
+            who = first.locator(".note-who > span:first-child").all_inner_texts()
+            check(who == ["Claude", "You"], f"{label}: a thread shows Claude's note and Keith's reply in order ({who})")
+            audit(page, f"{label} page")
+            page.screenshot(path=str(SHOTS / f"notes-{w}.png"))
+            # Reply, then resolve with Undo.
+            n2 = page.locator(f'{cards} .note-card[data-note="n-2"]')
+            n2.locator("button", has_text="Reply").click()
+            n2.locator("textarea").fill("It's Seneca. I'll add his name.")
+            n2.locator("button.primary", has_text="Reply").click()
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'reply_note' && c.note === 'n-2')")
+            page.wait_for_selector(f'{cards} .note-card[data-note="n-2"] .note-text:has-text("Seneca")')
+            check(n2.locator("textarea").count() == 0, f"{label}: a reply joins the thread and the box closes")
+            n2.locator("button", has_text="Resolve").click()
+            page.wait_for_selector("#toast:has-text('Note resolved.')")
+            check(page.locator(f'{cards} .note-card[data-note="n-2"]').count() == 0 and page.locator('.noted[data-note="n-2"]').count() == 0,
+                  f"{label}: resolving puts the note and its shading away")
+            page.click("#toast-undo")
+            page.wait_for_selector(f'{cards} .note-card[data-note="n-2"]')
+            check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'resolve_note' && c.reopen).length") == 1, f"{label}: Undo reopens the note")
+            # A row lists its notes under the text; one whose passage has gone says so.
+            page.goto(base + "/r/" + rid(2))
+            page.wait_for_selector(".row-live .notes-list .note-card")
+            txt = page.inner_text(".row-live .notes-list")
+            check("The passage it was beside has changed." in txt and "isn't in it any more" in txt, f"{label}: a row's notes list under its text, a lost passage said plainly")
+            audit(page, f"{label} row")
+            if w == 390: page.screenshot(path=str(SHOTS / f"notes-row-{w}.png"))
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-68: delete moves a row, a page or a table to the bin, with Undo; the bin restores it.

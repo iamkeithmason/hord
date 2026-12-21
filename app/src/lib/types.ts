@@ -36,6 +36,7 @@ export interface Rec {
   clipped?: boolean | string; // a new row filled in elsewhere (HORD-70 shop page, HORD-86 PDF; a string is its note): kept only when Keith says so
   // Pages only
   area?: string | null; parent?: { id: string; title: string } | null; children?: PageRef[]; linked_from?: LinkRef[]; pinned?: boolean; icon?: string | null;
+  notes?: NoteThread[]; // HORD-144: open review notes, from the same read
 }
 export interface LinkRef { id: string; title: string; icon?: string | null; kind: "page" | "row"; where?: string | null }
 export interface PageRef { id: string; title: string; icon?: string | null; children?: number; updated_at?: string }
@@ -52,3 +53,7 @@ export interface Item {
 }
 export interface Shelf { key: string; title: string; kind: "kept" | "suggested"; items: Item[]; total: number; state?: string | null }
 export interface HomeData { areas: { slug: string; summary: string; pages: number; tables: number }[]; shelves: Shelf[]; recent: Item[] }
+
+/** HORD-144: a review note beside a passage of a page's or row's text, with the replies under it. */
+export interface NoteReply { id: string; text: string; author: "claude" | "keith"; created_at: string }
+export interface NoteThread extends NoteReply { quote: string; resolved_at?: string | null; detached?: boolean; replies: NoteReply[] }

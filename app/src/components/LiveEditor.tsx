@@ -21,6 +21,7 @@ import { mentionsToMarkdown } from "@/lib/mentions";
 import { Assist, asking, type Target } from "./TextAssist";
 import { TableEmbed } from "./TableEmbed";
 import { Icon } from "./icons";
+import { findQuotes } from "@/lib/notes";
 
 type Shown = { slug: string; view: string | null };
 const TABLE_LINK = /^\/c\/([a-z0-9-]+)\/?(?:\?view=([^&]+))?$/;
@@ -61,6 +62,31 @@ const Embeds = Extension.create<{ mount: (el: HTMLElement, shown: Shown | null) 
             }
             return false;
           });
+          return DecorationSet.create(state.doc, out);
+        },
+      },
+    })];
+  },
+});
+
+/** HORD-144: the passages review notes sit beside, shaded in the text; the open note's passage a shade deeper. Each
+ *  shaded run carries its note's id, so the margin can find where to stand. */
+type Marked = { notes: { id: string; quote: string }[]; active: string | null };
+const NoteMarks = Extension.create<{ get: () => Marked }>({
+  name: "noteMarks",
+  addOptions() { return { get: () => ({ notes: [], active: null }) }; },
+  addProseMirrorPlugins() {
+    const get = this.options.get;
+    return [new Plugin({
+      key: new PluginKey("noteMarks"),
+      props: {
+        decorations(state) {
+          const { notes, active } = get();
+          if (!notes.length) return null;
+          const out: Decoration[] = [];
+          for (const [id, at] of findQuotes(state.doc, notes)) {
+            out.push(Decoration.inline(at.from, at.to, { class: id === active ? "noted on" : "noted", "data-note": id }));
+          }
           return DecorationSet.create(state.doc, out);
         },
       },
@@ -124,9 +150,12 @@ type Hook<T> = { current: T | null };
 /** `picture` opens the page's Image button (for / Picture); `insert` is how that button puts a picture in.
  *  A table row's text uses it too (Keith, 16 Dec): it names itself with `id` and `label`, and `onEscape` lets Esc leave
  *  the text first, so a second Esc closes the row. */
-export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEscape, picture, insert, id = "reading", label = "Page text" }: {
+export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEscape, picture, insert, id = "reading", label = "Page text", notes, activeNote }: {
   body: string; self?: string | null; onChange: (md: string) => void; onBlur: () => void; onFocus?: () => void; onEscape?: () => void;
-  picture: Hook<() => void>; insert: Hook<(src: string, alt: string) => void>; id?: string; label?: string }) {
+  picture: Hook<() => void>; insert: Hook<(src: string, alt: string) => void>; id?: string; label?: string;
+  notes?: { id: string; quote: string }[]; activeNote?: string | null }) {
+  const marked = useRef<Marked>({ notes: notes ?? [], active: activeNote ?? null });
+  marked.current = { notes: notes ?? [], active: activeNote ?? null };
   const { go } = useNav();
   const keyHook = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const touched = useRef(false);
@@ -148,6 +177,7 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
       // Pictures are asked for without saying where from, as in reading (HORD-22).
       Image.configure({ HTMLAttributes: { class: "md-img", referrerpolicy: "no-referrer", loading: "lazy" } }), TableKit, TaskList, TaskItem.configure({ nested: true }), Markdown,
       Embeds.configure({ mount: (el, s) => mount.current(el, s) }),
+      NoteMarks.configure({ get: () => marked.current }),
       Placeholder.configure({ placeholder: "Write here. Type / for headings, lists and tables, or @ to link a page" }),
     ],
     // Notion's imported mentions read as ordinary links, and are saved as such once the page is written in.
@@ -186,6 +216,10 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
     onFocus: () => onFocus?.(),
     immediatelyRender: true,
   });
+
+  // New notes, or another one opened: shade the text again (a step that changes nothing but the shading).
+  const noteKey = `${(notes ?? []).map((n) => n.id).join(",")}|${activeNote ?? ""}`;
+  useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta("noteMarks", noteKey)); }, [editor, noteKey]);
 
   // A picture goes in at the caret, or at the end of a page not yet written in.
   useEffect(() => {

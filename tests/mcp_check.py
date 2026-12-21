@@ -34,8 +34,8 @@ def check(label, cond, detail=""):
 
 run = uuid.uuid4().hex[:8]
 tools = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
-check("thirteen tools, no delete", sorted(tools) == ["create", "create_page", "duplicate", "fetch", "history", "list_areas", "list_collections",
-    "move", "query", "restore_version", "search", "update", "update_many"], tools)
+check("sixteen tools, no delete", sorted(tools) == ["add_note", "create", "create_page", "duplicate", "fetch", "history", "list_areas", "list_collections",
+    "move", "query", "reply_note", "resolve_note", "restore_version", "search", "update", "update_many"], tools)
 
 # R1: create, with a refusal that writes nothing.
 err, out = call("create", {"collection": "scratch", "records": [{"title": f"bad {run}", "properties": {"Tag": "Gamma"}}]})
@@ -147,5 +147,21 @@ err, out = call("search", {"query": f"scoped {run}", "area": "scratch", "edited_
 check("search by area and date", not err and out["total"] == 1 and out["rows"][0]["title"] == f"Icon run {run}", out)
 err, out = call("search", {"query": f"page {run}", "within": top})
 check("search within a page tree", not err and [r["id"] for r in out["rows"]] == [top], out)
+
+# HORD-144: review notes on a scratch page: open one on a passage, reply, resolve; fetch lists the open ones.
+pid = out["rows"][0]["id"]
+err, out = call("add_note", {"id": pid, "quote": "nowhere in it", "text": "Lost."})
+check("a note must quote the text", err and "isn't in the text" in out, out)
+err, out = call("add_note", {"id": pid, "quote": f"Scoped {run}", "text": "Is this the right word?"})
+check("add_note opens a thread on a passage", not err and out["quote"] == f"Scoped {run}", out)
+note = out["id"]
+err, out = call("reply_note", {"note": note, "text": "A reply."})
+check("reply_note answers under it", not err and out["note"] == note, out)
+err, out = call("fetch", {"id": pid})
+check("fetch lists open notes with replies", not err and [n["id"] for n in out.get("notes", [])] == [note] and len(out["notes"][0]["replies"]) == 1, out.get("notes"))
+err, out = call("resolve_note", {"note": note})
+check("resolve_note puts it away", not err and out["resolved_at"], out)
+err, out = call("fetch", {"id": pid})
+check("a resolved note leaves fetch", not err and not out.get("notes"), out.get("notes"))
 
 print("All checks passed.")

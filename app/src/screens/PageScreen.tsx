@@ -27,6 +27,7 @@ import { ImageInsert } from "@/components/ImageInsert";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { fileName, saveFile, toMarkdown } from "@/lib/export";
 import { HistorySheet } from "@/components/HistorySheet";
+import { NotesList, NotesMargin, useNotes } from "@/components/Notes";
 
 type PageRec = Rec & { area_name?: string; area_icon?: string; parents?: { id: string; title: string; icon?: string | null }[] };
 
@@ -74,6 +75,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: (first as any).offline ? "Offline copy" : "" });
   const state = useRef({ id: first.id as string | null, page: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
+  const live = useRef<HTMLDivElement>(null);
+  const notes = useNotes(page.id, page.notes); // HORD-144
   const picture = useRef<(() => void) | null>(null), insert = useRef<((src: string, alt: string) => void) | null>(null);
   const area = areaOf(outline, page.area);
   const offline = !!(first as any).offline;
@@ -214,15 +217,18 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
             <Reading body={page.body} id="reading" />
           </article>
         ) : (
-          <div className="page-edit page-live">
+          <div className="page-edit page-live" ref={live}>
             <textarea key={`t${gen}`} ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
             <Suspense fallback={<Reading body={page.body} />}>
-              <LiveEditor key={`b${gen}`} body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()} />
+              <LiveEditor key={`b${gen}`} body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()}
+                notes={notes.threads} activeNote={notes.active} />
             </Suspense>
+            <NotesMargin notes={notes} host={live} />
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
           </div>
         )}
+        {!offline && <NotesList notes={notes} className="narrow-only" />}
         {page.id && !!page.children?.length && (
           <section className="inside" aria-label="Pages inside"><h2 className="list-h">Inside this page</h2><ul className="list">{page.children.map((k) => (
             <li key={k.id}><A className="hit" href={`/r/${k.id}`}><PageMark icon={k.icon} /><span className="tx"><span className="t">{k.title}</span>

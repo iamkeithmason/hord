@@ -9,6 +9,7 @@ import {
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord, withLinks,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
+import { addNote, listNotes, openNotes, replyNote, resolveNote } from "../_shared/notes.ts";
 import { areaIndex } from "../_shared/areas.ts";
 import { answerShelf, createArea, home, setSummary, setTemplate, shelf } from "../_shared/home.ts";
 
@@ -36,10 +37,10 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
   fetch: async (b) => {
     const { record, collection } = await fetchRecord(b.id);
-    if (!collection) return pageOut(record);
+    if (!collection) return { ...(await pageOut(record)), notes: await openNotes(record.id) }; // HORD-144: notes come with the read
     const [linked] = await withLinks([record], collection);
     return { ...recordOut(linked, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at,
-      linked_from: await linkedFrom(record.id) }; // HORD-85: rows list what links to them too
+      linked_from: await linkedFrom(record.id), notes: await openNotes(record.id) }; // HORD-85: rows list what links to them too
   },
   // HORD-115: what names a page or row without linking it, asked for once the page is showing.
   mentions: async (b) => { const { record } = await fetchRecord(b.id); return { rows: await mentionedIn(record.id, record.title) }; },
@@ -50,6 +51,11 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     const out: any = await restoreVersion(b.id, b.version, APP);
     return out.collection ? out : pageOut((await fetchRecord(b.id)).record);
   },
+  // HORD-144: review notes beside a page's or row's text, from Keith in the app or Claude through MCP.
+  notes: async (b) => listNotes(b.id, { resolved: !!b.resolved }),
+  add_note: async (b) => addNote(b, APP),
+  reply_note: async (b) => replyNote(b, APP),
+  resolve_note: async (b) => resolveNote(b, APP),
   outline: async () => outline(),
   area: async (b) => areaIndex(b),
   home: async () => home(),
