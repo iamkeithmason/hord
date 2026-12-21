@@ -2989,6 +2989,14 @@ def run():
             note = page.inner_text("#chip-pop-f0 #chip-group-note")
             check(note == "Open means Parked, Doing or Waiting.", f"{label}: is open names the statuses it keeps ({note})")
             check(len(last_view(page)["filter"]) == n and page.locator("#view-chips .chip:not(.add)", has_text="Status").count() == 1, f"{label}: no second Status filter")
+            # HORD-136 (Keith, 21 Dec): open, but leave a status out; the chip reads as one, and ticking it back undoes it.
+            page.locator("#chip-group-ticks").get_by_role("checkbox", name="Waiting").click()
+            page.wait_for_function("JSON.stringify(window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.slice(0, 2)) === JSON.stringify([{key: 'status', op: 'group_is_not', value: 'complete'}, {key: 'status', op: 'not_in', value: ['Waiting']}])")
+            check(page.locator("#view-chips .chip:not(.add)", has_text="Status is open, except Waiting").count() == 1
+                  and page.locator("#view-chips .chip:not(.add)", has_text="Status").count() == 1, f"{label}: open except Waiting is one chip ({chips()})")
+            page.locator("#chip-group-ticks").get_by_role("checkbox", name="Waiting").click()
+            page.wait_for_function(f"window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.length === {n}")
+            check(True, f"{label}: ticking it back keeps open as it was")
             page.select_option('#chip-pop-f0 select[aria-label="Test"]', "in")
             ticks = page.locator('#chip-pop-f0 [aria-label="Status value"]')
             ticks.get_by_role("checkbox", name="Waiting").click()

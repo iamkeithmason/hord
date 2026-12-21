@@ -47,13 +47,47 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
   const putSort = (s: Sort[]) => { setSort(s); save({ sort: s }); };
   const fresh = (p: PropDef): Clause => { const o = opsFor(p)[0]; return { key: p.key, op: o.op, ...(o.value ? { value: firstValue(p, o) } : {}) }; };
 
-  const valueField = (c: Clause, put: (c: Clause, wait?: number) => void) => {
+  // HORD-136 (Keith, 21 Dec): "is open" or "is closed" can leave statuses out. The view keeps it as two filters on the
+  // status, the group and an "is not" list straight after it; the chips show the pair as one, "is open, except …".
+  const single = (f?: FilterItem): Clause | null => (f && !("any" in f) ? f : null);
+  const isGroup = (c: Clause | null) => !!c && (c.op === "group_is_not" || c.op === "group_is");
+  const exceptOf = (i: number): Clause | null => {
+    const g = single(filter[i]), n = single(filter[i + 1]);
+    if (!isGroup(g) || !n || n.key !== g!.key) return null;
+    const c = canon(prop(n.key), n);
+    return c.op === "not_in" ? c : null;
+  };
+  const withExcept = (i: number, names: string[], head?: FilterItem) => {
+    const had = exceptOf(i);
+    const rest = filter.filter((_, j) => !(had && j === i + 1));
+    const g = head ?? rest[i];
+    const out = rest.map((x, j) => (j === i ? g : x));
+    if (names.length && isGroup(single(g))) out.splice(i + 1, 0, { key: single(g)!.key, op: "not_in", value: names });
+    return out;
+  };
+
+  const valueField = (c: Clause, put: (c: Clause, wait?: number) => void, group?: { except: string[]; set: (names: string[]) => void }) => {
     const p = prop(c.key); const o = opsFor(p).find((x) => x.op === c.op);
     if (!p || !o?.value) return null;
     // Open and closed come from the status's groups; say which statuses they stand for in this table.
     if (o.value === "group") {
       const names = groupNames(p, c.op === "group_is");
-      return <p className="rule-note" id="chip-group-note">{names.length ? `${c.op === "group_is" ? "Closed" : "Open"} means ${orList(names)}.` : "No status here counts as done yet."}</p>;
+      const out = group?.except ?? [];
+      return <>
+        <p className="rule-note" id="chip-group-note">{names.length ? `${c.op === "group_is" ? "Closed" : "Open"} means ${orList(names)}.` : "No status here counts as done yet."}</p>
+        {group && names.length > 1 && (
+          <div className="tick-list" role="group" aria-label={`${p.name}: untick to leave out`} id="chip-group-ticks">
+            {names.map((n) => {
+              const ticked = !out.includes(n);
+              return (
+                <button key={n} type="button" role="checkbox" aria-checked={ticked} className="menu-item"
+                  onClick={() => group.set(names.filter((x) => (x === n ? ticked : out.includes(x))))}>
+                  <Icon name={ticked ? "check-square" : "square"} solid={ticked} className={ticked ? "on" : ""} />
+                  <Pill tone={pillTone(col, p, n)}>{n}</Pill>
+                </button>);
+            })}
+          </div>)}
+      </>;
     }
     const label = `${p.name} value`;
     const set = (value: unknown, wait = 0) => put({ ...c, value }, wait);
@@ -107,10 +141,14 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
   return (
     <div className="chips" id="view-chips" aria-label={`Filters and order for ${view.name}`} role="group">
       {filter.map((f, i) => {
+        if (i > 0 && exceptOf(i - 1)) return null; // shown inside the "is open" chip before it
         const tests = testsOf(f).map((c) => canon(prop(c.key), c));
-        const words = tests.map((c) => clauseText(prop(c.key), c)).join(" or ");
-        // Change one test in this chip; a group of one becomes a plain test again.
-        const put = (list: Clause[], wait = 0) => putFilter(filter.map((x, j) => (j === i ? pack(list) : x)), wait);
+        const except = (exceptOf(i)?.value as string[] | undefined) ?? [];
+        const words = tests.map((c) => clauseText(prop(c.key), c)).join(" or ") + (except.length ? `, except ${orList(except)}` : "");
+        // Change one test in this chip; a group of one becomes a plain test again. A test that stops being a group
+        // drops its exceptions.
+        const put = (list: Clause[], wait = 0) => putFilter(withExcept(i, list.length === 1 && isGroup(list[0]) && list[0].op === tests[0].op ? except : [], pack(list)), wait);
+        const group = tests.length === 1 && isGroup(tests[0]) ? { except, set: (names: string[]) => putFilter(withExcept(i, names)) } : undefined;
         const rule = (c: Clause, k: number) => {
           const p = prop(c.key);
           const swap = (n: Clause, wait = 0) => put(tests.map((x, m) => (m === k ? n : x)), wait);
@@ -126,7 +164,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
                 const same = opsFor(p).find((x) => x.op === c.op)?.value === o.value;
                 swap({ key: c.key, op: o.op, ...(o.value ? { value: same ? c.value : firstValue(p!, o) } : {}) });
               }}>{opsFor(p).map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</select>
-              {valueField(c, swap)}
+              {valueField(c, swap, group)}
             </div>
           );
         };
@@ -134,7 +172,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
           {tests.map(rule)}
           {tests.length < 10 && <button type="button" className="menu-item" id="chip-or" onClick={() => put([...tests, fresh(prop(tests[tests.length - 1].key) ?? filterable[0])])}>
             <Icon name="plus" />Or…</button>}
-          <button type="button" className="menu-item" id="chip-remove" onClick={() => { setOpen(null); putFilter(filter.filter((_, j) => j !== i)); }}>
+          <button type="button" className="menu-item" id="chip-remove" onClick={() => { setOpen(null); putFilter(filter.filter((_, j) => j !== i && !(except.length && j === i + 1))); }}>
             <Icon name="trash" />Remove filter</button>
         </>);
       })}

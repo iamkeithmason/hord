@@ -1,6 +1,6 @@
 // Which tests each column type offers in a view's filter, in Keith's words, and a sensible first value for each.
 // Shared by the filter chips (HORD-33). Hord checks every filter again on the server, as it checks Claude's queries.
-import type { Clause, PropDef } from "./types";
+import type { Clause, FilterItem, PropDef } from "./types";
 
 // "options" is a ticked list: a status or a select is any of the ticked options, or none of them.
 export type Op = { op: string; label: string; value?: "option" | "options" | "text" | "number" | "date" | "group" };
@@ -69,4 +69,13 @@ export function clauseText(p: PropDef | undefined, c: Clause): string {
   if (o?.value === "options") return `${p.name} ${o.label} ${orList((c.value as string[]) ?? []) || "…"}`;
   const v = o?.value && o.value !== "group" && c.value !== undefined && c.value !== "" ? ` ${c.value}` : "";
   return `${p.name} ${o?.label ?? c.op}${v}`;
+}
+
+// How many chips a view's filters make: an "is open, except …" pair (HORD-136) is one chip.
+export function chipCount(f: FilterItem[]): number {
+  return f.filter((x, i) => {
+    const before = f[i - 1];
+    return !(i > 0 && !("any" in x) && x.op === "not_in" && before && !("any" in before) && before.key === x.key
+      && (before.op === "group_is_not" || before.op === "group_is"));
+  }).length;
 }
