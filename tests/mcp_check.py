@@ -34,8 +34,8 @@ def check(label, cond, detail=""):
 
 run = uuid.uuid4().hex[:8]
 tools = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
-check("sixteen tools, no delete", sorted(tools) == ["add_note", "create", "create_page", "duplicate", "fetch", "history", "list_areas", "list_collections",
-    "move", "query", "reply_note", "resolve_note", "restore_version", "search", "update", "update_many"], tools)
+check("nineteen tools, no delete", sorted(tools) == ["add_note", "create", "create_page", "create_table", "duplicate", "edit_column", "edit_view", "fetch",
+    "history", "list_areas", "list_collections", "move", "query", "reply_note", "resolve_note", "restore_version", "search", "update", "update_many"], tools)
 
 # R1: create, with a refusal that writes nothing.
 err, out = call("create", {"collection": "scratch", "records": [{"title": f"bad {run}", "properties": {"Tag": "Gamma"}}]})
@@ -163,5 +163,38 @@ err, out = call("resolve_note", {"note": note})
 check("resolve_note puts it away", not err and out["resolved_at"], out)
 err, out = call("fetch", {"id": pid})
 check("a resolved note leaves fetch", not err and not out.get("notes"), out.get("notes"))
+
+# HORD-143: shaping a table. Always the same column, option and view on scratch, so runs don't pile them up; nothing removed.
+err, out = call("create_table", {"name": f"Never made {run}", "shape": "nope"})
+check("create_table refuses an unknown shape, making nothing", err and "starts as one of" in out, out)
+err, out = call("edit_column", {"table": "scratch", "op": "remove", "column": "Tag"})
+check("no column remove through MCP", err and "never removed" in out, out)
+err, out = call("edit_view", {"table": "scratch", "op": "remove", "view": "All"})
+check("no view remove through MCP", err and "never removed" in out, out)
+err, out = call("edit_column", {"table": "scratch", "op": "add", "name": "MCP check", "type": "text"})
+check("edit_column adds a column (or finds it from a past run)", (not err and out["column"]["name"] == "MCP check") or (err and "already a column" in out), out)
+err, out = call("edit_column", {"table": "scratch", "op": "rename", "column": "MCP check", "name": "MCP check renamed"})
+check("edit_column renames by name", not err and out["column"]["name"] == "MCP check renamed", out)
+err, out = call("edit_column", {"table": "scratch", "op": "rename", "column": "MCP check renamed", "name": "MCP check"})
+check("and back", not err and out["column"]["name"] == "MCP check", out)
+err, out = call("edit_column", {"table": "scratch", "op": "describe", "column": "MCP check", "description": f"Left by mcp_check, run {run}."})
+check("edit_column describes", not err, out)
+err, out = call("edit_column", {"table": "scratch", "op": "retype", "column": "MCP check", "type": "number"})
+check("an empty column changes type", not err and out["column"]["type"] == "number", out)
+err, out = call("edit_column", {"table": "scratch", "op": "retype", "column": "MCP check", "type": "text"})
+check("and back", not err and out["column"]["type"] == "text", out)
+err, out = call("edit_column", {"table": "scratch", "op": "retype", "column": "Tag", "type": "number"})
+check("a retype that would clear values is left to Keith", err and "wouldn't fit" in out, out)
+err, out = call("edit_column", {"table": "scratch", "op": "add_options", "column": "Tag", "options": ["Echo"]})
+check("add_options grows a select", not err and any(o["name"] == "Echo" for o in out["column"]["options"]), out)
+err, out = call("edit_column", {"table": "scratch", "op": "rename_option", "column": "Tag", "name": "Echo", "to": "Foxtrot"})
+check("rename_option", not err and any(o["name"] == "Foxtrot" for o in out["column"]["options"]), out)
+call("edit_column", {"table": "scratch", "op": "rename_option", "column": "Tag", "name": "Foxtrot", "to": "Echo"})
+err, out = call("fetch", {"id": "scratch"})
+if not any(v["name"] == "MCP check" for v in out["views"]):
+    err, out = call("edit_view", {"table": "scratch", "op": "create", "name": "MCP check", "kind": "table"})
+    check("edit_view makes a view", not err and out["name"] == "MCP check", out)
+err, out = call("edit_view", {"table": "scratch", "op": "update", "view": "MCP check", "sort": [{"key": "Number", "dir": "desc"}], "group_by": None})
+check("edit_view changes a view by name", not err and out["config"]["sort"][0]["dir"] == "desc", out)
 
 print("All checks passed.")
