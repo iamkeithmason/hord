@@ -79,3 +79,12 @@ export function prefill(col: Collection, params: URLSearchParams): Pick<Rec, "ti
   }
   return any ? { title, properties } : null;
 }
+
+// HORD-135: a link shared from the phone's share sheet. The title fills the row's title; the link fills the table's
+// first link column, or opens the row's text when the table has none, so nothing shared is lost.
+export function sharedFill(col: Collection, params: URLSearchParams): (Pick<Rec, "title" | "properties"> & { body: string }) | null {
+  const title = (params.get("title") ?? "").trim(), link = (params.get("link") ?? "").trim();
+  if (!title && !link) return null;
+  const urlCol = /^https?:\/\//i.test(link) ? col.schema.find((x) => x.type === "url") : undefined;
+  return { title, properties: urlCol ? { [urlCol.name]: link } : {}, body: link && !urlCol ? `${link}\n` : "" };
+}

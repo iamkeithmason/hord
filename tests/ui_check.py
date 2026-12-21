@@ -1709,6 +1709,45 @@ def run():
                   f"{label}: Keep keeps the row with what came in, and drops what doesn't fit ({rec})")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-135: Android's share sheet sends a link (often in text) to /share; Keith picks a table, his last one first,
+        # and a New row opens filled in: the title, and the link in the table's first link column. Kept only on Keep.
+        for w in (390, 1280):
+            label = f"{w} share"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/share?title=A%20lantern%20maker&text=" + urllib.parse.quote("Worth a look https://shop.test/p/lantern"))
+            page.wait_for_selector("#share-tables .hit")
+            check("A lantern maker" in page.inner_text("#share-what") and "https://shop.test/p/lantern" in page.inner_text("#share-what"),
+                  f"{label}: the page shows what came in, the link read from the text")
+            names = page.locator("#share-tables .hit .t").all_inner_texts()
+            check("Parked actions" in names and "Scratch" not in names, f"{label}: it lists Keith's tables, not Scratch ({names})")
+            audit(page, label)
+            if w == 390: page.screenshot(path=str(SHOTS / f"share-{w}.png"))
+            page.locator("#share-tables .hit", has_text="Parked actions").click()
+            page.wait_for_selector("#clip-keep")
+            check(page.input_value("#sheet-title") == "A lantern maker", f"{label}: the shared title becomes the row's title")
+            check(page.locator("#p-chat_link").count() == 1, f"{label}: the link column shows in the new row")
+            check(not [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"], f"{label}: nothing is kept on arrival")
+            page.click("#clip-keep-btn")
+            page.wait_for_selector("#clip-keep", state="detached")
+            made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"]
+            rec = made[-1]["records"][0] if made else {}
+            check(rec.get("title") == "A lantern maker" and rec.get("properties", {}).get("Chat link") == "https://shop.test/p/lantern",
+                  f"{label}: Keep keeps the shared link ({rec})")
+            page.goto(base + "/share?text=" + urllib.parse.quote("https://blog.test/on-hoards"))
+            page.wait_for_selector("#share-tables .hit")
+            first = page.locator("#share-tables .hit").first.inner_text()
+            check(first.startswith("Parked actions") and "Last time" in first, f"{label}: the last table comes first ({first!r})")
+            check("blog.test" in page.inner_text("#share-what"), f"{label}: a bare link gets its site as a title")
+            page.goto(base + "/share")
+            page.wait_for_selector("#share-empty")
+            check(page.locator("#share-tables .hit:disabled").count() == page.locator("#share-tables .hit").count(), f"{label}: with nothing shared, nothing can be saved")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-86: a row from a PDF's own text, read in the browser; only the text is kept, and only on Keep.
         for w in (1280, 390):
             label = f"{w} pdf"

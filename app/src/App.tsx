@@ -24,8 +24,9 @@ import { Icon } from "@/components/icons";
 import { isMissing, Missing } from "@/screens/Missing";
 import { ShelfScreen } from "@/screens/ShelfScreen";
 import { BinScreen } from "@/screens/BinScreen";
+import { ShareScreen } from "@/screens/ShareScreen";
 import { ClipScreen } from "@/screens/ClipScreen";
-import { clippedText, prefill } from "@/lib/clipper";
+import { clippedText, prefill, sharedFill } from "@/lib/clipper";
 import { htmlToMarkdown } from "@/lib/paste";
 import { takeDraft } from "@/lib/drafts";
 import { Palette, Shortcuts } from "@/components/Palette";
@@ -38,7 +39,8 @@ type Base =
   | { kind: "missing"; what?: string }
   | { kind: "shelf"; key: string }
   | { kind: "bin" }
-  | { kind: "clip" };
+  | { kind: "clip" }
+  | { kind: "share"; search: string };
 
 const here = () => location.pathname + location.search;
 
@@ -188,6 +190,7 @@ export default function App() {
       if ((m = p.match(/^\/a\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "area", slug: m[1] }); return; }
       if (p === "/bin") { setSheet(null); setBase({ kind: "bin" }); return; }
       if (p === "/clip") { setSheet(null); setBase({ kind: "clip" }); return; }
+      if (p === "/share") { setSheet(null); setBase({ kind: "share", search: url.search }); return; }
       if ((m = p.match(/^\/s\/(.+)$/))) { setSheet(null); setBase({ kind: "shelf", key: decodeURIComponent(m[1]) }); return; }
       if (p === "/new-page") {
         const parent = url.searchParams.get("parent");
@@ -206,7 +209,8 @@ export default function App() {
         const sp = col.schema.find((x) => x.type === "status");
         const first = sp?.options?.find((o) => o.group === "todo") ?? sp?.options?.[0];
         const draft = into && url.searchParams.get("draft") ? takeDraft(slug) : null; // HORD-86: a row read from a PDF
-        const given = draft ?? (into ? prefill(col, url.searchParams) : null);
+        const shared = into && url.searchParams.get("shared") ? sharedFill(col, url.searchParams) : null; // HORD-135
+        const given = draft ?? shared ?? (into ? prefill(col, url.searchParams) : null);
         // HORD-108: the article clipper sends the text in the #fragment; read once, then dropped from the address.
         const article = (into && !draft ? clippedText(location.hash, htmlToMarkdown) : null)
           ?.replace(/^#\s+(.+)\n+/, (all, h: string) => (h.trim() === given?.title ? "" : all)) || null; // the title heads the row already
@@ -215,7 +219,7 @@ export default function App() {
         const articleNote = article && `Read from ${from || "the page you were on"}: about ${article.split(/\s+/).length.toLocaleString("en-GB")} words. Check it, then keep it.`;
         if (base?.kind !== "collection" || base.slug !== slug) setBase({ kind: "collection", slug });
         setSheet({ col, rec: { id: null as unknown as string, collection: slug, title: given?.title ?? "",
-          properties: { ...(first && sp ? { [sp.name]: first.name } : {}), ...(given?.properties ?? {}) }, body: draft?.body ?? article ?? col.template ?? "",
+          properties: { ...(first && sp ? { [sp.name]: first.name } : {}), ...(given?.properties ?? {}) }, body: draft?.body ?? article ?? (shared?.body ? shared.body + (col.template ? `\n${col.template}` : "") : col.template) ?? "",
           ...(draft ? { clipped: draft.note } : articleNote ? { clipped: articleNote } : given ? { clipped: true } : {}) } });
         return;
       }
@@ -273,6 +277,7 @@ export default function App() {
   else if (base?.kind === "shelf") screen = <ShelfScreen key={base.key} shelfKey={base.key} />;
   else if (base?.kind === "bin") screen = <BinScreen key={path} />;
   else if (base?.kind === "clip") screen = <ClipScreen />;
+  else if (base?.kind === "share") screen = <ShareScreen search={base.search} />;
   else if (base?.kind === "missing") screen = <Missing key={path} what={base.what} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;
 
