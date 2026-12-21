@@ -807,6 +807,17 @@ def run():
                         h = page.locator("#p-project").bounding_box()["height"]
                         fs = page.eval_on_selector("#p-project", "e => getComputedStyle(e).fontSize")
                         check(h <= 36 and fs == "15px", f"{label}: record fields at desktop density ({h}px, {fs})")
+                    if w < 500:
+                        # HORD-125: on a touch screen a select opens for picking, the keyboard down until the field is tapped.
+                        page.click("#p-project")
+                        page.wait_for_selector("#p-project-pick [cmdk-input]")
+                        ro = page.eval_on_selector("#p-project-pick [cmdk-input]", "e => e.readOnly")
+                        check(ro, f"{label}: a select opens without the keyboard")
+                        page.tap("#p-project-pick [cmdk-input]")
+                        page.wait_for_function("!document.querySelector('#p-project-pick [cmdk-input]').readOnly && document.activeElement === document.querySelector('#p-project-pick [cmdk-input]')")
+                        check(True, f"{label}: a tap on the field starts typing")
+                        page.keyboard.press("Escape")
+                        page.wait_for_selector("#p-project-pick", state="detached")
                     page.click("#props-toggle")
                     page.wait_for_selector("#p-resume_note-read")
                     check(page.locator("#props-toggle").inner_text().strip() == "Hide empty properties", f"{label}: the fold opens and says how to close it")
@@ -1026,6 +1037,10 @@ def run():
                 page.wait_for_selector("#hits .hit:has-text('Lessons from the course')")
                 check(page.locator("#hits .hit .w", has_text="Work").count() == 1, f"{label}: search finds a page by its text, and says its area")
                 check(page.locator("#hits .hit .snip mark").count() >= 1, f"{label}: a hit found by its text shows the words around them, marked")
+                check(page.get_attribute("#hits .hit:has-text('Lessons from the course')", "data-tint") is not None, f"{label}: a result wears its area's colour")
+                page.fill("#search", "wor")
+                page.wait_for_selector("#hits .hit-area")
+                check(page.locator("#hits li").first.locator(".hit-area", has_text="Work").count() == 1, f"{label}: an area is found by its name, first")
                 if w == 1280 and scheme == "light":
                     page.fill("#search", "")
                     page.wait_for_selector("section[data-shelf='mentions:Mil Beluir'] .shelf-keep")
@@ -1276,6 +1291,17 @@ def run():
                     page.keyboard.press("Escape")
                     page.wait_for_selector("#assist", state="detached")
                     check(page.evaluate("document.activeElement.id") == "reading", f"{label}: Esc closes the list and keeps writing")
+                    if w < 500:
+                        # HORD-133: on a phone the tap blurs the text before the item's click lands; the item must still run.
+                        page.keyboard.press("Enter")
+                        page.keyboard.type("/divid")
+                        page.wait_for_selector("#assist-hr")
+                        page.evaluate("document.activeElement.blur()")
+                        page.tap("#assist-hr")
+                        page.wait_for_selector("#reading hr")
+                        page.wait_for_function("document.activeElement?.id === 'reading'")
+                        page.wait_for_selector("#assist", state="detached")
+                        check(True, f"{label}: a tapped / item still goes in after the text loses focus, and writing carries on")
                     page.keyboard.press("Enter")
                     page.keyboard.type("/show")
                     page.click("#assist-embed")
@@ -1886,6 +1912,8 @@ def run():
             check(True, f"{label}: a status change moves the row to its group")
             # A select takes a new option from what's typed (HORD-35).
             row("Chase the plumber").locator('button[data-cell^="Project for"]').press("Enter")  # the row may sit under the phone's bottom bar
+            page.click("#cell-pick [cmdk-input]")  # on a touch screen the field types only once tapped (HORD-125)
+            page.wait_for_function("!document.querySelector('#cell-pick [cmdk-input]').readOnly")
             page.fill("#cell-pick [cmdk-input]", "Garden")
             page.click("#cell-pick [data-create]")
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').length === 4")
@@ -2245,6 +2273,8 @@ def run():
             page.wait_for_selector("#cell-pick", state="detached")
             check(len(updates()) == n + 1 and row.locator(".tags .pill").count() == 2, f"{label}: Escape puts the tags back")
             row.locator('button[data-cell^="Tags for"]').click()
+            page.click("#cell-pick input")  # HORD-125: a touch screen types once the field is tapped
+            page.wait_for_function("!document.querySelector('#cell-pick input').readOnly")
             page.locator("#cell-pick input").fill("Shed")
             page.locator("#cell-pick [data-create]").click()
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'update').pop()?.properties?.tags?.includes('Shed')")

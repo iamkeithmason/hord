@@ -23,6 +23,8 @@ export function OptionList({ p, col, value, onPick, onCreate, picked, onColumn }
 }) {
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState(false);
+  // HORD-125: on a touch screen the list opens for picking, without the keyboard; a tap on the field starts typing.
+  const [typing, setTyping] = useState(() => !matchMedia("(pointer: coarse)").matches);
   const opts = p.options ?? [];
   const typed = q.trim();
   const exact = opts.some((o) => o.name.toLowerCase() === typed.toLowerCase());
@@ -32,7 +34,13 @@ export function OptionList({ p, col, value, onPick, onCreate, picked, onColumn }
   if (editing && onColumn) return <OptionEditor p={p} col={col} onColumn={onColumn} onBack={() => setEditing(false)} />;
   return (
     <Command className="opt-cmd" label={`${p.name} options`}>
-      <CommandInput value={q} onValueChange={setQ} placeholder={creates && onCreate ? "Find or create an option" : "Find an option"} aria-label={`Find a ${p.name}`} />
+      <CommandInput value={q} onValueChange={setQ} aria-label={`Find a ${p.name}`} readOnly={!typing}
+        placeholder={`${typing ? "" : "Tap to "}${typing ? "Find" : "find"}${creates && onCreate ? " or create" : ""} an option`}
+        onPointerDown={(e) => {
+          if (typing) return;
+          const el = e.currentTarget; setTyping(true);
+          setTimeout(() => { el.blur(); el.focus(); }, 0); // focus again once writable, so the keyboard comes up
+        }} />
       <CommandList aria-multiselectable={picked ? true : undefined}>
         {!canCreate && <CommandEmpty>No option matches.</CommandEmpty>}
         {opts.map((o) => (

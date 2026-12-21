@@ -14,7 +14,7 @@ import { Icon, Stone } from "@/components/icons";
 // the areas stack as a compact list, each row led by its gem, with its table and page counts (Keith, 10 Dec, 19:51).
 // Recent across the Hord follows the areas as typographic cards in their area's colour; then the shelves, Pinned only
 // when something is pinned. On a phone search floats at the foot of the screen, as in Hopper (Keith, 10 Dec, 22:43).
-import { CutMark, Gem, GEM_TINTS } from "@/components/Cuts";
+import { CutMark, Gem, GEM_TINTS, tintOf } from "@/components/Cuts";
 import { TopBar } from "@/components/TopBar";
 
 export function Home() {
@@ -63,9 +63,11 @@ export function Home() {
     return () => clearTimeout(t);
   }, [q]);
 
+  // HORD-128: each result wears its area's colour; a row's area is its table's.
+  const areaOfTable = (slug: string) => outline?.areas.find((a) => a.collections.some((c) => c.slug === slug))?.slug ?? null;
   const placeOf = (h: Hit) => {
-    if (h.collection) { const c = collectionOf(outline, h.collection); return { icon: c?.icon, where: c?.name ?? h.collection }; }
-    const a = areaOf(outline, h.area); return { icon: a?.icon, where: a?.name ?? "Page" };
+    if (h.collection) { const c = collectionOf(outline, h.collection); return { icon: c?.icon, where: c?.name ?? h.collection, area: areaOfTable(h.collection) }; }
+    const a = areaOf(outline, h.area); return { icon: a?.icon, where: a?.name ?? "Page", area: h.area ?? null };
   };
 
   const areas = (outline?.areas ?? []).filter((a) => !HIDDEN.has(a.slug));
@@ -77,6 +79,10 @@ export function Home() {
   }] : [];
   const shelves = (data?.shelves ?? early).filter((s) => s.items.length > 0);
   const slugs = areas.map((a) => a.slug);
+  // HORD-128: areas whose name or summary starts a word with what's typed come first, as their gems.
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const startsWord = (text: string) => words.every((w) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((t) => t.startsWith(w)));
+  const areaHits = hits === null || !words.length ? [] : areas.filter((a) => startsWord(`${a.name} ${data?.areas.find((x) => x.slug === a.slug)?.summary ?? ""}`));
 
   return (
     <>
@@ -113,9 +119,12 @@ export function Home() {
         <div className="home-main">
           {hits !== null ? (
             <section aria-label="Found" className="found">
-              {hits.length ? <ul className="list" id="hits">{hits.map((h) => {
+              {hits.length || areaHits.length ? <ul className="list" id="hits">{areaHits.map((a) => (
+                <li key={`area-${a.slug}`}><A className="hit hit-area" href={`/a/${a.slug}`} data-tint={tintOf(slugs, a.slug)}><Gem slugs={slugs} slug={a.slug} />
+                  <span className="tx"><span className="t">{a.name}</span><span className="w">Area</span></span></A></li>
+              ))}{hits.map((h) => {
                 const p = placeOf(h);
-                return <li key={h.id}><A className="hit" href={`/r/${h.id}`}><Stone name={p.icon} /><span className="tx"><span className="t">{h.title}</span>{h.snippet && <span className="w snip">{marked(h.snippet, q)}</span>}<span className="w">{p.where}</span></span></A></li>;
+                return <li key={h.id}><A className="hit" href={`/r/${h.id}`} data-tint={tintOf(slugs, p.area)}><Stone name={p.icon} /><span className="tx"><span className="t">{h.title}</span>{h.snippet && <span className="w snip">{marked(h.snippet, q)}</span>}<span className="w">{p.where}</span></span></A></li>;
               })}</ul> : <p className="empty">Nothing kept matches that yet.</p>}
             </section>
           ) : (
