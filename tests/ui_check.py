@@ -189,6 +189,7 @@ FAKE = r"""
     if (action === "collections") return [col, scratch];
     if (action === "collection") return { ...col, views, template };
     if (action === "outline") return outline();
+    if (action === "link_facts") return { image: "https://img.test/lantern.jpg", price: 24.5 };
     if (action === "fetch") {
       const pg = pages.find((x) => x.id === b.id); if (pg) return { ...pageOut(pg), notes: threadsOf(pg.id, pg.body) };
       const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found.");
@@ -1728,7 +1729,7 @@ def run():
             label = f"{w} share"
             ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
                                       device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
-            ctx.add_init_script(fake_js())
+            ctx.add_init_script(fake_js(schema=SCHEMA + [{"key": "picture", "name": "Picture", "type": "image"}, {"key": "price", "name": "Price", "type": "number"}]))
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -1736,6 +1737,8 @@ def run():
             page.wait_for_selector("#share-tables .hit")
             check("A lantern maker" in page.inner_text("#share-what") and "https://shop.test/p/lantern" in page.inner_text("#share-what"),
                   f"{label}: the page shows what came in, the link read from the text")
+            page.wait_for_selector("#share-found")
+            check("a picture and a price, £24.50" in page.inner_text("#share-found"), f"{label}: the page says what it found ({page.inner_text('#share-found')!r})")
             names = page.locator("#share-tables .hit .t").all_inner_texts()
             check("Parked actions" in names and "Scratch" not in names, f"{label}: it lists Keith's tables, not Scratch ({names})")
             audit(page, label)
@@ -1749,8 +1752,13 @@ def run():
             page.wait_for_selector("#clip-keep", state="detached")
             made = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "create"]
             rec = made[-1]["records"][0] if made else {}
-            check(rec.get("title") == "A lantern maker" and rec.get("properties", {}).get("Chat link") == "https://shop.test/p/lantern",
+            props = rec.get("properties", {})
+            check(rec.get("title") == "A lantern maker" and props.get("Chat link") == "https://shop.test/p/lantern",
                   f"{label}: Keep keeps the shared link ({rec})")
+            check(props.get("Picture") == "https://img.test/lantern.jpg" and props.get("Price") == 24.5,
+                  f"{label}: the page's picture and price come in too (Keith, 21 Dec: {props})")
+            asked = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "link_facts"]
+            check(asked and asked[0].get("link") == "https://shop.test/p/lantern", f"{label}: Hord reads the shared page once ({asked})")
             page.goto(base + "/share?text=" + urllib.parse.quote("https://blog.test/on-hoards"))
             page.wait_for_selector("#share-tables .hit")
             first = page.locator("#share-tables .hit").first.inner_text()

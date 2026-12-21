@@ -178,3 +178,58 @@ export function linkAndImageKeys(schema: { key: string; type: string }[]): { lin
   const image = schema.find((p) => p.type === "image")?.key;
   return link && image ? { link, image } : null;
 }
+
+// HORD-135 follow-up (Keith, 21 Dec): a link shared from the phone gets its price as well as its picture. The page's
+// own figure, best first: the product's offer in JSON-LD, the price meta tags, an itemprop price, then Amazon's own
+// price fields. Returns a plain number (pounds, as written), or null.
+export function priceFromHtml(html: string): number | null {
+  const num = (raw: unknown): number | null => {
+    let n = String(raw ?? "").replace(/[^0-9.,]/g, "");
+    if (!n) return null;
+    n = /,\d{2}$/.test(n) ? n.replace(/\./g, "").replace(",", ".") : n.replace(/,/g, "");
+    const v = Number(n);
+    return Number.isFinite(v) && v > 0 ? v : null;
+  };
+  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let data: unknown;
+    try { data = JSON.parse(m[1].trim()); } catch { continue; }
+    const stack: unknown[] = [data];
+    while (stack.length) {
+      const n = stack.pop();
+      if (Array.isArray(n)) { stack.push(...n); continue; }
+      if (!n || typeof n !== "object") continue;
+      const o = n as Record<string, any>;
+      if (/Product|Book|ProductGroup/i.test(String(o["@type"] ?? "")) && o.offers) {
+        const offer = [].concat(o.offers)[0] as any;
+        const v = num(offer?.price ?? offer?.lowPrice ?? offer?.priceSpecification?.price);
+        if (v != null) return v;
+      }
+      if (o["@graph"]) stack.push(o["@graph"]);
+    }
+  }
+  const metas = tags(html, "meta");
+  for (const k of ["product:price:amount", "og:price:amount"]) {
+    const t = metas.find((m) => (m.property ?? m.name ?? "").toLowerCase() === k && m.content);
+    const v = t && num(t.content);
+    if (v != null) return v;
+  }
+  const ip = html.match(/itemprop=["']price["'][^>]*content=["']([^"']+)["']/i)?.[1];
+  if (ip && num(ip) != null) return num(ip);
+  // Amazon: the buy box's figures, in the order the page states them.
+  const amazon = html.match(/"priceAmount"\s*:\s*([0-9.]+)/)?.[1]
+    ?? html.match(/id="corePrice[^"]*"[\s\S]{0,2000}?class="a-offscreen">([^<]+)</)?.[1]
+    ?? html.match(/class="a-price[^"]*"[^>]*>\s*<span class="a-offscreen">([^<]+)</)?.[1];
+  return amazon ? num(amazon) : null;
+}
+
+// A shared link's picture and price, read once, for the New row before it is kept.
+export async function linkFacts(link: string): Promise<{ image: string | null; price: number | null }> {
+  if (notOneItem(link)) return { image: null, price: null };
+  let page: { html: string; url: string; status: number } | null = null;
+  try { page = await readPage(link); } catch { /* the shop didn't answer */ }
+  const ok = page && page.status < 400;
+  let image = ok ? imageFromHtml(page!.html, page!.url) : null;
+  const price = ok ? priceFromHtml(page!.html) : null;
+  if (!image) { const asin = amazonAsin(page?.url ?? link) ?? amazonAsin(link); if (asin) image = await amazonImage(asin); }
+  return { image, price };
+}
