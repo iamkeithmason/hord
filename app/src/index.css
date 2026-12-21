@@ -131,6 +131,10 @@
   /* The width a screen's content runs to (HORD-41): bar, views, chips and main share it, so they share one left edge.
      A table or board runs wider than a list or a page. */
   --page-max: 1180px;
+  /* The desktop grid (HORD-132, Keith 21 Dec): 12 columns on the gutter. Home and area pages sit on it; a page's text keeps
+     its own 720px measure. */
+  --cols: 12;
+  --gutter: var(--sp-12);
   --tap: 44px;
   /* Rows: nav rows and table rows. Tap-sized on touch; denser with a mouse on a computer, as in Notion and shadcn. */
   --row-nav: var(--tap);
@@ -660,7 +664,12 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 }
 .home-main { min-width: 0; container-type: inline-size; }
 @media (min-width: 900px) {
-  .home { display: grid; grid-template-columns: calc(var(--sp-20) * 8) minmax(0, 1fr); column-gap: var(--sp-12); align-items: start; }
+  .home { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); column-gap: var(--gutter); align-items: start; }
+  .home > .home-side { grid-column: span 3; }
+  .home > .home-main { grid-column: span 9; }
+  /* Shelf tiles take 3 of the 9 columns, so three sit across, edges on the grid. */
+  .home-main .shelf-row { grid-auto-columns: calc((100% - 2 * var(--gutter)) / 3); gap: var(--gutter); }
+  .home-main .shelf-grid, .home-main .masonry { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gutter); }
   .home-main > :first-child { margin-top: var(--sp-4); }
 }
 /* On a phone, a search's results take the screen; on a computer the areas stay beside them. */
@@ -771,7 +780,9 @@ button.hit:disabled { cursor: default; }
 /* The index card (HORD-26, frame J): two columns of quiet panels on a computer, one on a phone. */
 .area.idx { max-width: 1120px; display: grid; gap: var(--sp-8); align-items: start; }
 @media (min-width: 900px) {
-  .area.idx { grid-template-columns: 1fr 1fr; }
+  .area.idx { max-width: calc(var(--page-max) + 2 * var(--gap)); grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); column-gap: var(--gutter); }
+  .area.idx > .idx-nav { grid-column: span 4; }
+  .area.idx > .idx-col:not(.idx-nav) { grid-column: span 8; }
   .area.idx > .area-sum, .area.idx > .area-sum-in { grid-column: 1 / -1; }
   /* HORD-129: the tables and pages stay in view as the page scrolls, scrolling within themselves when they run long. */
   .idx-nav { position: sticky; top: calc(var(--head) + var(--sp-8)); max-height: calc(100dvh - var(--head) - 2 * var(--sp-8)); overflow-y: auto; overscroll-behavior: contain; }
@@ -786,7 +797,7 @@ button.hit:disabled { cursor: default; }
 .panel-h { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); }
 .panel-h h2 { font: var(--t-label); color: var(--ink); margin: 0; flex: 1; }
 .panel-h .w { font: var(--t-caption); color: var(--mute); }
-.panel-add { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-caption); color: var(--mute); text-decoration: none; cursor: pointer; }
+.panel-add { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-sm); background: none; font: var(--t-caption); color: var(--mute); text-decoration: none; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) { .panel-add:hover { background: var(--field); color: var(--ink); } }
 .panel-add:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .view-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-5) var(--sp-3) calc(var(--sp-5) + var(--icon) + var(--sp-6)); }

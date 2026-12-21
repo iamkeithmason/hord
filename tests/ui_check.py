@@ -1216,6 +1216,8 @@ def run():
                     cols = page.eval_on_selector_all(".idx-col", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
                     check(len(cols) == 2 and cols[0] < cols[1], f"{label}: the index card sits in two columns ({cols})")
                     check(page.eval_on_selector(".idx-nav", "e => getComputedStyle(e).position") == "sticky", f"{label}: the tables and pages stay in view as the page scrolls (HORD-129)")
+                    gw = page.eval_on_selector_all(".area.idx > .idx-col", "els => els.map((e) => Math.round(e.getBoundingClientRect().width))")
+                    check(len(gw) == 2 and abs((gw[1] + 24) / (gw[0] + 24) - 2) < 0.05, f"{label}: the area sits on the 12-column grid, 4 and 8 (HORD-132: {gw})")
                 order = page.eval_on_selector_all(".area.idx section.panel", "els => els.map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().left)])")
                 first = sorted(order, key=lambda x: (x[2], x[1]))[0][0] if w >= 900 else sorted(order, key=lambda x: x[1])[0][0]
                 check(first == "Tables", f"{label}: tables lead the area, Activity after (HORD-129: {order})")
