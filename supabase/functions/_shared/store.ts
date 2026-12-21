@@ -355,9 +355,7 @@ export async function fetchRecord(ref: string) {
 export async function checkWriteCap(who: Actor, n: number) {
   if (who.via !== "mcp") return;
   const [{ count }] = await sql`select count(*)::int as count from hord.events
-    where via = 'mcp' and action in ('create', 'update', 'create_page', 'move', 'row_move', 'column_option', 'icon',
-      'note_add', 'note_reply', 'note_resolve', 'note_reopen')
-      and at > now() - interval '1 hour'`;
+    where via = 'mcp' and at > now() - interval '1 hour'`; // every write the connector logs counts (HORD-143)
   if (count + n > MCP_WRITES_PER_HOUR) {
     throw new HordError(`Write limit reached: ${MCP_WRITES_PER_HOUR} writes an hour through MCP. Try again later.`, "rate_limited");
   }
