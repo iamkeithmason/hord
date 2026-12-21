@@ -22,6 +22,22 @@
     {
       "source": "/new-page",
       "destination": "/"
+    },
+    {
+      "source": "/share",
+      "destination": "/"
+    },
+    {
+      "source": "/clip",
+      "destination": "/"
+    },
+    {
+      "source": "/bin",
+      "destination": "/"
+    },
+    {
+      "source": "/s/:key*",
+      "destination": "/"
     }
   ],
   "headers": [

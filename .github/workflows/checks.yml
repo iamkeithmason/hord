@@ -11,6 +11,7 @@ jobs:
         with: { deno-version: v2.x }
       - run: deno test supabase/functions/_shared/
       - run: deno check supabase/functions/hord-mcp/index.ts supabase/functions/hord-api/index.ts
+      - run: python3 tests/routes_check.py
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
       - uses: actions/setup-python@v5

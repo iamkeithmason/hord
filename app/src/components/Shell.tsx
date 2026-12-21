@@ -54,7 +54,7 @@ export function Header({ head, here, onAdd, onSignOut, onShortcuts, onPalette }:
   }
 
   return (
-    <header className={`apphead${path.split("?")[0] === "/" ? " at-home" : ""}`} id="top">
+    <header className={`apphead${path.split("?")[0] === "/" ? " at-home" : /^\/a\/[^/]+$/.test(path.split("?")[0]) ? " at-area" : ""}`} id="top">
       {up
         ? <A href={up.href} className="up-link" id="up-link" aria-label={`Back to ${up.label}`}><Icon name="arrow-left" /><span className="lbl">{up.label}</span></A>
         : <A href="/" className="wordmark phone-only" aria-label="Hord, home"><img src="/icons/emblem.svg" alt="" />Hord</A>}
