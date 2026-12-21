@@ -24,6 +24,7 @@ import { TextAssist } from "@/components/TextAssist";
 import { Md } from "@/components/Md";
 import { ImageInsert } from "@/components/ImageInsert";
 import { HistorySheet } from "@/components/HistorySheet";
+import { NotesList, useNotes } from "@/components/Notes";
 import { Tip } from "@/components/ui/tooltip";
 
 // The row's text is written in place, with the editor pages use. It loads with the first row or page opened.
@@ -63,6 +64,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
   const wide = useWide();
   const mode = rowMode(col, wide);
   const [rec, setRec] = useState(first);
+  const notes = useNotes(rec.id, rec.notes); // HORD-144: review notes under the text
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
   const state = useRef({ id: first.id, rec: first });
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -332,10 +334,12 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       <div className="row-live">
         <Suspense fallback={<div className="long-v reading"><Md text={rec.body ?? ""} /></div>}>
           <LiveEditor id="body" label="Text" body={rec.body ?? ""} self={rec.id} picture={picture} insert={insert}
+            notes={notes.threads} activeNote={notes.active}
             onChange={(md) => saver.change("body", md, 1500)}
             onFocus={() => { inText.current = true; }} onBlur={() => { inText.current = false; saver.flush(); }}
             onEscape={() => { inText.current = false; document.getElementById("sheet")?.focus({ preventScroll: true }); }} />
         </Suspense>
+        <NotesList notes={notes} />
       </div>
       </div>
       {sp && <div className="closers">

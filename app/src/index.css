@@ -149,6 +149,9 @@
   --sp-qem: .25em; --sp-hem: .5em; --sp-3qem: .75em; --sp-indent: 1.3em; --sp-head: 1.6em; --sp-head-tight: 1.2em;
   /* Bottom clearance so the last row clears the floating add button (56 + 20 + room). */
   --clear-add: 110px;
+  /* HORD-144: review notes. The margin beside a page's text, and the room between two notes stacked in it. */
+  --note-w: 240px; --note-gap: var(--sp-4);
+  --note-room: calc(var(--gap) + var(--sp-16) + var(--note-w)); /* what a page keeps on its right for the margin */
   /* A hairline: the width of every rule, and the overlap that lets a tab's underline sit on the bar's rule. */
   --hair-w: 1px;
   /* Half the leading of a line: drops a 1em icon to the middle of the first line of the text beside it (Keith, 15 Dec). */
@@ -1388,6 +1391,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 /* The text as it reads stands in while the editor loads; it holds the editor's height, so what sits below doesn't jump. */
 .page-live > .reading { min-height: calc(var(--sp-20) * 3); }
 .row-live { min-height: calc(var(--sp-20) * 2); }
+.row-live > .reading { min-height: calc(var(--sp-20) * 2); } /* and holds it when notes sit under it */
 .live-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--mute); pointer-events: none; }
 .live-body ul[data-type="taskList"] { list-style: none; padding-left: 0; }
 /* A to-do's box sits in the middle of its first line, whatever the line's size. */
@@ -1437,3 +1441,38 @@ select:not([multiple]), .prop select, .chip-pop select, .td.ec select, .col-form
   background-position: right var(--sp-6) center; background-size: var(--sp-8);
   padding-right: calc(var(--sp-6) + var(--sp-8) + var(--sp-4)); text-overflow: ellipsis;
 }
+
+/* HORD-144 (Keith, 21 Dec 2026): review notes. On a wide screen they stand in the margin beside the passage they quote;
+   narrower, and in a row, they list under the text. The passage is shaded in an earth tint, a shade deeper while its note
+   is open. Replies and Resolve are quiet buttons; only sending a reply fills garnet. */
+.noted { background: var(--field-strong); border-radius: var(--r-xs); transition: background-color var(--dur-state) var(--ease-state); }
+.noted.on { background: var(--pill-ochre); }
+.page-live { position: relative; }
+.notes-margin { position: absolute; top: 0; left: calc(100% + var(--sp-16)); width: var(--note-w); display: none; }
+.notes-margin:not([data-ready]) { visibility: hidden; }
+.notes-margin .note-card { position: absolute; left: 0; right: 0; }
+.note-card { display: grid; gap: var(--sp-3); padding: var(--sp-5) var(--sp-6); border-radius: var(--r-sm); background: var(--raised); color: var(--ink);
+  box-shadow: inset 2px 0 0 var(--field-line); transition: box-shadow var(--dur-state) var(--ease-state); }
+.note-card.on { box-shadow: inset 2px 0 0 var(--ink); }
+.note-msg { display: grid; gap: var(--sp-1); }
+.note-msg + .note-msg { padding-top: var(--sp-3); border-top: var(--hair-w) solid var(--hair); }
+.note-who { display: flex; gap: var(--sp-4); align-items: baseline; margin: 0; font: var(--t-label); }
+.note-w { font: var(--t-caption); color: var(--mute); margin: 0; }
+.note-text { margin: 0; font: var(--t-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-quote { display: block; width: 100%; min-height: var(--tap); padding: 0 0 0 var(--sp-4); border: 0; border-left: 2px solid var(--field-line); background: none;
+  color: var(--mute); font: var(--t-body); font-style: italic; text-align: left; overflow-wrap: anywhere; }
+.note-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-8); }
+.note-acts .quiet { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0; font: var(--t-label); }
+.note-acts .primary { min-height: var(--row-nav); padding: 0 var(--sp-8); }
+.note-reply { display: grid; gap: var(--sp-3); }
+.note-reply textarea { font: var(--t-body); resize: none; field-sizing: content; min-height: var(--row); max-height: calc(6 * var(--row)); }
+.notes-list { display: grid; gap: var(--sp-4); margin-top: var(--sp-8); }
+.notes-list .list-h { margin: 0 var(--sp-1); }
+@media (hover: hover) and (pointer: fine) { .note-quote:hover, .note-acts .quiet:hover { color: var(--ink); } }
+@media (min-width: 1320px) {
+  .notes-margin { display: block; }
+  /* The page makes room for its margin on its right, so text and notes centre together and nothing scrolls sideways. */
+  .page:has(.notes-margin) { max-width: calc(720px + var(--sp-16) + var(--note-w)); padding-right: var(--note-room); }
+  .notes-list.narrow-only { display: none; }
+}
+@media print { .notes-margin, .notes-list { display: none; } .noted { background: none; } }
