@@ -1,4 +1,5 @@
 // A table (collection): its saved views as a database grid or a board, closed rows one tap away.
+import { chipCount } from "@/lib/filters";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, local } from "@/lib/api";
 import { areaOf, collectionOf, useApp } from "@/lib/app";
@@ -711,7 +712,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           </span>
           <span className="view-tools">
           {view.id !== "all" && (() => {
-            const n = (view.config?.filter?.length ?? 0) + (view.config?.sort?.length ?? 0);
+            const n = chipCount(view.config?.filter ?? []) + (view.config?.sort?.length ?? 0);
             const what = `${n ? `${n} ${n === 1 ? "filter or sort" : "filters and sorts"}` : "Filters and sorts"}`;
             return <Tip label={chipsOn ? "Hide filters and sorts" : "Show filters and sorts"}><button type="button" className={`view-tool chips-tool${n ? " set" : ""}`} id="chips-toggle"
               aria-label={`${what}, ${chipsOn ? "shown" : "hidden"}`} aria-pressed={chipsOn} onClick={toggleChips}>
