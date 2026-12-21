@@ -222,7 +222,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
             <Suspense fallback={<Reading body={page.body} />}>
               <LiveEditor key={`b${gen}`} body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()}
-                notes={notes.threads} activeNote={notes.active} />
+                notes={notes.marks} activeNote={notes.active} onNote={page.id && !offline ? notes.start : undefined} />
             </Suspense>
             <NotesMargin notes={notes} host={live} />
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}

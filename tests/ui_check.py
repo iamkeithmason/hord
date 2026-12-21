@@ -216,6 +216,10 @@ FAKE = r"""
       if (x.kind === "row") { recs.push(...x.keep); return { restored: "row", id: x.keep[0].id, collection: "parked-actions" }; }
       pages.push(...x.keep); return { restored: "page", id: x.keep[0].id, collection: null };
     }
+    if (action === "add_note") {
+      const t = { id: "n-" + ++nn, record_id: b.id, parent_id: null, quote: b.quote, text: b.text, author: "keith", created_at: new Date().toISOString(), resolved_at: null };
+      notes.push(t); return { id: t.id, record: b.id, quote: t.quote, text: t.text, author: t.author, created_at: t.created_at, replies: [] };
+    }
     if (action === "reply_note") {
       const t = notes.find((x) => x.id === b.note && !x.parent_id); if (!t) throw new Error("No note with that id.");
       t.resolved_at = null;
@@ -3056,6 +3060,31 @@ def run():
             page.click("#toast-undo")
             page.wait_for_selector(f'{cards} .note-card[data-note="n-2"]')
             check(page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'resolve_note' && c.reopen).length") == 1, f"{label}: Undo reopens the note")
+            # Keith starts a note on words he picks: Note appears under them, and the new note stands beside them.
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000002")
+            page.wait_for_selector("#reading.live-body")
+            page.locator("#reading.live-body p").first.click()
+            page.keyboard.press("End")
+            page.keyboard.press("Shift+Home")
+            page.wait_for_selector("#note-start")
+            page.click("#note-start")
+            page.wait_for_selector(f'{cards} .note-card[data-note="draft"] textarea')
+            check(page.locator('.noted[data-note="draft"]').inner_text() == "Start with the person, not the screen.", f"{label}: the picked words are shaded while the note is written")
+            page.fill(f'{cards} .note-card[data-note="draft"] textarea', "Is this the whole lesson?")
+            page.click(f"{cards} .note-add")
+            page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'add_note')")
+            made = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'add_note').pop()")
+            check(made["quote"] == "Start with the person, not the screen." and made["text"] == "Is this the whole lesson?", f"{label}: Add note keeps the note on its words ({made})")
+            page.wait_for_selector(f'{cards} .note-card[data-note="draft"]', state="detached")
+            new = page.locator(f'{cards} .note-card', has_text="Is this the whole lesson?")
+            check(new.count() == 1 and new.locator(".note-who > span:first-child").inner_text() == "You", f"{label}: the new note shows as yours")
+            nid = new.get_attribute("data-note")
+            check(page.locator(f'.noted[data-note="{nid}"]').count() == 1, f"{label}: its words stay shaded")
+            if w >= 1320:
+                d = page.evaluate(f"""document.querySelector('.notes-margin .note-card[data-note="{nid}"]').getBoundingClientRect().top - document.querySelector('.noted[data-note="{nid}"]').getBoundingClientRect().top""")
+                check(abs(d) <= 2, f"{label}: a new note stands level with its words ({d})")
+            page.screenshot(path=str(SHOTS / f"notes-new-{w}.png"))
+            audit(page, f"{label} new note")
             # A row lists its notes under the text; one whose passage has gone says so.
             page.goto(base + "/r/" + rid(2))
             page.wait_for_selector(".row-live .notes-list .note-card")

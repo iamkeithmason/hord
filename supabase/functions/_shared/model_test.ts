@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -318,4 +318,14 @@ Deno.test("body edits: insert at the start, the end, and beside a line", () => {
   assertEquals(applyBodyEdits("", undefined, { text: "Only." }), "Only.");
   assertThrows(() => applyBodyEdits(body, undefined, { text: "x", after: "Step" }), HordError, "appears 2 times");
   assertThrows(() => applyBodyEdits(body, undefined, { text: "" }), HordError, "needs text");
+});
+
+Deno.test("a note's passage counts as in the text when it matches the words as shown", () => {
+  const body = "## Why this matters\n\nA calm page for **long reading**, kept to read *again*.\n\n- See [the first lesson](/r/abc) \\* soon";
+  assertEquals(true, quoteIn(body, "**long reading**"));
+  assertEquals(true, quoteIn(body, "calm page for long reading, kept to read again."));
+  assertEquals(true, quoteIn(body, "See the first lesson * soon"));
+  assertEquals(true, quoteIn(body, "Why this matters"));
+  assertEquals(false, quoteIn(body, "nowhere here"));
+  assertEquals(plainText("> A quoted line."), "A quoted line.");
 });

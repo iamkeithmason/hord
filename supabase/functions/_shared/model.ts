@@ -506,3 +506,17 @@ export function applyBodyEdits(body: string, edits?: BodyEdit[], insert?: BodyIn
   }
   return out;
 }
+
+// The body's words as the app shows them: Keith picks a note's passage from the shown text, so "long reading" in
+// "**long reading**" or a link's words both count as being in the text. Each line loses its block markup, then
+// links keep their words and emphasis, code marks and escapes go. Mirrors plainQuote in app/src/lib/notes.ts.
+export function plainText(md: string): string {
+  return String(md ?? "").split("\n").map((l) => l.trim()
+    .replace(/^(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/, "")
+    .replace(/\\([\\`*_{}\[\]()#+\-.!|~])/g, "\uE000$1") // an escaped mark is a shown character: keep it aside
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?<!\uE000)(\*\*|__|\*|_|`|~~)/g, "")
+    .replaceAll("\uE000", "")).join("\n");
+}
+
+export const quoteIn = (body: string, quote: string) => body.includes(quote) || plainText(body).includes(quote);

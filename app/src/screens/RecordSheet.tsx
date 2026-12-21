@@ -334,7 +334,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       <div className="row-live">
         <Suspense fallback={<div className="long-v reading"><Md text={rec.body ?? ""} /></div>}>
           <LiveEditor id="body" label="Text" body={rec.body ?? ""} self={rec.id} picture={picture} insert={insert}
-            notes={notes.threads} activeNote={notes.active}
+            notes={notes.marks} activeNote={notes.active} onNote={rec.id ? notes.start : undefined}
             onChange={(md) => saver.change("body", md, 1500)}
             onFocus={() => { inText.current = true; }} onBlur={() => { inText.current = false; saver.flush(); }}
             onEscape={() => { inText.current = false; document.getElementById("sheet")?.focus({ preventScroll: true }); }} />

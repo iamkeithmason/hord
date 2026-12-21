@@ -1,7 +1,7 @@
 // HORD-144 (Keith, 21 Dec 2026): review notes beside a page's or row's text. A thread opens on a passage it quotes; the
 // app shows it in the margin beside that passage. Keith and Claude reply under it, and resolving puts it away (it can be
 // reopened). Nothing is deleted through MCP. Notes live in hord.notes, with no link to hord.records, like versions.
-import { HordError } from "./model.ts";
+import { HordError, quoteIn } from "./model.ts";
 import { Actor, checkWriteCap, fetchRecord, logEvent, sql } from "./store.ts";
 
 const author = (who: Actor) => (who.actor === "claude" ? "claude" : "keith");
@@ -22,7 +22,7 @@ export async function listNotes(ref: string, opts: { resolved?: boolean } = {}) 
   const body = String(record.body ?? "");
   const threads = rows.filter((n: any) => !n.parent_id && (opts.resolved || !n.resolved_at)).map((n: any) => ({
     id: n.id, quote: n.quote, text: n.body, author: n.author, created_at: n.created_at, resolved_at: n.resolved_at,
-    ...(body.includes(n.quote) ? {} : { detached: true }),
+    ...(quoteIn(body, n.quote) ? {} : { detached: true }),
     replies: rows.filter((r: any) => r.parent_id === n.id).map((r: any) => ({ id: r.id, text: r.body, author: r.author, created_at: r.created_at })),
   }));
   return { id: record.id, notes: threads };
@@ -38,7 +38,7 @@ export async function addNote(args: { id?: string; quote?: unknown; text?: unkno
   const { record } = await fetchRecord(String(args.id ?? ""));
   const quote = cleanText(args.quote, "a passage to sit beside (quote)", 500);
   const text = cleanText(args.text, "some text", 5000);
-  if (!String(record.body ?? "").includes(quote)) {
+  if (!quoteIn(String(record.body ?? ""), quote)) {
     throw new HordError(`"${quote.slice(0, 60)}" isn't in the text. Quote a few words exactly as they are written.`, "invalid");
   }
   await checkWriteCap(who, 1);
