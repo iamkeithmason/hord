@@ -1288,6 +1288,10 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .cv-day.out { background: var(--field); }
 .cv-day.out .cv-n { color: var(--mute); }
 .cv-day.drop { background: var(--field-strong); box-shadow: inset 0 0 0 1px var(--ink); }
+/* HORD-137: a board column under a dragged card. */
+.col.drop { background: var(--field-strong); box-shadow: inset 0 0 0 1px var(--ink); border-radius: var(--r-sm); }
+.card.dragging { opacity: .5; }
+.card[draggable="true"] { cursor: grab; }
 .cv-h { display: flex; align-items: center; justify-content: space-between; min-height: var(--sp-12); }
 .cv-n { display: inline-grid; place-items: center; min-width: var(--sp-12); height: var(--sp-12); padding: 0 var(--sp-2); border-radius: var(--r); font: var(--t-label); }
 .cv-n.today { background: var(--garnet); color: var(--on-garnet); }

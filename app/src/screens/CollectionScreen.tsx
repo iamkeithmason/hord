@@ -1,6 +1,6 @@
 // A table (collection): its saved views as a database grid or a board, closed rows one tap away.
 import { chipCount } from "@/lib/filters";
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, local } from "@/lib/api";
 import { areaOf, collectionOf, useApp } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
@@ -158,6 +158,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [closedNext, setClosedNext] = useState<number | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [find, setFind] = useState<string | null>(null); // null: the find box is shut
+  const [dragId, setDragId] = useState<string | null>(null); // a board card being dragged (HORD-137)
+  const [dropOn, setDropOn] = useState<string | null>(null); // the board column under it
+  const canDrag = useMemo(() => matchMedia("(hover: hover) and (pointer: fine)").matches, []);
   // HORD-91: the filter and sort chips show or hide from a toggle beside the view tools, remembered per table on this device.
   const [chipsOn, setChipsOn] = useState(() => local.get(`chips.${slug}`) !== "0");
   useEffect(() => { setChipsOn(local.get(`chips.${slug}`) !== "0"); }, [slug]);
@@ -671,10 +674,30 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     }
     return parts;
   };
-  const card = (rec: Rec) => {
+  // HORD-137: a card dragged to another column takes that column's value, with undo; "No status" clears it. Without a
+  // mouse, the card's menu has the same move. On a phone, the open row sets the value.
+  const noneName = gp ? `No ${gp.name.toLowerCase()}` : "";
+  const columnValue = (name: string) => (name === noneName ? null : name);
+  async function moveCard(rec: Rec, to: string) {
+    if (!gp || !col || !view) return;
+    const was = (valueOf(rec, gp) as string | undefined) ?? null;
+    const value = columnValue(to);
+    if (was === value) return;
+    if (!(await saveCell(rec, gp, value))) return;
+    toast(`Moved ${rec.title || "the row"} to ${to}.`, { undo: async () => {
+      await api("update", { id: rec.id, properties: { [gp.key]: was } });
+      await loadRows(col, view);
+    } });
+  }
+  const columnNames = gp ? [...(gp.options ?? []).map((o) => o.name), noneName] : [];
+  const card = (rec: Rec, g: RowGroup) => {
     const parts = cardParts(rec, ["select", "status", "date", "last_edited_time"], gp);
-    return (<CardMenu key={rec.id} rec={rec} col={col}>
-      <a className={`card${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}>
+    const moveTo = gp ? { label: `Move to ${gp.name.toLowerCase()}`, columns: columnNames, current: g.name, run: (c: string) => moveCard(rec, c) } : undefined;
+    return (<CardMenu key={rec.id} rec={rec} col={col} moveTo={moveTo}>
+      <a className={`card${rec.id === openId ? " open" : ""}${dragId === rec.id ? " dragging" : ""}`} href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}
+        draggable={!!gp && canDrag}
+        onDragStart={(e) => { e.dataTransfer.setData("text/hord-row", rec.id); e.dataTransfer.effectAllowed = "move"; setDragId(rec.id); }}
+        onDragEnd={() => { setDragId(null); setDropOn(null); }}>
         <span className="t">{rec.title}</span>
         {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
       </a>
@@ -683,7 +706,15 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   const board = (
     <div className="board">
-      {gs.map((g) => <section key={g.name} className="col" aria-label={g.name}>{groupHead(g)}{g.rows.length ? g.rows.map(card) : <p className="empty">Nothing here.</p>}</section>)}
+      {gs.map((g) => <section key={g.name} className={`col${dropOn === g.name ? " drop" : ""}`} aria-label={g.name} data-column={g.name}
+        onDragOver={(e) => { if (gp && e.dataTransfer.types.includes("text/hord-row")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropOn !== g.name) setDropOn(g.name); } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropOn((o) => (o === g.name ? null : o)); }}
+        onDrop={(e) => {
+          e.preventDefault(); setDropOn(null); setDragId(null);
+          const id = e.dataTransfer.getData("text/hord-row");
+          const rec = gs.flatMap((x) => x.rows).find((r) => r.id === id);
+          if (rec) moveCard(rec, g.name);
+        }}>{groupHead(g)}{g.rows.length ? g.rows.map((r) => card(r, g)) : <p className="empty">Nothing here.</p>}</section>)}
     </div>
   );
 
