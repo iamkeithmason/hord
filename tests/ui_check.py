@@ -1037,6 +1037,10 @@ def run():
                     check(all(h <= 66 and sum_ == "none" and st == "none" and 30 <= g <= 50 for h, sum_, st, g in rows),
                           f"{label}: the areas are a compact list, each led by its gem ({rows})")
                     if w < 900:
+                        hd = page.evaluate("""(() => { const h = document.querySelector('#top').getBoundingClientRect(), m = document.querySelector('#more-btn').getBoundingClientRect(),
+                          s = document.querySelector('.home .searchbox').getBoundingClientRect(); return { h: Math.round(h.height), mb: Math.round(innerHeight - m.bottom), mr: Math.round(innerWidth - m.right), sr: Math.round(s.right), ml: Math.round(m.left), wm: !!document.querySelector('.wordmark.phone-only')?.offsetParent }; })()""")
+                        check(hd["h"] <= 1 and not hd["wm"] and hd["mb"] < 60 and hd["mr"] <= 20 and hd["sr"] <= hd["ml"],
+                              f"{label}: home on a phone has no header; its \u22ef sits at the foot beside the search (HORD-127: {hd})")
                         check(all(h <= 48 and g <= 32 for h, _, _, g in rows), f"{label}: phone rows draw tighter so Pinned starts on the first screen (HORD-130: {rows})")
                 # Fills, not lines (Keith, 19 Dec): cards and the area list sit on a fill with no edge; the big search is rounded all
                 # round with no underline.
