@@ -3368,6 +3368,7 @@ def run():
             page.click("#col-right")
             page.fill("#col-new-name", "Size")
             page.click('#column .type-opt:has-text("Select")')
+            check(page.locator("#col-add").is_enabled(), f"{label}: a select can be added before it has options (HORD-138)")
             page.fill("#col-options", "Small\nLarge")
             audit(page, f"{label} new column")
             if w == 1280: page.screenshot(path=str(SHOTS / f"column-new-{w}-light.png"))

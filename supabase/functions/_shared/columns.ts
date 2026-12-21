@@ -134,7 +134,6 @@ export async function editColumn(args: {
     const def: PropDef = { key: newKey(name, schema), name, type: type as PropDef["type"] };
     if (WITH_OPTIONS.includes(type)) {
       const names = [...new Set((args.options ?? []).map((o) => String(o).trim()).filter(Boolean))];
-      if (!names.length) throw new HordError("A select or tags column needs at least one option.");
       if (names.length > 50) throw new HordError("A select column takes 50 options at most.");
       def.options = names.map((n) => ({ name: n.slice(0, 60) }));
     }
@@ -304,6 +303,7 @@ export async function editColumn(args: {
     return { collection: c.slug, view: v.id, calc };
   }
 
+  // A select or tags column may start with no options (HORD-138): its cells create them as they're typed (HORD-35).
   // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
   if (args.op === "option") {
     const p = find(args.key);
@@ -389,7 +389,6 @@ export async function editColumn(args: {
     if (WITH_OPTIONS.includes(type)) {
       const names = [...new Set([...(args.options ?? []), ...plan.flatMap((x) => (Array.isArray(x.v) ? x.v : [x.v]))].filter((x) => x !== undefined).map((x) => String(x).trim()).filter(Boolean))];
       if (names.length > 50) throw new HordError(`${p.name} holds ${names.length} different values; a select takes 50 options at most.`);
-      if (!names.length) throw new HordError("A select column needs at least one option.");
       def.options = names.map((n) => ({ name: n.slice(0, 60) }));
     }
     // A dry run first: the app shows how many values won't fit before anything is cleared.
