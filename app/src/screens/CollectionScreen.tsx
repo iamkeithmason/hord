@@ -635,7 +635,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           <section key={g.name} className="grp" role="rowgroup" aria-label={g.name}>
             {heads && groupHead(g, true)}
             {heads && folded.includes(g.name) ? null : g.rows.length ? g.rows.map((rec) => (
-              <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}${rowMenu === rec.id ? " menu" : ""}${picked.includes(rec.id) ? " picked" : ""}`} role="row"
+              <div key={rec.id} className={`tr row${rec.id === openId ? " open" : ""}${rowMenu === rec.id ? " menu-open" : ""}${picked.includes(rec.id) ? " picked" : ""}`} role="row"
                 aria-selected={picked.length ? picked.includes(rec.id) : undefined}
                 onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable]")) return; e.preventDefault(); setRowMenu(rec.id); }}>
                 <span className="td t" role="rowheader"><label className="row-tick"><input type="checkbox" tabIndex={-1} checked={picked.includes(rec.id)}
