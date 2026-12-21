@@ -150,10 +150,10 @@ type Hook<T> = { current: T | null };
 /** `picture` opens the page's Image button (for / Picture); `insert` is how that button puts a picture in.
  *  A table row's text uses it too (Keith, 16 Dec): it names itself with `id` and `label`, and `onEscape` lets Esc leave
  *  the text first, so a second Esc closes the row. */
-export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEscape, picture, insert, id = "reading", label = "Page text", notes, activeNote }: {
+export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEscape, picture, insert, id = "reading", label = "Page text", notes, activeNote, onNote }: {
   body: string; self?: string | null; onChange: (md: string) => void; onBlur: () => void; onFocus?: () => void; onEscape?: () => void;
   picture: Hook<() => void>; insert: Hook<(src: string, alt: string) => void>; id?: string; label?: string;
-  notes?: { id: string; quote: string }[]; activeNote?: string | null }) {
+  notes?: { id: string; quote: string }[]; activeNote?: string | null; onNote?: (quote: string) => void }) {
   const marked = useRef<Marked>({ notes: notes ?? [], active: activeNote ?? null });
   marked.current = { notes: notes ?? [], active: activeNote ?? null };
   const { go } = useNav();
@@ -247,6 +247,28 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
     return () => { clearTimeout(hide); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
   }, [editor]);
 
+  // HORD-144 (Keith, 21 Dec): words picked inside one paragraph offer a note beside them, under the selection.
+  const [pick, setPick] = useState<{ quote: string; x: number; y: number } | null>(null);
+  const noteHook = useRef(onNote);
+  noteHook.current = onNote;
+  useEffect(() => {
+    if (!editor) return;
+    let hide = 0;
+    const look = () => {
+      const { selection } = editor.state;
+      const { $from, $to } = selection;
+      if (!noteHook.current || !editor.isFocused || selection.empty || $from.parent !== $to.parent || !$from.parent.isTextblock) { setPick(null); return; }
+      const quote = editor.state.doc.textBetween(selection.from, selection.to, undefined, "\ufffc").trim();
+      if (!quote || quote.length > 500 || quote.includes("\ufffc")) { setPick(null); return; }
+      const r = editor.view.coordsAtPos(selection.to);
+      setPick({ quote, x: r.left, y: r.bottom });
+    };
+    const away = () => { hide = window.setTimeout(() => setPick(null), 250); };
+    const back = () => { clearTimeout(hide); look(); };
+    editor.on("selectionUpdate", look); editor.on("blur", away); editor.on("focus", back);
+    return () => { clearTimeout(hide); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
+  }, [editor]);
+
   return (
     <>
       <EditorContent editor={editor} className="live" />
@@ -256,6 +278,10 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
         <a className="link-chip" id="link-open" href={chip.href} style={{ left: Math.max(8, Math.min(chip.x, innerWidth - 160)), top: chip.y + 6 }}
           onMouseDown={(e) => e.preventDefault()} onClick={(e) => open(chip.href, e)}>
           <Icon name="arrow-up-right" />Open</a>, document.body)}
+      {pick && !chip && createPortal(
+        <button type="button" className="link-chip" id="note-start" style={{ left: Math.max(8, Math.min(pick.x, innerWidth - 160)), top: pick.y + 6 }}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => { noteHook.current?.(pick.quote); setPick(null); }}>
+          <Icon name="chat-circle" />Note</button>, document.body)}
     </>
   );
 }

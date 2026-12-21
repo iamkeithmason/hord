@@ -1,7 +1,7 @@
 // HORD-144 (Keith, 21 Dec 2026): review notes beside a page's or row's text. Claude leaves them through the connector;
 // Keith reads them in the margin beside the passage they quote, replies, and resolves them. On a narrower screen, and
 // in a row, the same threads list under the text. Nothing here deletes: resolving puts a thread away.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { age } from "@/lib/dates";
@@ -37,8 +37,27 @@ export function useNotes(recordId: string | null | undefined, first: NoteThread[
     } catch (e) { fail(e); }
   }, [threads]);
 
-  return { threads, active, setActive, reply, resolve };
+  // A note Keith starts on words he picked: one at a time, shown where a thread would stand until it's kept.
+  const [draft, setDraft] = useState<{ quote: string } | null>(null);
+  const start = useCallback((quote: string) => { setDraft({ quote }); setActive(DRAFT); }, []);
+  const cancel = useCallback(() => { setDraft(null); setActive((a) => (a === DRAFT ? null : a)); }, []);
+  const add = useCallback(async (text: string) => {
+    if (!draft || !recordId) return false;
+    try {
+      const t = await api<NoteThread>("add_note", { id: recordId, quote: draft.quote, text });
+      setThreads((ts) => [...ts, { ...t, replies: t.replies ?? [] }]);
+      setDraft(null);
+      setActive(t.id);
+      return true;
+    } catch (e) { fail(e); return false; }
+  }, [draft, recordId]);
+  // What the editor shades: the open threads, and the words a new note is being written about.
+  const marks = useMemo(() => (draft ? [...threads, { id: DRAFT, quote: draft.quote }] : threads), [threads, draft]);
+
+  return { threads, active, setActive, reply, resolve, draft, start, cancel, add, marks };
 }
+
+const DRAFT = "draft";
 
 type Notes = ReturnType<typeof useNotes>;
 const who = (a: "claude" | "keith") => (a === "claude" ? "Claude" : "You");
@@ -93,12 +112,42 @@ function Thread({ t, notes, quote, style, cardRef }: {
   );
 }
 
+/** A new note on words Keith picked: what he writes, then Add note or Cancel. */
+function Draft({ notes, quote, style, cardRef }: { notes: Notes; quote?: boolean; style?: React.CSSProperties; cardRef?: (el: HTMLElement | null) => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!notes.draft) return null;
+  const save = async () => {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    if (await notes.add(text.trim())) setText("");
+    setBusy(false);
+  };
+  return (
+    <article className="note-card on" data-note={DRAFT} ref={cardRef} style={style} aria-label="New note">
+      {quote && <p className="note-quote">{notes.draft.quote}</p>}
+      <div className="note-reply">
+        <textarea aria-label="Note" rows={2} value={text} autoFocus placeholder="Your note" onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
+            if (e.key === "Escape") { e.stopPropagation(); notes.cancel(); }
+          }} />
+        <div className="note-acts">
+          <button type="button" className="primary note-add" disabled={!text.trim() || busy} onClick={save}>Add note</button>
+          <button type="button" className="quiet" onClick={notes.cancel}>Cancel</button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 /** Under the text: every open thread with the passage it quotes (a narrow screen's page, and every row). */
 export function NotesList({ notes, className = "" }: { notes: Notes; className?: string }) {
-  if (!notes.threads.length) return null;
+  if (!notes.threads.length && !notes.draft) return null;
   return (
     <section className={`notes-list ${className}`} aria-label="Notes">
       <h2 className="list-h">Notes</h2>
+      <Draft notes={notes} quote />
       {notes.threads.map((t) => <Thread key={t.id} t={t} notes={notes} quote />)}
     </section>
   );
@@ -114,9 +163,10 @@ export function NotesMargin({ notes, host }: { notes: Notes; host: RefObject<HTM
     const box = host.current;
     if (!box || !box.querySelector(".live-body")) return;
     const top0 = box.getBoundingClientRect().top;
-    const want = notes.threads.map((t, i) => {
-      const at = box.querySelector(`.noted[data-note="${t.id}"]`);
-      return { id: t.id, y: at ? at.getBoundingClientRect().top - top0 : Number.MAX_SAFE_INTEGER - notes.threads.length + i };
+    const ids = notes.marks.map((m) => m.id);
+    const want = ids.map((id, i) => {
+      const at = box.querySelector(`.noted[data-note="${id}"]`);
+      return { id, y: at ? at.getBoundingClientRect().top - top0 : Number.MAX_SAFE_INTEGER - ids.length + i };
     }).sort((a, b) => a.y - b.y);
     const gap = parseFloat(getComputedStyle(box).getPropertyValue("--note-gap")) || 0;
     const next: Record<string, number> = {};
@@ -127,7 +177,7 @@ export function NotesMargin({ notes, host }: { notes: Notes; host: RefObject<HTM
       floor = y + (cards.current.get(w.id)?.offsetHeight ?? 0) + gap;
     }
     setTops((old) => (old && Object.keys(next).every((k) => old[k] === next[k]) && Object.keys(old).length === Object.keys(next).length ? old : next));
-  }, [notes.threads, host]);
+  }, [notes.marks, host]);
 
   useLayoutEffect(() => { place(); });
   useEffect(() => {
@@ -142,9 +192,9 @@ export function NotesMargin({ notes, host }: { notes: Notes; host: RefObject<HTM
     edits.observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
     addEventListener("resize", soon);
     return () => { cancelAnimationFrame(raf); sizes.disconnect(); edits.disconnect(); removeEventListener("resize", soon); };
-  }, [place, notes.threads.length]);
+  }, [place, notes.marks.length]);
 
-  if (!notes.threads.length) return null;
+  if (!notes.marks.length) return null;
   return (
     <aside className="notes-margin" aria-label="Notes" data-ready={tops ? "" : undefined}>
       {notes.threads.map((t) => (
@@ -152,6 +202,8 @@ export function NotesMargin({ notes, host }: { notes: Notes; host: RefObject<HTM
           cardRef={(el) => { if (el) cards.current.set(t.id, el); else cards.current.delete(t.id); }}
           style={{ top: tops?.[t.id] ?? 0 }} />
       ))}
+      <Draft notes={notes} style={{ top: tops?.[DRAFT] ?? 0 }}
+        cardRef={(el) => { if (el) cards.current.set(DRAFT, el); else cards.current.delete(DRAFT); }} />
     </aside>
   );
 }
