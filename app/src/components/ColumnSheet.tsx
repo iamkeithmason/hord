@@ -188,10 +188,10 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
             </> : <p className="w" id="col-roll-none">A rollup reads through a relation. Add a relation column first.</p>)}
             {type === "formula" && <FormulaField value={formula} onChange={setFormula} columns={col.schema.filter((p) => p.name !== name.trim())} id="col-formula" />}
             {WITH_OPTIONS.includes(type) && (
-              <label className="field"><span className="k">Options, one a line</span>
-                <textarea id="col-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder={"Small\nMedium\nLarge"} /></label>
+              <label className="field"><span className="k">Options, one a line (optional)</span>
+                <textarea id="col-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder="Or add them later, from any cell" /></label>
             )}
-            <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim() || (WITH_OPTIONS.includes(type) && !optionList().length)
+            <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim()
               || (type === "relation" && !to) || (type === "rollup" && (!via || !rollProp)) || (type === "formula" && !formula.trim())}>Add column</Button></div>
             {!mode.beside && hidden.length > 0 && (
               <section aria-label="Hidden in this view">
