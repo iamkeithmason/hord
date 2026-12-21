@@ -791,6 +791,25 @@ def run():
                 check(page.locator(".board .col .card .gem").count() == 0, f"{label}: board cards carry no lozenge")
                 audit(page, f"{label} board")
                 page.screenshot(path=str(SHOTS / f"board-{w}-{scheme}.png"), full_page=True)
+                if w == 1280 and scheme == "light":
+                    # HORD-137: a card dragged to another column takes its value, with undo; the card's menu does the same.
+                    n0 = len([c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"])
+                    page.locator(".board .card", has_text="Build the table view").drag_to(page.locator(".board .col[data-column='Waiting']"))
+                    page.wait_for_function(f"window.__HORD_CALLS__.filter((c) => c.action === 'update').length > {n0}")
+                    up = [c for c in page.evaluate("window.__HORD_CALLS__") if c["action"] == "update"][-1]
+                    check(up.get("properties") == {"status": "Waiting"}, f"{label}: a card dragged to another column takes its value ({up.get('properties')})")
+                    page.wait_for_selector(".board .col[data-column='Waiting'] .card:has-text('Build the table view')")
+                    page.wait_for_selector("#toast:has-text('Moved Build the table view to Waiting.')")
+                    page.click("#toast-undo")
+                    page.wait_for_selector(".board .col[data-column='Doing'] .card:has-text('Build the table view')")
+                    check(True, f"{label}: Undo puts the card back")
+                    page.locator(".board .card", has_text="Build the table view").click(button="right")
+                    page.click("#row-menu-column")
+                    page.locator("#row-menu-columns [role=menuitem]", has_text="Parked").click()
+                    page.wait_for_selector(".board .col[data-column='Parked'] .card:has-text('Build the table view')")
+                    check(True, f"{label}: the card's menu moves it to another column")
+                    page.click("#toast-undo")
+                    page.wait_for_selector(".board .col[data-column='Doing'] .card:has-text('Build the table view')")
                 page.locator("#views").get_by_role("button", name="Open", exact=True).click()
                 page.wait_for_selector(".grid .tr.row")
 

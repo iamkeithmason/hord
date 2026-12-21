@@ -12,13 +12,16 @@ import { fileName, saveFile, toMarkdown } from "@/lib/export";
 import type { Collection, Rec } from "@/lib/types";
 import { Icon, PinnedIcon } from "./icons";
 import { MoveRowSheet } from "./MoveRowSheet";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "./ui/dropdown-menu";
 
 // Values a copy can carry: everything Keith sets by hand. Times, short ids and worked-out numbers come anew.
 const CARRIED = ["text", "number", "select", "status", "date", "url", "image", "checkbox", "multi_select"];
 
-export function RowMenu({ rec, col, open, onOpenChange, onSelect, card }: {
-  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onSelect?: () => void; card?: boolean;
+// A board card can also move to another column from its menu (HORD-137), the way to do it without dragging.
+export interface MoveTo { label: string; columns: string[]; current: string; run: (column: string) => void }
+
+export function RowMenu({ rec, col, open, onOpenChange, onSelect, card, moveTo }: {
+  rec: Rec; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onSelect?: () => void; card?: boolean; moveTo?: MoveTo;
 }) {
   const { toast, fail, refreshOutline } = useApp();
   const { go } = useNav();
@@ -88,6 +91,12 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect, card }: {
         <DropdownMenuItem id="row-menu-open" onSelect={() => go(`/r/${rec.id}`, { keep: true })}><Icon name="arrow-square-in" />Open</DropdownMenuItem>
         <DropdownMenuItem id="row-menu-tab" onSelect={() => window.open(`/r/${rec.id}`, "_blank", "noopener")}><Icon name="arrow-square-out" />Open in a new tab</DropdownMenuItem>
         {onSelect && <DropdownMenuItem id="row-menu-select" onSelect={() => onSelect()}><Icon name="check-square" />Select</DropdownMenuItem>}
+        {moveTo && <DropdownMenuSub>
+          <DropdownMenuSubTrigger id="row-menu-column"><Icon name="kanban" />{moveTo.label}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="col-menu" id="row-menu-columns">
+            {moveTo.columns.map((c) => <DropdownMenuItem key={c} disabled={c === moveTo.current} onSelect={() => moveTo.run(c)}>{c}</DropdownMenuItem>)}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>}
         <DropdownMenuSeparator />
         <DropdownMenuItem id="row-menu-link" onSelect={copyLink}><Icon name="link" />Copy link</DropdownMenuItem>
         <DropdownMenuItem id="row-menu-copy" onSelect={duplicate}><Icon name="copy" />Duplicate</DropdownMenuItem>
@@ -104,7 +113,7 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect, card }: {
 }
 
 // A card with the row's menu beside it: the link stays a plain link, the ⋯ sits over its corner.
-export function CardMenu({ rec, col, children }: { rec: Rec; col: Collection; children: ReactNode }) {
+export function CardMenu({ rec, col, children, moveTo }: { rec: Rec; col: Collection; children: ReactNode; moveTo?: MoveTo }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={`card-wrap${open ? " menu" : ""}`} onContextMenu={(e) => {
@@ -112,7 +121,7 @@ export function CardMenu({ rec, col, children }: { rec: Rec; col: Collection; ch
       e.preventDefault(); setTimeout(() => setOpen(true)); // after the press ends, or the menu takes it as a click outside
     }}>
       {children}
-      <RowMenu rec={rec} col={col} open={open} onOpenChange={setOpen} card />
+      <RowMenu rec={rec} col={col} open={open} onOpenChange={setOpen} card moveTo={moveTo} />
     </div>
   );
 }
