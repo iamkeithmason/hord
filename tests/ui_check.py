@@ -1745,7 +1745,9 @@ def run():
             check("blog.test" in page.inner_text("#share-what"), f"{label}: a bare link gets its site as a title")
             page.goto(base + "/share")
             page.wait_for_selector("#share-empty")
-            check(page.locator("#share-tables .hit:disabled").count() == page.locator("#share-tables .hit").count(), f"{label}: with nothing shared, nothing can be saved")
+            page.wait_for_selector("#share-tables .hit")
+            live = page.evaluate("[...document.querySelectorAll('#share-tables .hit')].filter((b) => !b.disabled).length")
+            check(live == 0, f"{label}: with nothing shared, nothing can be saved ({live} live)")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-86: a row from a PDF's own text, read in the browser; only the text is kept, and only on Keep.
