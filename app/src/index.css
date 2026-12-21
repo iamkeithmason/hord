@@ -94,6 +94,9 @@
   --hair: light-dark(#ebe7df, #2a2622);
   /* The edge between the sidebar and the page: a step darker than a hairline. */
   --edge: light-dark(#dcd5c9, #3a342e);
+  /* Menus, popovers and pickers (HORD-126, Keith 21 Dec): a warm tint a step off the ground, with an --edge hairline, so
+     they stand apart from the page behind them. Rows inside take --field-strong when highlighted; fields inside sink to --ground. */
+  --raised: light-dark(color-mix(in srgb, #7a6a55 8%, #fbfaf6), color-mix(in srgb, #b5a58e 10%, #161412));
   /* Shade: the one dark for shadows and the scrim, always used at a low alpha. */
   --shade: #000;
   --shadow-lift: 0 4px 14px color-mix(in srgb, var(--shade) 18%, transparent);
@@ -261,9 +264,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .chip-pop select, .chip-pop input { font: var(--t-body); min-height: var(--row); padding: var(--sp-3) var(--sp-4); }
 .pick-list { display: grid; max-height: calc(8 * var(--row)); overflow-y: auto; }
 .chip-pop button.menu-item { width: 100%; border: 0; background: none; text-align: left; }
-.chip-pop button.menu-item:focus-visible { background: var(--field); }
-@media (hover: hover) and (pointer: fine) { .chip-pop button.menu-item:hover { background: var(--field); } }
-.menu-item[data-highlighted] { background: var(--field); }
+.chip-pop button.menu-item:focus-visible { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .chip-pop button.menu-item:hover { background: var(--field-strong); } }
+.menu-item[data-highlighted] { background: var(--field-strong); }
 /* Dropdown menus (HORD-29): rows at the screen's density, icons small and muted, a tick for the current choice. */
 .menu-item { min-height: var(--row-nav); padding: var(--sp-2) var(--sp-4); font: var(--t-body); color: var(--ink); }
 .menu-item .ic { color: var(--mute); flex: none; }
@@ -385,10 +388,10 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .bin-restore { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body); }
 @media (hover: hover) and (pointer: fine) { .bin-restore:hover, .bin-ask-do button:not(.primary):hover { background: var(--field-strong); } }
 /* The icon picker as a popover beside the icon it changes (HORD-27): search on top, the grid scrolls beneath. */
-.popover { z-index: 20; background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
+.popover { z-index: 20; background: var(--raised); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 /* Nested corners (Keith, 19 Dec): a popover keeps --sp-4 of room inside its --r corners, so what sits in them takes --r-xs
    (4 + 8 = 12). A menu keeps --sp-2 and its items --r-sm (8 + 4 = 12). */
-.popover :is(input, select, textarea) { border-radius: var(--r-xs) var(--r-xs) 0 0; }
+.popover :is(input, select, textarea) { border-radius: var(--r-xs) var(--r-xs) 0 0; background-color: var(--ground); }
 .popover .menu-item { border-radius: var(--r-xs); }
 .icon-pop { width: min(calc(10 * var(--tap)), calc(100vw - 2 * var(--sp-8))); max-height: min(calc(10 * var(--tap)), var(--radix-popover-content-available-height)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: var(--sp-6); }
 .icon-pop .icon-grid, .icon-pop .icon-tray { overflow-y: auto; overscroll-behavior: contain; }
@@ -516,7 +519,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .switch .stone, .switch .ic { flex: none; }
 .switch .caret { color: var(--mute); }
 /* Menus (HORD-30): every dropdown is a shadcn Dropdown Menu, placed by Radix beside its control. */
-.menu { z-index: 20; display: grid; gap: var(--sp-1); min-width: var(--tree); max-height: min(70vh, var(--radix-dropdown-menu-content-available-height)); overflow-y: auto; padding: var(--sp-2); background: var(--ground); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
+.menu { z-index: 20; display: grid; gap: var(--sp-1); min-width: var(--tree); max-height: min(70vh, var(--radix-dropdown-menu-content-available-height)); overflow-y: auto; padding: var(--sp-2); background: var(--raised); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 .menu-item { display: flex; align-items: center; gap: var(--sp-5); border-radius: var(--r-sm); cursor: pointer; outline: none; text-decoration: none; }
 .menu-item .ic-box:has(> .tick) { margin-left: auto; }
 .menu a, .menu button { display: flex; align-items: center; gap: var(--sp-5); width: 100%; min-height: var(--row-nav); padding: var(--sp-2) var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); text-align: left; text-decoration: none; font: var(--t-body); }
@@ -819,7 +822,7 @@ button.hit:disabled { cursor: default; }
 .page-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .page-edit .title-in { font: var(--t-display); }
 /* HORD-85: the @ and / list, beside the caret; it never takes the focus from the text. */
-.assist { position: fixed; z-index: 30; width: calc(7 * var(--sp-20)); max-height: calc(8 * var(--sp-20)); overflow-y: auto; padding: var(--sp-2); background: var(--ground); border-radius: var(--r); box-shadow: var(--shadow-menu); }
+.assist { position: fixed; z-index: 30; width: calc(7 * var(--sp-20)); max-height: calc(8 * var(--sp-20)); overflow-y: auto; padding: var(--sp-2); background: var(--raised); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); }
 .assist-item { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row-nav); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: var(--t-body); text-align: left; }
 .assist-item .lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assist-item .w { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-caption); color: var(--mute); }
@@ -870,7 +873,7 @@ button.hit:disabled { cursor: default; }
 .row-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
   .tr.row .row-more { opacity: 0; }
-  .tr.row:hover .row-more, .tr.row.menu .row-more, .row-more:focus-visible { opacity: 1; }
+  .tr.row:hover .row-more, .tr.row.menu-open .row-more, .row-more:focus-visible { opacity: 1; }
   .row-more:hover { background: var(--field); color: var(--ink); }
 }
 /* A card's ⋯ (boards, galleries, calendars): over the card's top right corner, shown on hover or focus. A phone has
@@ -884,7 +887,7 @@ button.hit:disabled { cursor: default; }
 .card-wrap:has(> .cv-row) > .card-more { top: 0; right: 0; bottom: 0; width: var(--sp-12); min-height: 0; background: var(--field-strong); }
 @media (hover: hover) and (pointer: fine) {
   .card-wrap .card-more { opacity: 0; }
-  .card-wrap:hover .card-more, .card-wrap.menu .card-more, .card-more:focus-visible { opacity: 1; }
+  .card-wrap:hover .card-more, .card-wrap.menu-open .card-more, .card-more:focus-visible { opacity: 1; }
 }
 @media not ((hover: hover) and (pointer: fine)) { .card-more { display: none; } }
 @media (hover: hover) and (pointer: fine) { .colh button:hover, .th .plus button:hover { background: var(--field); color: var(--ink); } }
@@ -1108,7 +1111,7 @@ a.rel-chip { min-height: var(--row-nav); }
 }
 @media (hover: hover) and (pointer: fine) { .views .view-tool:hover { background: var(--field-strong); } }
 /* Long cells read in full (HORD-100): a card under a cut-short cell, with a mouse only. */
-.peek { position: fixed; z-index: 60; max-height: 40vh; overflow: hidden; padding: var(--sp-4) var(--sp-6); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--ground); color: var(--ink); font: var(--t-body); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow-menu); pointer-events: none; }
+.peek { position: fixed; z-index: 60; max-height: 40vh; overflow: hidden; padding: var(--sp-4) var(--sp-6); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font: var(--t-body); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow-menu); pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .peek { animation: pop var(--dur-enter) var(--ease-enter); transform-origin: top left; } }
 .tip { z-index: 60; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-xs); background: var(--ink); color: var(--ground); font: var(--t-caption); box-shadow: var(--shadow-menu); }
 

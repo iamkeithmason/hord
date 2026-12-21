@@ -116,7 +116,7 @@ export function RowMenu({ rec, col, open, onOpenChange, onSelect, card, moveTo }
 export function CardMenu({ rec, col, children, moveTo }: { rec: Rec; col: Collection; children: ReactNode; moveTo?: MoveTo }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={`card-wrap${open ? " menu" : ""}`} onContextMenu={(e) => {
+    <div className={`card-wrap${open ? " menu-open" : ""}`} onContextMenu={(e) => {
       if (!matchMedia("(hover: hover)").matches) return; // a long press on a phone keeps the browser's own menu
       e.preventDefault(); setTimeout(() => setOpen(true)); // after the press ends, or the menu takes it as a click outside
     }}>
