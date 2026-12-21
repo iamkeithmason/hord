@@ -69,6 +69,10 @@ const Embeds = Extension.create<{ mount: (el: HTMLElement, shown: Shown | null) 
   },
 });
 
+// On a touch screen the selection's drag handles hang below the words; the Note button sits clear of them.
+const HANDLE_CLEAR = 40;
+const coarse = () => matchMedia("(pointer: coarse)").matches;
+
 /** HORD-144: the passages review notes sit beside, shaded in the text; the open note's passage a shade deeper. Each
  *  shaded run carries its note's id, so the margin can find where to stand. */
 type Marked = { notes: { id: string; quote: string }[]; active: string | null };
@@ -248,26 +252,38 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
   }, [editor]);
 
   // HORD-144 (Keith, 21 Dec): words picked inside one paragraph offer a note beside them, under the selection.
-  const [pick, setPick] = useState<{ quote: string; x: number; y: number } | null>(null);
+  const [pick, setPick] = useState<{ quote: string; x: number; y: number; used?: boolean } | null>(null);
   const noteHook = useRef(onNote);
   noteHook.current = onNote;
   useEffect(() => {
     if (!editor) return;
+    // On a phone a tap on the button can blur the text or drop the selection before the tap lands, so the button
+    // lingers a moment after the words are let go, and it acts on the press itself (Keith, 21 Dec, Android).
     let hide = 0;
+    const drop = () => { clearTimeout(hide); hide = window.setTimeout(() => setPick(null), 600); };
     const look = () => {
       const { selection } = editor.state;
       const { $from, $to } = selection;
-      if (!noteHook.current || !editor.isFocused || selection.empty || $from.parent !== $to.parent || !$from.parent.isTextblock) { setPick(null); return; }
+      if (!noteHook.current || !editor.isFocused || selection.empty || $from.parent !== $to.parent || !$from.parent.isTextblock) { drop(); return; }
       const quote = editor.state.doc.textBetween(selection.from, selection.to, undefined, "\ufffc").trim();
-      if (!quote || quote.length > 500 || quote.includes("\ufffc")) { setPick(null); return; }
+      if (!quote || quote.length > 500 || quote.includes("\ufffc")) { drop(); return; }
+      clearTimeout(hide);
       const r = editor.view.coordsAtPos(selection.to);
       setPick({ quote, x: r.left, y: r.bottom });
     };
-    const away = () => { hide = window.setTimeout(() => setPick(null), 250); };
+    const away = drop;
     const back = () => { clearTimeout(hide); look(); };
     editor.on("selectionUpdate", look); editor.on("blur", away); editor.on("focus", back);
     return () => { clearTimeout(hide); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
   }, [editor]);
+
+  // The button stays in place, unseen, until the tap is over, so the tap's own click doesn't land on what lies beneath.
+  const startNote = () => {
+    if (!pick || pick.used) return;
+    noteHook.current?.(pick.quote);
+    setPick({ ...pick, used: true });
+    window.setTimeout(() => setPick((p) => (p?.used ? null : p)), 400);
+  };
 
   return (
     <>
@@ -279,8 +295,10 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
           onMouseDown={(e) => e.preventDefault()} onClick={(e) => open(chip.href, e)}>
           <Icon name="arrow-up-right" />Open</a>, document.body)}
       {pick && !chip && createPortal(
-        <button type="button" className="link-chip" id="note-start" style={{ left: Math.max(8, Math.min(pick.x, innerWidth - 160)), top: pick.y + 6 }}
-          onMouseDown={(e) => e.preventDefault()} onClick={() => { noteHook.current?.(pick.quote); setPick(null); }}>
+        <button type="button" className="link-chip" id="note-start"
+          style={{ left: Math.max(8, Math.min(pick.x, innerWidth - 160)), top: pick.y + (coarse() ? HANDLE_CLEAR : 6), visibility: pick.used ? "hidden" : undefined }}
+          onPointerDown={(e) => { e.preventDefault(); startNote(); }} onMouseDown={(e) => e.preventDefault()} onTouchEnd={(e) => e.preventDefault()}
+          onClick={(e) => { if (e.detail === 0) startNote(); }}>
           <Icon name="chat-circle" />Note</button>, document.body)}
     </>
   );

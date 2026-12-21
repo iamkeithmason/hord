@@ -3067,7 +3067,15 @@ def run():
             page.keyboard.press("End")
             page.keyboard.press("Shift+Home")
             page.wait_for_selector("#note-start")
-            page.click("#note-start")
+            if w < 500:
+                # On a phone the words can be let go as the finger comes down (Keith, Android, 21 Dec): the button
+                # lingers a moment and takes the tap, and stays clear of the selection's handles.
+                gap = page.evaluate("document.querySelector('#note-start').getBoundingClientRect().top - getSelection().getRangeAt(0).getBoundingClientRect().bottom")
+                check(gap >= 32, f"{label}: on touch the Note button sits clear of the selection handles ({gap:.0f} px)")
+                page.keyboard.press("ArrowRight")
+                page.tap("#note-start")
+            else:
+                page.click("#note-start")
             page.wait_for_selector(f'{cards} .note-card[data-note="draft"] textarea')
             check(page.locator('.noted[data-note="draft"]').inner_text() == "Start with the person, not the screen.", f"{label}: the picked words are shaded while the note is written")
             page.fill(f'{cards} .note-card[data-note="draft"] textarea', "Is this the whole lesson?")
