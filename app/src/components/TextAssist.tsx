@@ -110,8 +110,14 @@ export function Assist({ target, self, embeds }: { target: Target | null; self?:
   useEffect(() => {
     const t = target;
     if (!t) return;
+    // HORD-133: a tap on the list blurs the text first on a phone (the editor then reads no caret), so a list that
+    // loses its question closes a moment later, and a blur gives the tap's click time to land on the item.
+    let hide = 0, blurred = false;
+    const close = (ms: number) => { clearTimeout(hide); hide = window.setTimeout(() => { hide = 0; blurred = false; setAsk(null); }, ms); };
     const look = () => {
       let a = t.ask();
+      if (!a && shown.current) { if (!blurred) close(0); return; }
+      clearTimeout(hide); hide = 0; blurred = false;
       // Esc sets this @ or / aside: it stays closed until a new one is typed.
       if (a && dismissed.current === `${a.kind}${a.from}`) a = null;
       else if (!a) dismissed.current = "";
@@ -131,7 +137,9 @@ export function Assist({ target, self, embeds }: { target: Target | null; self?:
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setOn((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length); }
       else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); list[Math.min(onRef.current, list.length - 1)]?.run(); }
     };
-    return t.listen({ look, keys, away: () => setAsk(null) });
+    const away = () => { blurred = true; close(300); };
+    const off = t.listen({ look, keys, away });
+    return () => { clearTimeout(hide); off(); };
   }, [target]);
   const onRef = useRef(0); onRef.current = on;
   useEffect(() => setOn(0), [ask?.kind, ask?.query, embedding]);
@@ -190,7 +198,7 @@ export function Assist({ target, self, embeds }: { target: Target | null; self?:
   const place = room ? { top: at.y + 8 } : { bottom: innerHeight - at.top + 8 };
   return createPortal(
     <div className="assist" id="assist" role="listbox" aria-label={ask!.kind === "@" ? "Link a page or row" : "Add a block"}
-      style={{ left: Math.max(8, Math.min(at.x, innerWidth - 288)), ...place }} onMouseDown={(e) => e.preventDefault()}>
+      style={{ left: Math.max(8, Math.min(at.x, innerWidth - 288)), ...place }} onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => e.preventDefault()}>
       {list.map((it, i) => (
         <button key={it.id} type="button" role="option" aria-selected={i === on} id={`assist-${it.id}`} className="assist-item"
           onMouseEnter={() => setOn(i)} onClick={() => it.run()}>
