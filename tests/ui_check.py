@@ -2566,9 +2566,14 @@ def run():
             # Keith (19 Dec): the funnel looks pressed while its chip row shows, and plain when it is hidden.
             fill = lambda: page.eval_on_selector("#chips-toggle", "e => [e.getAttribute('aria-pressed'), getComputedStyle(e).backgroundColor]")
             page.mouse.move(1, 1)
-            on = fill(); page.click("#chips-toggle"); page.mouse.move(1, 1); off = fill(); page.click("#chips-toggle"); page.mouse.move(1, 1)
+            # HORD-123 (Keith, 21 Dec): the chips start hidden; the funnel keeps its count either way.
+            off = fill(); n_off = page.inner_text("#chips-toggle .tool-n") if page.locator("#chips-toggle .tool-n").count() else ""
+            check(off[0] == "false" and page.locator("#view-chips").count() == 0, f"{label}: the chips start hidden ({off})")
+            page.click("#chips-toggle"); page.mouse.move(1, 1); on = fill()
+            n_on = page.inner_text("#chips-toggle .tool-n") if page.locator("#chips-toggle .tool-n").count() else ""
             check(on[0] == "true" and off[0] == "false" and on[1] != off[1] and off[1] in ("rgba(0, 0, 0, 0)", "transparent"),
                   f"{label}: the funnel looks pressed while its chips show ({on}, {off})")
+            check(n_on and n_on == n_off, f"{label}: the funnel keeps its count with the chips open ({n_off!r}, {n_on!r})")
             page.click("#chip-add-filter")
             page.locator("#chip-pop-add-filter").get_by_role("option", name="Project").click()
             page.wait_for_selector('#chip-pop-f1 [aria-label="Project value"]')
@@ -2974,6 +2979,7 @@ def run():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
+            page.click("#chips-toggle"); page.wait_for_selector("#view-chips")  # hidden until opened (HORD-123)
             tabs = lambda: page.eval_on_selector_all("#views button:not(.view-tool):not(.primary)", "els => els.map(e => e.textContent)")
             check(tabs() == ["Open", "Board"], f"{label}: view tabs carry their names ({tabs()})")
             before = page.locator(".tr.row").count()
@@ -3189,6 +3195,7 @@ def run():
         check("More" in page.locator(".tip").first.inner_text(), f"{label}: an icon button shows a tooltip on hover")
         page.mouse.move(5, 500)
         # HORD-41: title, tabs and table share one left edge, and a table runs wider than 1180px on a wide screen.
+        if page.get_attribute("#chips-toggle", "aria-pressed") != "true": page.click("#chips-toggle"); page.wait_for_selector("#view-chips")
         edges = page.evaluate("(() => ['.title-h', '#views', '#view-chips', '.th'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().left)))()")
         check(len(set(edges)) == 1, f"{label}: title, views, chips and table share a left edge ({edges})")
         page.click('.th button[aria-label="Due, column options"]')

@@ -162,8 +162,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [dropOn, setDropOn] = useState<string | null>(null); // the board column under it
   const canDrag = useMemo(() => matchMedia("(hover: hover) and (pointer: fine)").matches, []);
   // HORD-91: the filter and sort chips show or hide from a toggle beside the view tools, remembered per table on this device.
-  const [chipsOn, setChipsOn] = useState(() => local.get(`chips.${slug}`) !== "0");
-  useEffect(() => { setChipsOn(local.get(`chips.${slug}`) !== "0"); }, [slug]);
+  // HORD-123 (Keith, 21 Dec): hidden until he opens them; the funnel keeps its count either way.
+  const [chipsOn, setChipsOn] = useState(() => local.get(`chips.${slug}`) === "1");
+  useEffect(() => { setChipsOn(local.get(`chips.${slug}`) === "1"); }, [slug]);
   const toggleChips = () => { const on = !chipsOn; setChipsOn(on); local.set(`chips.${slug}`, on ? "1" : "0"); };
   const [rowMenu, setRowMenu] = useState<string | null>(null); // the row whose menu is open (HORD-54)
   // Ticked rows (HORD-58): while any are ticked, the bulk bar takes the view toolbar's place.
