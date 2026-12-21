@@ -34,7 +34,8 @@ def check(label, cond, detail=""):
 
 run = uuid.uuid4().hex[:8]
 tools = [t["name"] for t in rpc("tools/list")["result"]["tools"]]
-check("nine tools, no delete", sorted(tools) == ["create", "create_page", "fetch", "list_areas", "list_collections", "move", "query", "search", "update"], tools)
+check("thirteen tools, no delete", sorted(tools) == ["create", "create_page", "duplicate", "fetch", "history", "list_areas", "list_collections",
+    "move", "query", "restore_version", "search", "update", "update_many"], tools)
 
 # R1: create, with a refusal that writes nothing.
 err, out = call("create", {"collection": "scratch", "records": [{"title": f"bad {run}", "properties": {"Tag": "Gamma"}}]})
@@ -91,10 +92,60 @@ check("a page can't go inside its own page", err and "inside itself" in out, out
 err, out = call("move", {"id": child, "parent": None})
 check("move brings a page to the top of its area", not err and out["parents"] == [], out)
 err, out = call("move", {"id": first, "area": "scratch"})
-check("table rows don't move", err and "stay in their table" in out, out)
+check("a row doesn't go into an area", err and "give table" in out, out)
 err, out = call("search", {"query": f"\"find it: page {run}\""})
 check("search finds a page by its body", not err and [r["id"] for r in out["rows"]] == [top] and out["rows"][0]["collection"] is None, out)
 err, out = call("create_page", {"title": "No home"})
 check("a page needs an area or a parent", err and "which area" in out, out)
+
+# 2.2 (21 Dec 2026): the Notion gaps. Scratch rows and the Scratch area only.
+err, out = call("fetch", {"id": "hord://docs/markdown"})
+check("the writing guide is there", not err and "/r/<id>" in out and "/c/<slug>" in out, out)
+err, out = call("query", {"collection": "scratch", "filter": [{"key": "title", "op": "contains", "value": run},
+    {"any": [{"key": "Tag", "op": "is", "value": "Alpha"}, {"key": "Note", "op": "contains", "value": "nothing to find"}]}]})
+check("an or-group holds either test", not err and sorted(r["id"] for r in out["rows"]) == sorted([first, second]), out)
+err, out = call("fetch", {"id": "scratch"})
+check("a collection gives its default body", not err and "default_body" in out and out["views"], out)
+view = out["views"][0]["name"]
+err, out = call("query", {"collection": "scratch", "view": view, "filter": [{"key": "title", "op": "contains", "value": run}]})
+check("query runs a saved view", not err and out["view"] == view, out)
+err, out = call("query", {"collection": "scratch", "view": f"no view {run}"})
+check("an unknown view lists the views", err and view in out, out)
+
+err, out = call("update", {"id": second, "edits": [{"find": "First paragraph.", "replace": "First, edited."}], "insert": {"text": "Middle.", "after": "First, edited."}})
+check("edits and insert change part of a body", not err, out)
+err, out = call("fetch", {"id": second})
+check("only the edited part changed", not err and out["body"] == "First, edited.\n\nMiddle.\n\nSecond paragraph.", out)
+err, out = call("update", {"id": second, "edits": [{"find": "Middle.", "replace": "x"}, {"find": f"absent {run}", "replace": "y"}]})
+check("an edit that misses saves nothing", err and "isn't in the text" in out, out)
+err, out = call("fetch", {"id": second})
+check("body untouched after the miss", not err and "Middle." in out["body"], out)
+err, out = call("history", {"id": second})
+check("history lists earlier versions", not err and len(out["versions"]) >= 1, out)
+oldest = out["versions"][-1]["id"]
+err, out = call("history", {"id": second, "version": oldest})
+check("history reads one version", not err and "body" in out, out)
+err, out = call("restore_version", {"id": second, "version": oldest})
+check("restore_version puts it back", not err and out["id"] == second, out)
+
+err, out = call("update_many", {"updates": [{"id": first, "properties": {"Number": 3}}, {"id": first, "properties": {"Tag": f"Nope {run}"}}]})
+check("update_many does what it can and says why the rest failed", not err and out["done"] == 1 and not out["results"][1]["ok"], out)
+err, out = call("update", {"id": first, "properties": {"Tag": "Delta"}, "add_options": True})
+check("add_options grows a select", not err and out["properties"].get("Tag") == "Delta", out)
+err, out = call("update", {"id": first, "icon": "star"})
+check("a row takes no icon", err and "carry an icon" in out, out)
+
+err, out = call("duplicate", {"id": first, "title": f"Copy run {run}"})
+check("duplicate copies a row's values", not err and out["id"] != first and out["properties"].get("Number") == 3, out)
+call("update", {"id": out["id"], "properties": {"Status": "Done"}})
+err, out = call("move", {"id": first, "table": "scratch"})
+check("a row can't move to its own table", err and "already in" in out, out)
+
+err, out = call("create_page", {"title": f"Icon run {run}", "area": "scratch", "icon": "lightbulb", "body": f"Scoped {run}"})
+check("create_page sets an icon", not err and out["icon"] == "lightbulb", out)
+err, out = call("search", {"query": f"scoped {run}", "area": "scratch", "edited_after": "today"})
+check("search by area and date", not err and out["total"] == 1 and out["rows"][0]["title"] == f"Icon run {run}", out)
+err, out = call("search", {"query": f"page {run}", "within": top})
+check("search within a page tree", not err and [r["id"] for r in out["rows"]] == [top], out)
 
 print("All checks passed.")
