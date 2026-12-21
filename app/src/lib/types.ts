@@ -48,6 +48,7 @@ export interface Hit { id: string; title: string; collection: string | null; are
 // Home (HORD-26 step 3): area counts and summaries, shelves, and everything by recent change.
 export interface Item {
   kind: "page" | "row" | "table"; id: string; title: string; excerpt: string; where: string | null; icon: string | null; updated_at: string;
+  image?: string | null; // Keith (21 Dec): its picture on home's cards
   rows?: number; new_today?: number; row_titles?: string[];
   area?: string | null; change?: string; // Recent only: the area's slug, for its gem, and what changed
 }

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { cardText, excerpt, leadWithQuote, mentionTitle, namesIn, parseShelf, pickShelves, sharedNames } from "./shelves.ts";
+import { cardImage, cardText, excerpt, leadWithQuote, mentionTitle, namesIn, parseShelf, pickShelves, sharedNames } from "./shelves.ts";
 
 Deno.test("excerpt keeps link words and drops marks", () => {
   assertEquals(excerpt("## Heading\n\nSee [the gate](/r/x) and **this**."), "See the gate and this.");
@@ -64,4 +64,12 @@ Deno.test("pickShelves merges shelves sharing more than half their rows", () => 
   ]);
   assertEquals(got.map((s) => s.names), [["Balthasar Hubmaier", "Critical Reformation"], ["Mil Beluir"]]);
   assertEquals(mentionTitle(got[0].names), "Pages that mention Balthasar Hubmaier and Critical Reformation");
+});
+
+Deno.test("cardImage: a row's picture column first, then the first picture in the text", () => {
+  const schema = [{ key: "link", type: "url" }, { key: "image", type: "image" }];
+  assertEquals(cardImage("![x](https://a.test/b.jpg)", { image: "https://shop.test/p.jpg" }, schema), "https://shop.test/p.jpg");
+  assertEquals(cardImage("Some words\n\n![A hoard](https://a.test/b.jpg)", {}, schema), "https://a.test/b.jpg");
+  assertEquals(cardImage("No pictures here", { link: "https://shop.test/p" }, schema), null);
+  assertEquals(cardImage("![x](http://insecure.test/a.jpg)", null, null), null);
 });
