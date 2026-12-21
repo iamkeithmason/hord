@@ -1405,6 +1405,15 @@ def run():
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(base + "/a/work")
+            page.wait_for_selector("#new-table-btn")
+            if w < 900:  # Keith (21 Dec): an area's page drops the phone header too, as home does; ⋯ floats at the foot.
+                hd = page.evaluate("""(() => { const h = document.querySelector('#top').getBoundingClientRect(), m = document.querySelector('#more-btn').getBoundingClientRect();
+                  return { h: Math.round(h.height), mb: Math.round(innerHeight - m.bottom), mr: Math.round(innerWidth - m.right) }; })()""")
+                check(hd["h"] <= 60 and hd["mr"] <= 20 and page.locator("#up-link, .wordmark.phone-only, #head-q").evaluate_all("els => els.every((e) => !e.offsetParent)")
+                      and page.locator("#more-btn").is_visible() and page.locator("#tabbar").is_visible(),
+                      f"{label}: an area on a phone has no header bar; \u22ef stays at the top right and the bottom bar keeps Home and New ({hd})")
+                audit(page, f"{label} area")
+                if w == 390: page.screenshot(path=str(SHOTS / f"area-noheader-{w}.png"))
             page.click("#new-table-btn")
             page.wait_for_selector("#new-table #table-name")
             check(page.locator("#table-make").is_disabled(), f"{label}: a table needs a name first")

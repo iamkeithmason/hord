@@ -642,6 +642,12 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
     width: calc(var(--tap) + var(--sp-4)); height: calc(var(--tap) + var(--sp-4)); border-radius: var(--r-lg); background: var(--field-strong); box-shadow: var(--shadow-menu); }
   :root:has(.apphead.at-home) .home .searchbox { right: calc(var(--gap) + var(--tap) + var(--sp-4) + var(--sp-4)); }
   :root:has(.apphead.at-home) .home { padding-top: calc(var(--sp-8) + env(safe-area-inset-top)); }
+  /* Keith (21 Dec): an area's page drops the header too. The bottom bar keeps Home, Areas, Search and New, so only ⋯
+     stays, at the top right beside the area's name, clear of the bar. */
+  .apphead.at-area { position: absolute; top: env(safe-area-inset-top); right: 0; left: auto; min-height: 0; padding: var(--sp-4) var(--sp-4) 0 0; border: 0; background: none; }
+  .apphead.at-area > :not(#more-btn) { display: none; }
+  :root:has(.apphead.at-area) .area { padding-top: calc(var(--sp-8) + env(safe-area-inset-top)); }
+  :root:has(.apphead.at-area) .area .title-h { padding-right: var(--tap); } /* a long name wraps clear of ⋯ */
 }
 
 /* ---------- Home (Keith's Figma home, 19 Dec): the areas as one list on a fill; on a computer the list and the search
