@@ -756,7 +756,12 @@ button.hit:disabled { cursor: default; }
 .area { max-width: 780px; margin: 0 auto; padding: 4px var(--gap) calc(var(--clear-add) + env(safe-area-inset-bottom)); }
 /* The index card (HORD-26, frame J): two columns of quiet panels on a computer, one on a phone. */
 .area.idx { max-width: 1120px; display: grid; gap: var(--sp-8); align-items: start; }
-@media (min-width: 900px) { .area.idx { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) {
+  .area.idx { grid-template-columns: 1fr 1fr; }
+  .area.idx > .area-sum, .area.idx > .area-sum-in { grid-column: 1 / -1; }
+  /* HORD-129: the tables and pages stay in view as the page scrolls, scrolling within themselves when they run long. */
+  .idx-nav { position: sticky; top: calc(var(--head) + var(--sp-8)); max-height: calc(100dvh - var(--head) - 2 * var(--sp-8)); overflow-y: auto; overscroll-behavior: contain; }
+}
 .idx-col { display: grid; gap: var(--sp-8); min-width: 0; }
 .panel { border-radius: var(--r); padding: var(--sp-6) var(--sp-8) var(--sp-8); background: var(--field); min-width: 0; }
 /* On a panel's fill, what washes under the pointer takes the stronger fill. */
