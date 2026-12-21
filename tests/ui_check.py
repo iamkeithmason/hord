@@ -1727,6 +1727,24 @@ def run():
         gal_schema = SCHEMA + [{"key": "photo", "name": "Photo", "type": "image"}]
         gal_views = VIEWS + [{"id": "v-gal", "name": "Gallery", "kind": "gallery", "position": 2, "config": {
             "cover": "photo", "filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
+        # HORD-124 (Keith, 21 Dec): a gallery on a table with no picture column draws text cards, the title at a reading size.
+        txt_views = VIEWS + [{"id": "v-txt", "name": "Cards", "kind": "gallery", "position": 2, "config": {"filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
+        for w in (1280, 390):
+            label = f"{w} text cards"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js(views=txt_views))
+            page = ctx.new_page()
+            page.goto(base + "/c/parked-actions?view=v-txt")
+            page.wait_for_selector("#gallery.text-cards .gcard")
+            fs = page.eval_on_selector("#gallery .gcard .t", "e => [getComputedStyle(e).fontSize, getComputedStyle(e).fontFamily]")
+            xs = sorted({round(b["x"]) for b in page.eval_on_selector_all("#gallery .gcard", "(els) => els.map((e) => e.getBoundingClientRect().toJSON())")})
+            check(fs[0] == "19px" and "Newsreader" in fs[1] and page.locator("#gallery img.gpic").count() == 0, f"{label}: no picture column gives text cards at a reading size ({fs})")
+            check((len(xs) == 3) if w > 500 else (len(xs) == 1), f"{label}: text cards sit in {'three columns' if w > 500 else 'one column'} ({len(xs)})")
+            check(page.locator("#gallery-no-cover").count() == 0, f"{label}: no nudge to add a picture")
+            audit(page, label)
+            page.screenshot(path=str(SHOTS / f"text-cards-{w}-light.png"), full_page=True)
+            ctx.close()
         pics = {0: {"photo": base + "/icon-512.png", "pomodoros": 3}, 1: {"photo": base + "/apple-touch-icon.png"}, 2: {"photo": base + "/missing-picture.png"}}
         for w in (1280, 390):
             label = f"{w} gallery"

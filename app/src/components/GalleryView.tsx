@@ -31,7 +31,9 @@ export function GalleryView({ col, view, rows, groups, head, folded = [], openId
 }) {
   const cover = coverProp(col, view);
   if (!rows.length && !groups?.some((g) => g.rows.length)) return null; // the screen already says nothing is kept here
-  const note = !cover && <p className="w gallery-note" id="gallery-no-cover">Add an image column to show a picture on each card.</p>;
+  // HORD-124 (Keith, 21 Dec): a table with no picture column draws text cards, the title at a reading size, rather than a
+  // card view of its own. Quotes is the first.
+  const kind = cover ? "gallery" : "gallery text-cards";
   const card = (rec: Rec) => {
     const src = cover ? valueOf(rec, cover) : undefined;
     const parts = meta(rec);
@@ -46,18 +48,16 @@ export function GalleryView({ col, view, rows, groups, head, folded = [], openId
   };
   if (groups && head) return (
     <div className="gallery-groups" id="gallery">
-      {note}
       {groups.map((g) => (
         <section key={g.name} className="ggrp" aria-label={g.name}>
           {head(g)}
-          {folded.includes(g.name) ? null : g.rows.length ? <div className="gallery">{g.rows.map(card)}</div> : <p className="empty">Nothing here.</p>}
+          {folded.includes(g.name) ? null : g.rows.length ? <div className={kind}>{g.rows.map(card)}</div> : <p className="empty">Nothing here.</p>}
         </section>
       ))}
     </div>
   );
   return (
-    <div className="gallery" id="gallery">
-      {note}
+    <div className={kind} id="gallery">
       {rows.map(card)}
     </div>
   );

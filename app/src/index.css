@@ -1348,7 +1348,6 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 
 /* Gallery view (HORD-22): rows as cards in a masonry of columns, each led by the picture its image column links to. */
 .gallery { columns: 5 160px; column-gap: var(--sp-6); }
-.gallery-note { column-span: all; margin: 0 0 var(--sp-6); }
 .gcard { display: block; break-inside: avoid; margin: 0 0 var(--sp-6); overflow: hidden; border-radius: var(--r); background: var(--field); color: var(--ink); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .gcard:hover { background: var(--field-strong); } }
 .gcard.open { background: var(--field-strong); }
@@ -1358,6 +1357,12 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .gcard .t { display: block; padding: var(--sp-5) var(--sp-6) var(--sp-1); overflow-wrap: anywhere; font: var(--t-body-strong); }
 .gcard .t:last-child { padding-bottom: var(--sp-5); }
 .gcard .m { display: block; padding: 0 var(--sp-6) var(--sp-5); font: var(--t-caption); color: var(--mute); }
+/* HORD-124: text cards, for tables with no picture column (Quotes): fewer, wider columns and the title at a reading size. */
+.text-cards { columns: 3 260px; }
+.text-cards .gcard .t { padding: var(--sp-8) var(--sp-8) var(--sp-3); font: var(--t-reading); }
+.text-cards .gcard .t:last-child { padding-bottom: var(--sp-8); }
+.text-cards .gcard .m { padding: 0 var(--sp-8) var(--sp-8); }
+@media (max-width: 899px) { .text-cards { columns: 1; } }
 /* A picture in its table cell and under its field in a row's details. */
 .td .cell-img { display: block; height: var(--sp-12); width: auto; max-width: 100%; object-fit: cover; border-radius: var(--r-xs); }
 .td .pic-broken { color: var(--mute); }
