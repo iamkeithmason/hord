@@ -1036,6 +1036,8 @@ def run():
                       a.querySelector('.ac-sum') ? getComputedStyle(a.querySelector('.ac-sum')).display : 'none', a.querySelector('.stone') ? 'present' : 'none', Math.round(a.querySelector('.ac-cut').getBoundingClientRect().width)])""")
                     check(all(h <= 66 and sum_ == "none" and st == "none" and 30 <= g <= 50 for h, sum_, st, g in rows),
                           f"{label}: the areas are a compact list, each led by its gem ({rows})")
+                    if w < 900:
+                        check(all(h <= 48 and g <= 32 for h, _, _, g in rows), f"{label}: phone rows draw tighter so Pinned starts on the first screen (HORD-130: {rows})")
                 # Fills, not lines (Keith, 19 Dec): cards and the area list sit on a fill with no edge; the big search is rounded all
                 # round with no underline.
                 edges = page.evaluate("""[...document.querySelectorAll('#home-areas, #recent .rc, #parked .item-card, section[aria-label=Pinned] .item-card')].map((e) => {

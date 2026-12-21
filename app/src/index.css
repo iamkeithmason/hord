@@ -644,6 +644,12 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .new-area.open { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--sp-4); padding: var(--sp-6); cursor: auto; }
 .new-area-go { display: flex; align-items: center; gap: var(--sp-6); }
 @media (hover: hover) and (pointer: fine) { .area-card:hover, .new-area:not(.open):hover { background: var(--field-strong); } }
+/* HORD-130 (Keith, 21 Dec): on a phone the rows draw tighter, 48px with a 32px tile, so Pinned starts on the first screen. */
+@media (max-width: 899px) {
+  .area-card, .new-area:not(.open) { min-height: calc(var(--sp-20) + var(--sp-4)); }
+  .area-card { grid-template-columns: calc(var(--sp-16) + var(--sp-6)) minmax(0, 1fr); }
+  .ac-cut { width: var(--sp-16); height: var(--sp-16); padding: var(--sp-1); translate: 0 var(--cap-lift); } /* centred on the serif capitals */
+}
 .home-main { min-width: 0; container-type: inline-size; }
 @media (min-width: 900px) {
   .home { display: grid; grid-template-columns: calc(var(--sp-20) * 8) minmax(0, 1fr); column-gap: var(--sp-12); align-items: start; }
