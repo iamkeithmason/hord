@@ -2,6 +2,7 @@
 // their gems, then what was touched last, then shelves (Pinned, Drafts left unfinished, names several pages share).
 // The search box shows at once; the rest waits for its reads and arrives in one piece, so nothing shifts as it loads.
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { Picture } from "@/components/GalleryView";
 import { api } from "@/lib/api";
 import { areaOf, collectionOf, HIDDEN, HOLD_MS, useApp } from "@/lib/app";
 import { age, duePhrase } from "@/lib/dates";
@@ -248,6 +249,7 @@ export function ItemCard({ item: it, dashed, at, meta }: { item: Item; dashed?: 
   const m = meta !== undefined ? meta : it.kind === "table" && it.rows !== undefined ? count(it.rows, "row") : null;
   return (
     <A className={`item-card${dashed ? " dashed" : ""}`} href={hrefOf(it)} data-tint={i < 0 ? "stone" : GEM_TINTS[i % GEM_TINTS.length]}>
+      {it.image && <Picture src={it.image} className="card-pic" />}
       <span className="rc-k"><Gem slugs={slugs} slug={pl.slug} />{pl.label}</span>
       <span className="t"><span className="tt">{it.title}</span></span>
       {it.excerpt ? <span className="x">{it.excerpt}</span> : null}
@@ -279,6 +281,7 @@ function Recent({ items: all, slugs, names }: { items: Item[]; slugs: string[]; 
         return (
           <li key={it.kind + it.id}>
             <A className="rc" data-kind={it.kind} href={hrefOf(it)} data-tint={i < 0 ? "stone" : GEM_TINTS[i % GEM_TINTS.length]}>
+              {it.image && <Picture src={it.image} className="card-pic" />}
               <span className="rc-k"><Gem slugs={slugs} slug={it.area} />{where}</span>
               <span className="rc-t">{it.title}</span>
               {it.kind === "page" && it.excerpt && <span className="rc-x">{it.excerpt}</span>}

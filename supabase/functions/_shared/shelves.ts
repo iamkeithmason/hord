@@ -98,3 +98,11 @@ export function parseShelf(key: string): { kind: "pinned" | "drafts" | "mentions
   const m = k.match(/^mentions:(.{2,80})$/);
   return m ? { kind: "mentions", name: m[1].trim() } : null;
 }
+
+// Keith (21 Dec): a card on home shows its picture when it has one. A row's comes from its table's first picture column,
+// then, for a row or a page, from the first picture in its text. Only web addresses; Hord never copies the file.
+export function cardImage(body: string, props?: Record<string, unknown> | null, schema?: { key: string; type: string }[] | null): string | null {
+  const web = (v: unknown) => (typeof v === "string" && /^https:\/\//i.test(v.trim()) ? v.trim() : null);
+  for (const p of schema ?? []) if (p.type === "image") { const v = web(props?.[p.key]); if (v) return v; }
+  return web(body.match(/!\[[^\]]*\]\((https:\/\/[^)\s]+)/)?.[1]) ?? web(body.match(/<img[^>]+src="(https:\/\/[^"]+)"/i)?.[1]);
+}

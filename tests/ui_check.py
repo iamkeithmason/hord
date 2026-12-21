@@ -463,7 +463,7 @@ FAKE = r"""
       const shelves = [shelfOf("pinned"), ...(shelfState["mentions:Mil Beluir"] === "hidden" ? [] : [shelfOf("mentions:Mil Beluir")])];
       return { areas: areas.filter((a) => a.slug !== "scratch").map((a) => ({ slug: a.slug, summary: summaries[a.slug] ?? "", pages: pages.filter((p) => p.area === a.slug).length, tables: (a.made ?? []).length })),
         shelves, recent: [{ ...table, area: null, change: "3 rows edited" },
-          ...(recs.length ? [{ kind: "row", id: recs[0].id, title: recs[0].title, excerpt: "", where: "Parked actions", icon: "push-pin", updated_at: "%(today)sT08:00:00Z", area: null, change: "edited" }] : []),
+          ...(recs.length ? [{ kind: "row", id: recs[0].id, title: recs[0].title, excerpt: "", where: "Parked actions", icon: "push-pin", updated_at: "%(today)sT08:00:00Z", area: null, change: "edited", image: "/icon-512.png" }] : []),
           ...live.map((p) => ({ ...pageItem(p), area: p.area, change: "edited" })),
           { ...table, area: null, change: "5 rows added", updated_at: "2026-11-30T08:00:00Z" }] };
     }
@@ -1016,6 +1016,11 @@ def run():
                     check(page.eval_on_selector("#parked .shelf-row", "u => u.hasAttribute('data-more') && getComputedStyle(u).maskImage !== 'none'"),
                           f"{label}: the Parked row fades at its far edge while more cards wait")
                 rrow = page.locator("#recent .rc[data-kind=row]").first
+                pic = rrow.evaluate("""(e) => { const p = e.querySelector('.card-pic'); if (!p) return null; const a = p.getBoundingClientRect(), c = e.getBoundingClientRect();
+                  return { top: Math.round(a.top - c.top), left: Math.round(a.left - c.left), right: Math.round(c.right - a.right), h: Math.round(a.height), ok: p.complete && p.naturalWidth > 0 }; }""")
+                check(pic and pic["top"] == 0 and pic["left"] == 0 and pic["right"] == 0 and pic["h"] == 160,
+                      f"{label}: a Recent card with a picture leads with it, edge to edge (Keith, 21 Dec: {pic})")
+                check(page.locator("#recent .rc[data-kind=page] .card-pic").count() == 0, f"{label}: cards without a picture stay as they were")
                 check(page.locator("#recent .rc", has_text="3 rows edited").count() == 1 and rrow.locator(".rc-k").inner_text().strip() == "Parked actions"
                       and rrow.locator(".rc-m").inner_text() == "Edited today", f"{label}: Recent says what changed and when, and shows a row under its table")
                 ex = page.locator("#recent .rc[data-kind=page]", has_text="Lessons from the course").locator(".rc-x").inner_text()

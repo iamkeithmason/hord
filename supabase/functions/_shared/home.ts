@@ -4,7 +4,7 @@
 // Kept apart from store.ts, which hord-mcp shares, so the MCP server needn't change for it.
 import { fold, HordError, newSlug } from "./model.ts";
 import { Actor, getArea, getCollection, logEvent, sql } from "./store.ts";
-import { cardText, leadWithQuote, mentionTitle, parseShelf, pickShelves, sharedNames } from "./shelves.ts";
+import { cardImage, cardText, leadWithQuote, mentionTitle, parseShelf, pickShelves, sharedNames } from "./shelves.ts";
 
 const HIDDEN_AREAS = ["scratch"];
 // The Scratch table holds test rows and sits outside every area, so it is hidden by its own slug too (Keith, 10 Dec).
@@ -15,6 +15,7 @@ export interface Item {
   kind: "page" | "row" | "table"; id: string; title: string; excerpt: string; where: string | null; icon: string | null; updated_at: string;
   rows?: number; new_today?: number; row_titles?: string[];
   area?: string | null; change?: string; // Recent only: the area's slug, for its gem, and what the change was
+  image?: string | null; // Keith (21 Dec): the card's picture, when it has one
 }
 
 const iso = (d: unknown) => new Date(d as string).toISOString();
@@ -23,12 +24,13 @@ function item(r: any): Item {
   return {
     kind: r.collection_id ? "row" : "page", id: r.id, ...cardText(r.title, r.body ?? ""),
     where: r.col_name ?? r.area_name ?? null, icon: r.collection_id ? r.col_icon ?? null : r.icon ?? null, updated_at: iso(r.updated_at),
+    image: cardImage(r.body ?? "", r.props, r.col_schema),
   };
 }
 
 // Records as cards: a page or row with where it lives. Hidden areas and tables (Scratch) never show on home.
 const cards = (where: any, limit: number) => sql`
-  select r.id, r.title, r.body, r.icon, r.collection_id, r.updated_at, c.name as col_name, c.icon as col_icon, a.name as area_name
+  select r.id, r.title, r.body, r.icon, r.collection_id, r.updated_at, r.props, c.schema as col_schema, c.name as col_name, c.icon as col_icon, a.name as area_name
   from hord.records r left join hord.collections c on c.id = r.collection_id
     left join hord.areas a on a.id = coalesce(r.area_id, c.area_id)
   where coalesce(a.slug, '') <> all(${HIDDEN_AREAS}) and coalesce(c.slug, '') <> all(${HIDDEN_TABLES}) and ${where}
@@ -149,7 +151,7 @@ async function recent(): Promise<Item[]> {
     last as (
       select distinct on (coalesce(record_id, collection_id)) record_id, collection_id, action, at
       from e order by coalesce(record_id, collection_id), at desc)
-    select l.action, l.at, l.record_id, r.title as r_title, r.body, r.collection_id as r_col, r.icon as r_icon,
+    select l.action, l.at, l.record_id, r.title as r_title, r.body, r.props as r_props, c.schema as c_schema, r.collection_id as r_col, r.icon as r_icon,
       c.slug as c_slug, c.name as c_name, c.icon as c_icon, a.slug as area, a.name as area_name
     from last l
       left join hord.records r on r.id = l.record_id
@@ -177,7 +179,7 @@ async function recent(): Promise<Item[]> {
       out.push(x.record_id
         ? { kind: x.r_col ? "row" : "page", id: x.record_id, ...cardText(x.r_title, x.body ?? "", 160),
           where: x.r_col ? x.c_name : x.area_name ?? null, icon: x.r_col ? x.c_icon ?? null : x.r_icon ?? null, updated_at: iso(x.at),
-          area: x.area ?? null, change: verb(x.action) }
+          area: x.area ?? null, change: verb(x.action), image: cardImage(x.body ?? "", x.r_props, x.c_schema) }
         : { kind: "table", id: x.c_slug, title: x.c_name, excerpt: "", where: x.area_name ?? null, icon: x.c_icon ?? null, updated_at: iso(x.at),
           area: x.area ?? null, change: verb(x.action) });
     }
