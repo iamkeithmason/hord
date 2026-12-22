@@ -8,6 +8,7 @@ import { useNav } from "@/lib/nav";
 import { convert, IMPORT_TYPES, parseCsv, planColumns, retype, tooManyOptions, type ImportColumn, type ImportType } from "@/lib/csv";
 import type { PropDef } from "@/lib/types";
 import { Icon } from "./icons";
+import { Need, useNeed } from "./Need";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
@@ -30,11 +31,12 @@ export function NewTableSheet({ open, onOpenChange, area }: { open: boolean; onO
   const [name, setName] = useState("");
   const [shape, setShape] = useState("blank");
   const [busy, setBusy] = useState(false);
+  const { need, ask, clear, mark } = useNeed(); // HORD-140
   const [csv, setCsv] = useState<Parsed | null>(null);
   const [problem, setProblem] = useState("");
   const [done, setDone] = useState(0);
   const file = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) { setName(""); setShape("blank"); setBusy(false); setCsv(null); setProblem(""); setDone(0); } }, [open]);
+  useEffect(() => { if (open) { setName(""); setShape("blank"); setBusy(false); setCsv(null); setProblem(""); setDone(0); clear(); } }, [open]);
 
   async function read(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -94,7 +96,8 @@ export function NewTableSheet({ open, onOpenChange, area }: { open: boolean; onO
   async function make(e: FormEvent) {
     e.preventDefault();
     const n = name.trim();
-    if (!n || (shape === "csv" && (!csv || crowded.length))) return;
+    if (!n) return ask("table-name", "Give the table a name.");
+    if (shape === "csv" && (!csv || crowded.length)) return;
     setBusy(true);
     try {
       if (shape === "csv") { await importCsv(n); return; }
@@ -118,7 +121,9 @@ export function NewTableSheet({ open, onOpenChange, area }: { open: boolean; onO
         </div>
         <form className="sheet-body col-form" onSubmit={make}>
           <label className="field"><span className="k">Name</span>
-            <input id="table-name" value={name} autoFocus maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Reading list" /></label>
+            <input id="table-name" value={name} autoFocus maxLength={80} onChange={(e) => { setName(e.target.value); clear(); }} placeholder="e.g. Reading list"
+              {...mark("table-name")} /></label>
+          <Need need={need} at="table-name" />
           <fieldset className="field"><legend className="k">Start with</legend>
             <div className="shape-pick" role="radiogroup" aria-label="Start with">
               {SHAPES.map((s) => (
@@ -163,7 +168,7 @@ export function NewTableSheet({ open, onOpenChange, area }: { open: boolean; onO
           </>}
           {shape !== "csv" && <p className="w">Change its icon and columns afterwards, from the table itself.</p>}
           <div className="actions"><Button type="submit" id="table-make" aria-busy={busy || undefined}
-            disabled={busy || !name.trim() || (shape === "csv" && (!csv || crowded.length > 0))}>{label}</Button></div>
+            disabled={busy || (shape === "csv" && (!csv || crowded.length > 0))}>{label}</Button></div>
         </form>
       </SheetContent>
     </Sheet>

@@ -1492,3 +1492,12 @@ select:not([multiple]), .prop select, .chip-pop select, .td.ec select, .col-form
   .notes-list.narrow-only { display: none; }
 }
 @media print { .notes-margin, .notes-list { display: none; } .noted { background: none; } }
+
+/* HORD-140 (Keith, 21 Dec): a hint reads as a hint, lighter than a typed value; what a form still needs is said under its
+   field, beside a warning mark in the amber engraving tone, and the field takes the amber tint until it changes. */
+:root { --hint: light-dark(color-mix(in srgb, #6b6158 78%, #fbfaf6), color-mix(in srgb, #aaa196 72%, #161412)); }
+::placeholder { color: var(--hint); }
+.need { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0; font: var(--t-caption); color: var(--ink); }
+.need .ic { color: var(--pill-amber-line); }
+.col-form .need { margin-top: calc(-1 * var(--sp-6)); }
+[aria-invalid="true"]:is(input, textarea, select) { background-color: var(--pill-amber); }
