@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -338,4 +338,13 @@ Deno.test("HORD-145: an edit saved over by another runs again on a fresh read", 
   await assertRejects(() => withSchemaRetry(async () => { tries++; throw new SchemaChanged("raced"); }, 2), HordError, "changing too fast");
   assertEquals(tries, 2);
   await assertRejects(() => withSchemaRetry(async () => { throw new HordError("A column needs a name."); }), HordError, "needs a name");
+});
+
+Deno.test("HORD-141: dropFromView takes a deleted column out of every setting", () => {
+  const cfg = { columns: ["title", "period", "due"], wrap: ["period"], widths: { period: 200, due: 90 }, calc: { period: "count_values" },
+    sort: [{ key: "period", dir: "asc" }, { key: "due" }], filter: [{ key: "period", op: "is", value: "Q1" }, { any: [{ key: "period", op: "is_empty" }, { key: "due", op: "is_empty" }] }],
+    group_by: "period", group_order: ["Q1"], cover: "period", title_line: true };
+  assertEquals(dropFromView(cfg, "period"), { columns: ["title", "due"], wrap: [], widths: { due: 90 }, calc: {}, sort: [{ key: "due" }],
+    filter: [{ any: [{ key: "due", op: "is_empty" }] }], title_line: true });
+  assertEquals(dropFromView({ columns: ["title"] }, "period"), null);
 });

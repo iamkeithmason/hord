@@ -3,7 +3,7 @@
 import {
   calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
   planMove, rollupCalcs, ROLLUP_SOURCES, validateProps,
-  SchemaChanged, withSchemaRetry,
+  SchemaChanged, withSchemaRetry, dropFromView,
 } from "./model.ts";
 import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, recordOut, sql } from "./store.ts";
 import { formulaProps, renameInFormula } from "./formula.ts";
@@ -22,7 +22,7 @@ async function editColumnOnce(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
   to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null; icon?: string | null;
-  both?: boolean; back_name?: string; via?: string; prop?: string; formula?: string;
+  both?: boolean; back_name?: string; via?: string; prop?: string; formula?: string; undo?: any;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -308,6 +308,95 @@ async function editColumnOnce(args: {
     return { collection: c.slug, view: v.id, calc };
   }
 
+  // HORD-141 (Keith, 21 Dec): delete a column, in the app only (the connector never deletes). It goes at once, with its
+  // values, out of every view; the answer carries everything needed to put it back, which the app's Undo sends to
+  // "restore". No bin for columns: Undo in the toast is the way back (Keith's call).
+  if (args.op === "delete") {
+    const p = find(args.key);
+    if (p.type === "title") throw new HordError("The title column stays: every row needs a name.");
+    const users = schema.filter((x) => x.key !== p.key && (
+      (x.type === "formula" && formulaProps(x.formula ?? "").some((n) => fold(n) === fold(p.name))) ||
+      (x.type === "rollup" && x.via === p.key)));
+    if (users.length) throw new HordError(`${users.map((x) => x.name).join(" and ")} ${users.length > 1 ? "read" : "reads"} ${p.name}. Change or delete ${users.length > 1 ? "them" : "it"} first.`);
+    const index = schema.indexOf(p);
+    const next = schema.filter((x) => x !== p);
+    const values = (await sql`select id, props->${p.key} as v from hord.records where collection_id = ${c.id} and props ? ${p.key}`)
+      .map((r: any) => [r.id, r.v]);
+    const viewsBefore = views.map((v: any) => [v.id, v.config]).filter(([, cfg]: any) => dropFromView(cfg, p.key));
+    // A relation's partner column on the other table stops pointing back; Undo points it back again.
+    const other = p.type === "relation" && p.back && p.to && p.to !== c.id ? await getCollection(p.to) : null;
+    const partner = other?.schema.find((x) => x.key === p.back && x.back === p.key);
+    await sql.begin(async (tx: any) => {
+      await writeSchema(tx, c.id, c.schema, p.type === "relation" && p.back && p.to === c.id
+        ? next.map((x) => (x.key === p.back ? (({ back: _b, ...rest }) => rest)(x) as PropDef : x)) : next);
+      if (other && partner) await writeSchema(tx, other.id, other.schema, other.schema.map((x) => (x === partner ? (({ back: _b, ...rest }) => rest)(x) as PropDef : x)));
+      if (values.length) await tx`update hord.records set props = props - ${p.key} where collection_id = ${c.id} and props ? ${p.key}`;
+      for (const [id, cfg] of viewsBefore) await tx`update hord.views set config = ${sql.json(dropFromView(cfg, p.key))} where id = ${id}`;
+    });
+    await logEvent(who, "column_delete", null, c.id, { key: p.key, name: p.name, type: p.type, values: values.length });
+    return { collection: c.slug, deleted: p.key, name: p.name, removed: values.length,
+      undo: { def: p, index, values, views: viewsBefore, partner: other && partner ? { collection: other.id, key: partner.key } : null } };
+  }
+  if (args.op === "restore") {
+    const u = args.undo ?? {};
+    const def = u.def as PropDef;
+    if (!def?.key || !def?.name || !def?.type) throw new HordError("Nothing to put back.");
+    if (schema.some((x) => x.key === def.key)) return { collection: c.slug, column: def, restored: 0 };
+    if (schema.some((x) => fold(x.name) === fold(def.name))) throw new HordError(`There's a column called ${def.name} again, so the old one can't come back under that name.`);
+    const next = [...schema];
+    next.splice(Math.min(Math.max(Number(u.index) || 0, 0), next.length), 0, def);
+    const values: [string, unknown][] = Array.isArray(u.values) ? u.values.filter((x: any) => Array.isArray(x) && typeof x[0] === "string") : [];
+    const viewIds = new Set(views.map((v: any) => v.id));
+    const partner = u.partner?.collection ? await getCollection(String(u.partner.collection)).catch(() => null) : null;
+    await sql.begin(async (tx: any) => {
+      await writeSchema(tx, c.id, c.schema, def.type === "relation" && def.back && def.to === c.id
+        ? next.map((x) => (x.key === def.back ? { ...x, back: def.key } : x)) : next);
+      if (partner && u.partner.key) await writeSchema(tx, partner.id, partner.schema, partner.schema.map((x) => (x.key === u.partner.key ? { ...x, back: def.key } : x)));
+      for (const [id, v] of values) await tx`update hord.records set props = jsonb_set(props, ${[def.key]}, ${sql.json(v as any)}) where id = ${id} and collection_id = ${c.id}`;
+      for (const [id, cfg] of (Array.isArray(u.views) ? u.views : [])) if (viewIds.has(id)) await tx`update hord.views set config = ${sql.json(cfg)} where id = ${id}`;
+    });
+    await logEvent(who, "column_restore", null, c.id, { key: def.key, values: values.length });
+    return { collection: c.slug, column: def, restored: values.length };
+  }
+
+  // HORD-141: take an option off a select or tags column. Rows that held it lose it; Undo puts the option and those
+  // rows back.
+  if (args.op === "option_remove" || args.op === "option_restore") {
+    const p = find(args.key);
+    if (!WITH_OPTIONS.includes(p.type)) throw new HordError(`Only a select or tags column's options are removed here; ${p.name} is a ${p.type}.`);
+    const opts = p.options ?? [];
+    if (args.op === "option_remove") {
+      const o = opts.find((x) => x.name === args.name);
+      if (!o) throw new HordError(`"${args.name}" isn't an option for ${p.name}.`, "not_found");
+      const rows = p.type === "select"
+        ? (await sql`select id from hord.records where collection_id = ${c.id} and props->>${p.key} = ${o.name}`).map((r: any) => r.id)
+        : (await sql`select id from hord.records where collection_id = ${c.id} and jsonb_typeof(props->${p.key}) = 'array' and props->${p.key} ? ${o.name}`).map((r: any) => r.id);
+      await sql.begin(async (tx: any) => {
+        await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? { ...p, options: opts.filter((y) => y !== o) } : x)));
+        if (rows.length && p.type === "select") await tx`update hord.records set props = props - ${p.key} where id = any(${rows})`;
+        if (rows.length && p.type === "multi_select") await tx`update hord.records set props = jsonb_set(props, ${[p.key]},
+          coalesce((select jsonb_agg(e) from jsonb_array_elements(props->${p.key}) e where e <> to_jsonb(${o.name}::text)), '[]'::jsonb)) where id = any(${rows})`;
+      });
+      await logEvent(who, "option_remove", null, c.id, { key: p.key, name: o.name, rows: rows.length });
+      return { collection: c.slug, column: { ...p, options: opts.filter((y) => y !== o) }, key: p.key, name: o.name, removed: rows.length, undo: { option: o, index: opts.indexOf(o), rows } };
+    }
+    const u = args.undo ?? {};
+    const o = u.option;
+    if (!o?.name) throw new HordError("Nothing to put back.");
+    const rows: string[] = Array.isArray(u.rows) ? u.rows.map(String) : [];
+    const has = opts.some((x) => x.name === o.name);
+    const nextOpts = has ? opts : [...opts.slice(0, Number(u.index) || 0), o, ...opts.slice(Number(u.index) || 0)];
+    await sql.begin(async (tx: any) => {
+      if (!has) await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? { ...p, options: nextOpts } : x)));
+      if (rows.length && p.type === "select") await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, to_jsonb(${o.name}::text)) where id = any(${rows}) and collection_id = ${c.id}`;
+      if (rows.length && p.type === "multi_select") await tx`update hord.records set props = jsonb_set(props, ${[p.key]},
+        case when jsonb_typeof(props->${p.key}) = 'array' then (props->${p.key}) || to_jsonb(${o.name}::text) else jsonb_build_array(${o.name}::text) end)
+        where id = any(${rows}) and collection_id = ${c.id} and not coalesce(props->${p.key} ? ${o.name}, false)`;
+    });
+    await logEvent(who, "option_restore", null, c.id, { key: p.key, name: o.name, rows: rows.length });
+    return { collection: c.slug, column: { ...p, options: nextOpts }, key: p.key, name: o.name, restored: rows.length };
+  }
+
   // A select or tags column may start with no options (HORD-138): its cells create them as they're typed (HORD-35).
   // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
   if (args.op === "option") {
@@ -410,7 +499,7 @@ async function editColumnOnce(args: {
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, describe, icon, formula, infobox, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, hide or show.");
+  throw new HordError("op is add, rename, describe, icon, formula, infobox, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, option_remove, option_restore, delete, restore, hide or show.");
 }
 
 // A new column joins every view that lists its columns, beside the column it was added from where there is one.

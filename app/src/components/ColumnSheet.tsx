@@ -8,7 +8,7 @@ import { calcChoice, calcGroups, ROLLUP_SHOW } from "@/lib/calc";
 import type { Collection, PropDef, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { IconSheet } from "./IconSheet";
-import { typeIcon } from "./ColumnMenu";
+import { deleteColumn, typeIcon } from "./ColumnMenu";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
@@ -275,6 +275,11 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                 <li><button type="button" className="hit" id="col-hide" disabled={busy}
                   onClick={() => run({ op: "hide", key: prop.key, view: view.id }, `${prop.name} is hidden in this view. Show it again from Properties.`)}>
                   <Icon name="eye-slash" /><span className="tx"><span className="t">Hide in this view</span></span></button></li>
+              )}
+              {prop.type !== "title" && (
+                <li><button type="button" className="hit" id="col-delete" disabled={busy}
+                  onClick={async () => { setBusy(true); try { await deleteColumn(col, prop, onChanged, toast); onOpenChange(false); } catch (e) { fail(e); setBusy(false); } }}>
+                  <Icon name="trash" /><span className="tx"><span className="t">Delete column</span><span className="w">For every view. Undo is in the message that follows.</span></span></button></li>
               )}
             </ul>
           </div>

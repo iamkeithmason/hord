@@ -484,7 +484,7 @@ function PickProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
           {p.type === "date"
             ? <DayPicker value={value} label={p.name} onPick={pick} onCancel={() => setOpen(false)} />
             : <OptionList p={p} col={col} value={value} onPick={pick} onCreate={p.type === "select" ? create : undefined}
-                onColumn={p.type === "select" ? (def, r) => { setP(def); if (r && value === r.from) setValue(r.to); optionsChanged(col.slug); } : undefined} />}
+                onColumn={p.type === "select" ? (def, r) => { setP(def); if (r && value === r.from) setValue(r.to ?? ""); optionsChanged(col.slug); } : undefined} />}
         </PopoverContent>
       </Popover>
     </div>
@@ -532,7 +532,7 @@ function TagsProp({ p: first, col, v, onPick }: { p: PropDef; col: Collection; v
         </PopoverTrigger>
         <PopoverContent className="opt-pop" id={`${id}-pick`}>
           <OptionList p={p} col={col} value="" picked={tags} onPick={toggle} onCreate={create}
-            onColumn={(def, r) => { setP(def); if (r) setTags((x) => x.map((n) => (n === r.from ? r.to : n))); optionsChanged(col.slug); }} />
+            onColumn={(def, r) => { setP(def); if (r) setTags((x) => x.flatMap((n) => (n === r.from ? (r.to ? [r.to] : []) : [n]))); optionsChanged(col.slug); }} />
         </PopoverContent>
       </Popover>
     </div>

@@ -134,7 +134,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
         <PopoverContent className="opt-pop" id="cell-pick" aria-label={label} onCloseAutoFocus={(e) => e.preventDefault()}
           onEscapeKeyDown={() => { escaped.current = true; }}>
           <OptionList p={p} col={col} value="" picked={picked}
-            onColumn={onColumn && ((def, r) => { if (r) setPicked((x) => x.map((n) => (n === r.from ? r.to : n))); onColumn(def, r); })}
+            onColumn={onColumn && ((def, r) => { if (r) setPicked((x) => x.flatMap((n) => (n === r.from ? (r.to ? [r.to] : []) : [n]))); onColumn(def, r); })}
             onPick={(name) => name && setPicked((x) => (x.includes(name) ? x.filter((y) => y !== name) : [...x, name]))}
             onCreate={onCreate && (async (name) => {
               done.current = true; setEditing(false); requestAnimationFrame(() => btn.current?.focus()); await onCreate(name, picked);
