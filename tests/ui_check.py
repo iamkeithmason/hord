@@ -1456,8 +1456,11 @@ def run():
             page.wait_for_selector("#new-table #table-name")
             page.click("#table-make")
             page.wait_for_selector("#table-name-need")
-            check(page.locator("#table-make").is_enabled() and page.evaluate("document.activeElement.id") == "table-name"
-                  and "name" in page.inner_text("#table-name-need"), f"{label}: Make table says a table needs a name (HORD-140)")
+            try: page.wait_for_function("document.activeElement && document.activeElement.id === 'table-name'", timeout=3000)
+            except Exception: pass
+            foc = page.evaluate("document.activeElement.id")
+            check(page.locator("#table-make").is_enabled() and foc == "table-name"
+                  and "name" in page.inner_text("#table-name-need"), f"{label}: Make table says a table needs a name (HORD-140) (focus on {foc!r})")
             ph = page.evaluate("(() => { const i = document.querySelector('#table-name'); return [i.placeholder, getComputedStyle(i, '::placeholder').color, getComputedStyle(i).color]; })()")
             check(ph[0].startswith("e.g. ") and ph[1] != ph[2], f"{label}: the placeholder reads as a hint ({ph})")
             page.fill("#table-name", "Reading list")
@@ -2545,6 +2548,8 @@ def run():
             # HORD-140: Add column stays pressable and says what's missing beside the field, which takes the focus.
             page.click("#col-add")
             page.wait_for_selector("#col-rel-to-need")
+            try: page.wait_for_function("document.activeElement && document.activeElement.id === 'col-rel-to'", timeout=3000)
+            except Exception: pass
             check("Pick the table" in page.inner_text("#col-rel-to-need") and page.evaluate("document.activeElement.id") == "col-rel-to"
                   and page.get_attribute("#col-rel-to", "aria-invalid") == "true", f"{label}: a relation with no table says so at its field")
             audit(page, f"{label} column need")
