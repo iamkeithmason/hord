@@ -148,6 +148,22 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     } catch (e) { fail(e, togglePin); }
   }
   const [col, setCol] = useState<Collection | null>(null);
+  // HORD-104: Claude's summaries, on or off for this table. Off keeps the ones already written.
+  async function toggleSummaries() {
+    const on = !col?.summaries;
+    const put = async (to: boolean) => {
+      const out = await api<{ summaries: boolean; long_rows: number; ready: boolean }>("summaries", { collection: slug, on: to });
+      setCol((c) => (c && c.slug === slug ? { ...c, summaries: out.summaries } : c));
+      return out;
+    };
+    try {
+      const { long_rows: n, ready } = await put(on);
+      toast(!on ? "Summaries are off here. The ones already written are kept."
+        : !ready ? "Summaries are on, but Hord has no Claude API key yet, so none will be written."
+        : n ? `Hord is summarising the ${n === 1 ? "one row" : `${n} rows`} here with a page or more of text.`
+        : "Summaries are on. Hord writes one when a row has a page or more of text.", { undo: () => put(!on) });
+    } catch (e) { fail(e, toggleSummaries); }
+  }
   const [missing, setMissing] = useState(false);
   const [templating, setTemplating] = useState(false);
   const pdfIn = useRef<HTMLInputElement>(null); // HORD-86: a row from a PDF's text
@@ -804,6 +820,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             </DropdownMenuTrigger></PopoverAnchor></Tip>
             <DropdownMenuContent align="end" id="bar-more-menu">
               <DropdownMenuItem id="move-btn" onSelect={() => setMoving(true)}><Icon name="arrows-out-cardinal" />Move to an area</DropdownMenuItem>
+              <DropdownMenuItem id="summaries-btn" onSelect={toggleSummaries}><Icon name="text-align-left" />{col.summaries ? "Turn summaries off" : "Summarise long rows"}</DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem id="table-bin" onSelect={() => setTimeout(() => setBinAsk(true), 0)}><Icon name="trash" />Move to bin…</DropdownMenuItem>
             </DropdownMenuContent>

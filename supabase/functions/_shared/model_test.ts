@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView, summaryText,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -347,4 +347,12 @@ Deno.test("HORD-141: dropFromView takes a deleted column out of every setting", 
   assertEquals(dropFromView(cfg, "period"), { columns: ["title", "due"], wrap: [], widths: { due: 90 }, calc: {}, sort: [{ key: "due" }],
     filter: [{ any: [{ key: "due", op: "is_empty" }] }], title_line: true });
   assertEquals(dropFromView({ columns: ["title"] }, "period"), null);
+});
+
+Deno.test("a summary's parts: one line, empty as none, and refused when they run on", () => {
+  assertEquals(summaryText("  Two\n\nlines  here ", "gist", 20), "Two lines here");
+  assertEquals(summaryText("   ", "next_step", 20), null);
+  assertEquals(summaryText(undefined, "next_step", 20), null);
+  assertThrows(() => summaryText("x".repeat(21), "gist", 20), HordError, "20 characters at most");
+  assertThrows(() => summaryText(4, "gist", 20), HordError);
 });

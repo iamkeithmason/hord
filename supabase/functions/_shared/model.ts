@@ -562,3 +562,13 @@ export function dropFromView(cfg: any, key: string): any | null {
   if (cfg.date_by === key) strip("date_by");
   return changed ? out : null;
 }
+
+// HORD-104: one part of a row's summary, as plain text on one line. Empty comes back as null; too long is refused, since a
+// summary that runs on is no summary.
+export function summaryText(v: unknown, what: string, max: number): string | null {
+  if (v === undefined || v === null) return null;
+  if (typeof v !== "string") throw new HordError(`${what} is text.`);
+  const s = v.replace(/\s+/g, " ").trim();
+  if (s.length > max) throw new HordError(`${what} is ${max} characters at most; this is ${s.length}. Say it shorter.`);
+  return s || null;
+}
