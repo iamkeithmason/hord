@@ -36,7 +36,7 @@ const AUTO: Record<string, string> = {
 };
 const calcLabel = (id?: string) => (!id || id === "show" ? ROLLUP_SHOW.label : calcChoice(id)?.label ?? id);
 
-export type ColumnTarget = { kind: "edit"; prop: PropDef; retype?: { type: string; keep: number; lose: number } } | { kind: "add"; beside?: string; side?: "left" | "right" };
+export type ColumnTarget = { kind: "edit"; prop: PropDef; retype?: { type: string; keep: number; lose: number; views?: string } } | { kind: "add"; beside?: string; side?: "left" | "right" };
 
 export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, order, onChanged }: {
   open: boolean; onOpenChange: (o: boolean) => void; col: Collection; view: View; target: ColumnTarget | null;
@@ -49,7 +49,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const [type, setType] = useState("text");
   const [options, setOptions] = useState("");
   const [about, setAbout] = useState("");
-  const [check, setCheck] = useState<{ type: string; keep: number; lose: number } | null>(null);
+  const [check, setCheck] = useState<{ type: string; keep: number; lose: number; views?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false); // HORD-62
   // HORD-61: a relation's table and whether it shows both ways; a rollup's relation, column and calculation.
@@ -113,7 +113,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
       if (out?.dry_run) { setBusy(false); return out; }
       await onChanged();
       onOpenChange(false);
-      if (done) toast(done);
+      if (done || out?.said) toast(out?.said ?? done); // HORD-146: Hord says what it did instead
       return out;
     } catch (e) { fail(e); setBusy(false); if (at) askAbout(at, e); }
   }
@@ -148,7 +148,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     if (!prop || t === prop.type) { setCheck(null); return; }
     setType(t);
     const out = await run({ op: "retype", key: prop.key, type: t }, undefined, "edit-type");
-    if (out) setCheck({ type: t, keep: out.keep, lose: out.lose });
+    if (out) setCheck({ type: t, keep: out.keep, lose: out.lose, views: out.views });
   }
 
   const typeLabel = (t: string) => TYPES.find((x) => x.type === t)?.label ?? t;
@@ -260,7 +260,8 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
             {check && (
               <div className="col-check" id="col-check" role="alert">
                 <p>{check.keep === 1 ? "1 value carries over" : `${check.keep} values carry over`} as {typeLabel(check.type).toLowerCase()}.
-                  {check.lose > 0 && <> <strong>{check.lose === 1 ? "1 value won't fit" : `${check.lose} values won't fit`}</strong> and will be cleared.</>}</p>
+                  {check.lose > 0 && <> <strong>{check.lose === 1 ? "1 value won't fit" : `${check.lose} values won't fit`}</strong> and will be cleared.</>}
+                  {check.views && <> {check.views}</>}</p>
                 <div className="actions">
                   <Button type="button" id="col-retype" disabled={busy}
                     onClick={() => run({ op: "retype", key: prop.key, type: check.type, confirm: true }, `${prop.name} is now ${typeLabel(check.type).toLowerCase()}.`)}>

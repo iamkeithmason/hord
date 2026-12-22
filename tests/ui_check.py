@@ -295,11 +295,15 @@ FAKE = r"""
         return { column: def };
       }
       if (b.op === "add") {
+        // HORD-146: a taken name is numbered, and the reply says so.
+        let name = b.name, said; for (let i = 2; schema.some((x) => x.name.toLowerCase() === name.toLowerCase()); i++) name = `${b.name} ${i}`;
+        if (name !== b.name) said = `There was already a column called ${b.name}, so this one is ${name}.`;
+        b = { ...b, name };
         const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: b.type, ...(b.options ? { options: b.options.map((o) => ({ name: o })) } : {}) };
         const at = b.beside ? schema.findIndex((x) => x.key === b.beside) : -1;
         schema.splice(at < 0 ? schema.length : b.side === "left" ? at : at + 1, 0, def);
         for (const v of views) if (v.config.columns) { const i = v.config.columns.indexOf(b.beside); v.config.columns.splice(i < 0 ? v.config.columns.length : b.side === "left" ? i : i + 1, 0, def.key); }
-        return { column: def };
+        return { ...(said ? { said } : {}), column: def };
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
       if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name }); return { column: p, option: b.name }; }
@@ -3687,6 +3691,12 @@ def run():
             page.click("#col-add")
             page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Select')")
             check("Select" in heads(), f"{label}: an unnamed select is called Select")
+            # HORD-146: a name that's taken is numbered by the server, and the toast says so.
+            page.click("#col-plus")
+            page.fill("#col-new-name", "select")
+            page.click("#col-add")
+            page.wait_for_selector("#toast:has-text('There was already a column called select, so this one is select 2.')")
+            check("select 2" in heads(), f"{label}: a taken name is numbered and Hord says so (HORD-146)")
             # Insert right of Project: a new select column lands beside it.
             page.click('.th button[aria-label="Project, column options"]')
             page.click("#col-right")

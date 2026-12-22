@@ -28,7 +28,7 @@ export function ViewTab({ col, view, current, onPick, onChanged, onSettings, onE
       const [done, next, undo] = then(out);
       await onChanged(next);
       refreshOutline().catch(() => {});
-      toast(done, undo ? { undo: async () => { await undo(); await onChanged(view.id); refreshOutline().catch(() => {}); } } : undefined);
+      toast((out as View & { said?: string })?.said ?? done, undo ? { undo: async () => { await undo(); await onChanged(view.id); refreshOutline().catch(() => {}); } } : undefined);
     };
     try { await go(); } catch (e) { fail(e, go); }
   }
