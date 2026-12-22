@@ -520,3 +520,17 @@ export function plainText(md: string): string {
 }
 
 export const quoteIn = (body: string, quote: string) => body.includes(quote) || plainText(body).includes(quote);
+
+// HORD-145: a column change saved over by another change made at the same moment (see writeSchema in columns.ts).
+export class SchemaChanged extends Error {}
+
+/** Runs an edit, and again on a fresh read when another change saved first; gives up after a few tries. */
+export async function withSchemaRetry<T>(edit: () => Promise<T>, tries = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try { return await edit(); }
+    catch (e) {
+      if (!(e instanceof SchemaChanged) || i >= tries) throw e instanceof SchemaChanged ? new HordError("The table's columns were changing too fast to save this. Try again.") : e;
+      await new Promise((r) => setTimeout(r, 30 * i + Math.random() * 40));
+    }
+  }
+}
