@@ -549,13 +549,15 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   // An option renamed, recoloured or moved from a cell's picker (HORD-49): the column takes its new options and the
   // rows that held a renamed option show its new name (the server has changed them already).
-  const optionsEdited = (p: PropDef) => (def: PropDef, r?: { from: string; to: string }) => {
+  const optionsEdited = (p: PropDef) => (def: PropDef, r?: { from: string; to: string | null }) => {
     setCol((c) => c && { ...c, schema: c.schema.map((x) => (x.key === p.key ? def : x)) });
     if (!r) return;
     const swap = (list: Rec[] | null) => list && list.map((x) => {
       const v = x.properties[p.name];
-      const next = v === r.from ? r.to : Array.isArray(v) && v.includes(r.from) ? v.map((n: string) => (n === r.from ? r.to : n)) : undefined;
-      return next === undefined ? x : { ...x, properties: { ...x.properties, [p.name]: next } };
+      const next = v === r.from ? r.to : Array.isArray(v) && v.includes(r.from) ? v.flatMap((n: string) => (n === r.from ? (r.to ? [r.to] : []) : [n])) : undefined;
+      if (next === undefined) return x;
+      if (next === null) { const { [p.name]: _gone, ...rest } = x.properties; return { ...x, properties: rest }; }
+      return { ...x, properties: { ...x.properties, [p.name]: next } };
     });
     setRows(swap); setClosed(swap);
   };

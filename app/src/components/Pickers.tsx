@@ -7,12 +7,13 @@ import { useApp } from "@/lib/app";
 import { dayNum, londonToday, longDate, parseDay, ymd } from "@/lib/dates";
 import { pillTone, TINTS } from "@/lib/model";
 import { moveBefore } from "@/lib/order";
+import { optionsChanged } from "@/lib/rows";
 import type { Collection, PropDef } from "@/lib/types";
 import { Icon, Pill } from "./icons";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "./ui/command";
 
 // An option renamed in the editor: rows and views holding it follow on the server; callers swap what they show.
-export type Renamed = { from: string; to: string };
+export type Renamed = { from: string; to: string | null }; // to null: the option was removed (HORD-141)
 export type OnColumn = (def: PropDef, renamed?: Renamed) => void;
 
 // For tags (HORD-48), pass picked: each option then toggles on or off, and the list stays open.
@@ -97,6 +98,20 @@ export function OptionEditor({ p, col, onColumn, onBack }: { p: PropDef; col: Co
     if (await call({ op: "option_order", names: next }, "Options reordered.") && keep)
       requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`#opt-edit [data-opt="${CSS.escape(keep)}"] .grip-btn`)?.focus());
   };
+  // HORD-141: remove an option. Rows that held it lose it; Undo in the toast puts it and them back.
+  async function remove(name: string) {
+    setBusy(true);
+    try {
+      const out = await api<{ column: PropDef; removed: number; undo: unknown }>("column", { collection: col.slug, key: p.key, op: "option_remove", name });
+      onColumn(out.column, { from: name, to: null });
+      optionsChanged(col.slug);
+      toast(out.removed ? `Removed ${name} from ${p.name} and from ${out.removed} ${out.removed === 1 ? "row" : "rows"}.` : `Removed ${name} from ${p.name}.`, { undo: async () => {
+        const back = await api<{ column: PropDef }>("column", { collection: col.slug, key: p.key, op: "option_restore", undo: out.undo });
+        onColumn(back.column);
+        optionsChanged(col.slug);
+      } });
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  }
   const rename = (from: string, to: string) => {
     const t = to.trim().slice(0, 60);
     if (t && t !== from) call({ op: "option_rename", name: from, to: t }, `Renamed ${from} to ${t}.`);
@@ -141,6 +156,8 @@ export function OptionEditor({ p, col, onColumn, onBack }: { p: PropDef; col: Co
                   onBlur={(e) => rename(o.name, e.currentTarget.value)} />
                 <button type="button" className="swatch-btn" aria-label={`Colour of ${o.name}: ${TINT_NAMES[tone] ?? tone}`} aria-expanded={colour === o.name}
                   onClick={() => setColour(colour === o.name ? null : o.name)}><span className={`swatch tint-${tone}`} /></button>
+                <button type="button" className="icon-btn opt-remove" aria-label={`Remove ${o.name}`} disabled={busy}
+                  onClick={() => remove(o.name)}><Icon name="trash" /></button>
               </div>
               {colour === o.name && (
                 <div className="swatches" role="radiogroup" aria-label={`Colour of ${o.name}`}>

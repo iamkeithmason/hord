@@ -534,3 +534,31 @@ export async function withSchemaRetry<T>(edit: () => Promise<T>, tries = 4): Pro
     }
   }
 }
+
+// HORD-141: a view's settings with one column taken out everywhere it is named: its place in the order, its width, wrap
+// and footer sum, its sorts and filters (inside or-groups too), and the grouping, cover or calendar date it drives.
+// Returns null when the view never named it.
+export function dropFromView(cfg: any, key: string): any | null {
+  if (!cfg || typeof cfg !== "object") return null;
+  const out: any = { ...cfg };
+  let changed = false;
+  const strip = (name: string) => { if (name in out) { delete out[name]; changed = true; } };
+  if (Array.isArray(cfg.columns) && cfg.columns.includes(key)) { out.columns = cfg.columns.filter((k: string) => k !== key); changed = true; }
+  if (Array.isArray(cfg.wrap) && cfg.wrap.includes(key)) { out.wrap = cfg.wrap.filter((k: string) => k !== key); changed = true; }
+  for (const map of ["widths", "calc"]) {
+    if (cfg[map] && typeof cfg[map] === "object" && key in cfg[map]) { const m = { ...cfg[map] }; delete m[key]; out[map] = m; changed = true; }
+  }
+  if (Array.isArray(cfg.sort) && cfg.sort.some((s: any) => s?.key === key)) { out.sort = cfg.sort.filter((s: any) => s?.key !== key); changed = true; }
+  if (Array.isArray(cfg.filter)) {
+    const keep = (f: any): any => {
+      if (Array.isArray(f?.any)) { const any = f.any.map(keep).filter(Boolean); return any.length ? { ...f, any } : null; }
+      return f?.key === key ? null : f;
+    };
+    const next = cfg.filter.map(keep).filter(Boolean);
+    if (JSON.stringify(next) !== JSON.stringify(cfg.filter)) { out.filter = next; changed = true; }
+  }
+  if (cfg.group_by === key) { strip("group_by"); strip("group_order"); strip("folded"); }
+  if (cfg.cover === key) strip("cover");
+  if (cfg.date_by === key) strip("date_by");
+  return changed ? out : null;
+}

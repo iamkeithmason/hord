@@ -301,6 +301,38 @@ FAKE = r"""
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
       if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name }); return { column: p, option: b.name }; }
+      // HORD-141: delete a column and put it back; take an option off and put it back.
+      if (b.op === "delete") {
+        const index = schema.indexOf(p), values = recs.filter((r) => r.props[p.key] !== undefined).map((r) => [r.id, r.props[p.key]]);
+        schema.splice(index, 1); for (const r of recs) delete r.props[p.key];
+        const vs = views.map((v) => [v.id, JSON.parse(JSON.stringify(v.config))]);
+        const keep = (f) => (Array.isArray(f?.any) ? ((a) => (a.length ? { ...f, any: a } : null))(f.any.map(keep).filter(Boolean)) : f?.key === p.key ? null : f);
+        for (const v of views) {
+          const c = v.config;
+          if (c.columns) c.columns = c.columns.filter((k) => k !== p.key);
+          if (Array.isArray(c.filter)) c.filter = c.filter.map(keep).filter(Boolean);
+          if (Array.isArray(c.sort)) c.sort = c.sort.filter((x) => x.key !== p.key);
+          if (c.group_by === p.key) { delete c.group_by; delete c.group_order; }
+        }
+        return { deleted: p.key, name: p.name, removed: values.length, undo: { def: p, index, values, views: vs } };
+      }
+      if (b.op === "restore") {
+        const u = b.undo; schema.splice(u.index, 0, u.def);
+        for (const [id, v] of u.values) recs.find((r) => r.id === id).props[u.def.key] = v;
+        for (const [id, cfg] of u.views) views.find((v) => v.id === id).config = cfg;
+        return { column: u.def, restored: u.values.length };
+      }
+      if (b.op === "option_remove") {
+        const o = p.options.find((x) => x.name === b.name), index = p.options.indexOf(o);
+        const rows = recs.filter((r) => r.props[p.key] === b.name).map((r) => r.id);
+        p.options = p.options.filter((x) => x !== o); for (const r of recs) if (r.props[p.key] === b.name) delete r.props[p.key];
+        return { column: p, removed: rows.length, undo: { option: o, index, rows } };
+      }
+      if (b.op === "option_restore") {
+        p.options.splice(b.undo.index, 0, b.undo.option);
+        for (const id of b.undo.rows) recs.find((r) => r.id === id).props[p.key] = b.undo.option.name;
+        return { column: p, restored: b.undo.rows.length };
+      }
       if (b.op === "option_order") { p.options = b.names.map((n) => p.options.find((o) => o.name === n)); return { column: p }; }
       if (b.op === "option_tint") { p.options.find((o) => o.name === b.name).tint = b.tint; return { column: p }; }
       if (b.op === "option_rename") {
@@ -2638,6 +2670,51 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#find-btn:focus")
             check(page.locator("main .tr.row").count() == before, f"{label}: Escape puts every row back")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-141 (Keith, 21 Dec): a column is deleted from its menu (computer) or sheet (phone) at once, with Undo.
+        for w in (1280, 390):
+            label = f"{w} delete column"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            head = '.th button[aria-label="Due, column options"]'
+            dues = lambda: page.evaluate("[...document.querySelectorAll('[data-cell^=\"Due for\"]')].filter((c) => c.textContent.trim() && !c.textContent.includes('Empty')).length")
+            d0 = dues()
+            page.click(head)
+            page.click("#col-menu-delete" if w > 500 else "#col-delete")
+            page.wait_for_selector("#toast:has-text('Deleted Due and its')")
+            check(page.locator(head).count() == 0, f"{label}: the column goes at once, saying how many values went ({page.inner_text('#toast .msg')!r})")
+            page.click("#toast-undo")
+            page.wait_for_selector(head)
+            sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'restore').pop()")
+            check(sent and sent["undo"]["def"]["key"] == "due" and len(sent["undo"]["values"]) > 0, f"{label}: Undo sends the column and its values back")
+            page.wait_for_function(f"[...document.querySelectorAll('[data-cell^=\"Due for\"]')].filter((c) => c.textContent.trim() && !c.textContent.includes('Empty')).length === {d0}")
+            check(d0 > 0, f"{label}: the values are back in the table ({d0})")
+            check(page.locator(".th button[aria-label='Action, column options']").count() == 1, f"{label}: the title column stays")
+            if w > 500:
+                page.click(".th button[aria-label='Action, column options']")
+                check(page.locator("#col-menu-delete").count() == 0, f"{label}: the title column has no Delete")
+                page.keyboard.press("Escape")
+                # An option comes off its select, with its rows, and Undo puts both back.
+                page.locator(".tr.row", has_text="Chase the plumber").locator('button[data-cell^="Project for"]').click()
+                page.click("#cell-pick [data-edit]")
+                page.wait_for_selector("#opt-edit")
+                n0 = page.locator(".tr.row .pill", has_text="Consultancy").count()
+                page.click('#opt-edit button[aria-label="Remove Consultancy"]')
+                page.wait_for_selector("#toast:has-text('Removed Consultancy from Project')")
+                page.wait_for_function("[...document.querySelectorAll('.tr.row .pill')].every((p) => p.textContent !== 'Consultancy')")
+                check(page.locator('#opt-edit input[aria-label="Name of Consultancy"]').count() == 0 and (f"from {n0} rows" if n0 != 1 else "from 1 row.") in page.inner_text("#toast .msg"),
+                      f"{label}: the option and its rows let go of it ({page.inner_text('#toast .msg')!r})")
+                audit(page, f"{label} options")
+                page.click("#toast-undo")
+                page.wait_for_function(f"[...document.querySelectorAll('.tr.row .pill')].filter((p) => p.textContent === 'Consultancy').length === {n0}")
+                check(True, f"{label}: Undo puts the option back on its rows")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-62: a column takes its own icon from its menu (computer) or sheet (phone): header and open row show it.

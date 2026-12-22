@@ -19,6 +19,18 @@ export const kindIcon = (p: PropDef) =>
   TYPES.find((t) => t.type === p.type)?.icon ?? ({ title: "text-aa", status: "circle-half", created_time: "clock", last_edited_time: "clock-clockwise", product: "function", unique_id: "hash", relation: "arrow-up-right", rollup: "sigma", formula: "function" } as Record<string, string>)[p.type] ?? "text-t";
 export const typeIcon = (p: PropDef) => p.icon || kindIcon(p);
 
+// HORD-141 (Keith, 21 Dec): delete a column at once, with Undo in the toast (no bin for columns). The toast says how
+// many values went; Undo puts the column, its values and its place in every view back.
+export async function deleteColumn(col: Collection, prop: PropDef, onChanged: () => Promise<void>,
+  toast: (t: string, o?: { undo?: () => Promise<unknown> }) => void) {
+  const out = await api<{ removed: number; undo: unknown }>("column", { collection: col.slug, op: "delete", key: prop.key });
+  await onChanged();
+  toast(out.removed ? `Deleted ${prop.name} and its ${out.removed === 1 ? "value" : `${out.removed.toLocaleString("en-GB")} values`}.` : `Deleted ${prop.name}.`, { undo: async () => {
+    await api("column", { collection: col.slug, op: "restore", undo: out.undo });
+    await onChanged();
+  } });
+}
+
 export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDropOn, extra = "", handle }: {
   col: Collection; view: View; prop: PropDef; order: string[]; extra?: string; handle?: ReactNode;
   onChanged: () => Promise<void>; openSheet: (t: ColumnTarget) => void; onDropOn?: (from: string, before: string) => void;
@@ -173,6 +185,11 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
               await api("column", { collection: col.slug, ...backOrder });
             })}>
               <Icon name="eye-slash" />Hide in this view</DropdownMenuItem>
+          </>}
+          {prop.type !== "title" && <>
+            {!saved && <DropdownMenuSeparator />}
+            <DropdownMenuItem id="col-menu-delete" onSelect={async () => { setOpen(false); try { await deleteColumn(col, prop, onChanged, toast); } catch (e) { fail(e); } }}>
+              <Icon name="trash" />Delete column</DropdownMenuItem>
           </>}
         </DropdownMenuContent>
       </DropdownMenu>
