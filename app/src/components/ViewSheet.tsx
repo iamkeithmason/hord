@@ -45,8 +45,6 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return ask("view-name", "Give the view a name.");
-    if (kind === "board" && !groupable.length) { toast("A board needs a status or select column. Add one first."); return; }
-    if (kind === "calendar" && !date) { toast("A calendar needs a date column. Add one first."); return; }
     setBusy(true);
     try {
       const body = kind === "calendar"
@@ -57,7 +55,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
       const out = await api<View>("view", view ? { op: "update", view: view.id, ...body } : { op: "create", ...body });
       await onSaved(out.id);
       onOpenChange(false);
-      toast(view ? `Saved ${out.name}.` : `Added ${out.name}.`);
+      toast((out as View & { said?: string }).said ?? (view ? `Saved ${out.name}.` : `Added ${out.name}.`)); // HORD-146
     } catch (err) { fail(err); setBusy(false); const m = refusal(err); if (m) ask("view-name", m); }
   }
 
@@ -93,7 +91,9 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
                   ? <select id="view-date" value={date} onChange={(e) => setDateBy(e.target.value)}>
                       {dated.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
                     </select>
-                  : <p className="w" id="view-date-none">This table has no date column yet. Add one, then come back.</p>}</label>
+                  : <p className="w" id="view-date-none">This table has no date column yet, so Hord will add one called Date.</p>}</label>
+            : kind === "board" && !groupable.length
+            ? <p className="w" id="view-group-none">This table has no status or select column yet, so Hord will add Status (To do, Doing, Done) to sort cards by.</p>
             : <label className="field"><span className="k">Group by</span>
                 <select id="view-group" value={group} onChange={(e) => setGroupBy(e.target.value)}>
                   {kind !== "board" && <option value="">No grouping</option>}

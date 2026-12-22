@@ -797,6 +797,9 @@ button.hit:disabled { cursor: default; }
 .clip-h { font: var(--t-body-strong); margin: var(--sp-8) 0 var(--sp-2); }
 .clip-btn { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); padding: 0 var(--sp-8) 0 var(--sp-6); border-radius: var(--r); background: var(--garnet); color: var(--on-garnet); font: var(--t-body-strong); text-decoration: none; cursor: grab; }
 .clip-steps { margin: 0; padding-left: var(--sp-10); display: grid; gap: var(--sp-4); font: var(--t-body); }
+/* HORD-67: what the Kindle reader brought, one line a book. */
+.clip .csv-cols { margin-top: var(--sp-8); }
+.clip .csv-col .w { font: var(--t-caption); color: var(--mute); overflow-wrap: anywhere; }
 .clip-keep { display: grid; gap: var(--sp-4); justify-items: start; }
 .clip-keep .primary { display: inline-flex; align-items: center; gap: var(--sp-3); }
 .missing-ways { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-4); }
@@ -1009,6 +1012,18 @@ button.hit:disabled { cursor: default; }
 a.rel-chip { min-height: var(--row-nav); }
 @media (hover: hover) and (pointer: fine) { a.rel-chip:hover .rel-t { text-decoration-color: var(--ink); } }
 .check-field { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--row); font: var(--t-body); }
+/* HORD-142: the relation's "Show on … too" box in Hord's own ink, sized to its text, with the label beside it. */
+.check-field { justify-content: flex-start; cursor: pointer; color: var(--ink); }
+.check-field input { flex: none; width: var(--icon); height: var(--icon); min-height: 0; margin: 0; padding: 0; accent-color: var(--ink); cursor: pointer; }
+.check-field input:focus { outline: none; }
+.check-field input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (pointer: coarse) { .check-field { min-height: var(--tap); } }
+/* HORD-142: the type picker's second group, and the line saying what the chosen type holds. */
+.col-form .k.sub { margin-top: var(--sp-4); }
+.type-opt:has(input:disabled):not(:has(input:checked)) { color: var(--mute); }
+/* HORD-142: columns hidden in this view fold under one line. */
+.col-hidden summary { cursor: pointer; padding: var(--sp-4) 0; }
+.col-hidden summary:focus-visible { outline: 2px solid var(--focus); }
 /* A tickbox (HORD-47): the box in ink once ticked, muted while empty; a press ticks it at once. */
 .td.ec.tick > button { cursor: pointer; }
 .td.ec.tick .ic, .tick-btn .ic, .td.tick .ic { color: var(--mute); }

@@ -12,6 +12,7 @@ import {
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
 import { addNote, listNotes, openNotes, replyNote, resolveNote } from "../_shared/notes.ts";
 import { catchUp, hideSummary, setSummaries, summaryOf } from "../_shared/summaries.ts";
+import { importKindle } from "../_shared/kindle_import.ts";
 import { areaIndex } from "../_shared/areas.ts";
 import { answerShelf, createArea, home, setSummary, setTemplate, shelf } from "../_shared/home.ts";
 
@@ -95,6 +96,8 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     if (!/^https?:\/\//i.test(link)) throw new HordError("link_facts needs a web address.");
     return linkFacts(link);
   },
+  // HORD-67: Kindle highlights into Quotes, linked to Books; dry says what would come in.
+  kindle: async (b) => importKindle(b, APP),
   // HORD-134: Hord's copy of a picture whose own address has stopped working, and the run that copies what has none yet.
   picture_copy: async (b) => pictureCopy(b.src),
   copy_pictures: async (b) => copyAllPictures(b),

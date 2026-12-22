@@ -26,6 +26,7 @@ import { ShelfScreen } from "@/screens/ShelfScreen";
 import { BinScreen } from "@/screens/BinScreen";
 import { ShareScreen } from "@/screens/ShareScreen";
 import { ClipScreen } from "@/screens/ClipScreen";
+import { KindleScreen } from "@/screens/KindleScreen";
 import { clippedText, prefill, sharedFill } from "@/lib/clipper";
 import { htmlToMarkdown } from "@/lib/paste";
 import { takeDraft } from "@/lib/drafts";
@@ -40,6 +41,7 @@ type Base =
   | { kind: "shelf"; key: string }
   | { kind: "bin" }
   | { kind: "clip" }
+  | { kind: "kindle" }
   | { kind: "share"; search: string };
 
 const here = () => location.pathname + location.search;
@@ -190,6 +192,7 @@ export default function App() {
       if ((m = p.match(/^\/a\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "area", slug: m[1] }); return; }
       if (p === "/bin") { setSheet(null); setBase({ kind: "bin" }); return; }
       if (p === "/clip") { setSheet(null); setBase({ kind: "clip" }); return; }
+      if (p === "/kindle") { setSheet(null); setBase({ kind: "kindle" }); return; }
       if (p === "/share") { setSheet(null); setBase({ kind: "share", search: url.search }); return; }
       if ((m = p.match(/^\/s\/(.+)$/))) { setSheet(null); setBase({ kind: "shelf", key: decodeURIComponent(m[1]) }); return; }
       if (p === "/new-page") {
@@ -277,6 +280,7 @@ export default function App() {
   else if (base?.kind === "shelf") screen = <ShelfScreen key={base.key} shelfKey={base.key} />;
   else if (base?.kind === "bin") screen = <BinScreen key={path} />;
   else if (base?.kind === "clip") screen = <ClipScreen />;
+  else if (base?.kind === "kindle") screen = <KindleScreen />;
   else if (base?.kind === "share") screen = <ShareScreen search={base.search} />;
   else if (base?.kind === "missing") screen = <Missing key={path} what={base.what} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;

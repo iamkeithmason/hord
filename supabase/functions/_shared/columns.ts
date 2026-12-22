@@ -13,6 +13,8 @@ import { formulaProps, renameInFormula } from "./formula.ts";
 
 export const NEW_COLUMN_TYPES = ["text", "number", "select", "multi_select", "checkbox", "date", "url", "image"];
 const WITH_OPTIONS = ["select", "multi_select"];
+const TYPE_WORDS: Record<string, string> = { text: "text", number: "a number", select: "a select", multi_select: "tags", checkbox: "a tickbox",
+  date: "a date", url: "a web link", image: "an image" };
 
 export function editColumn(args: Parameters<typeof editColumnOnce>[0], who: Actor) {
   return withSchemaRetry(() => editColumnOnce(args, who));
@@ -38,11 +40,19 @@ async function editColumnOnce(args: {
     return p;
   };
   const views = await getViews(c.id);
+  // HORD-146: a new column whose name is taken is numbered (Stage 2) rather than refused, and the reply says so.
+  let said: string | undefined;
+  const freeName = (n: unknown) => {
+    const base = cleanName(n);
+    let name = base;
+    for (let i = 2; schema.some((p) => fold(p.name) === fold(name)); i++) name = `${base.slice(0, 56)} ${i}`;
+    if (name !== base) said = `There was already a column called ${base}, so this one is ${name}.`;
+    return name;
+  };
 
   // Relations and rollups (HORD-61) are added with their own settings.
   if (args.op === "add" && (args.type === "relation" || args.type === "rollup")) {
-    const name = cleanName(args.name);
-    if (schema.some((p) => fold(p.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
+    const name = freeName(args.name);
     const at = args.beside ? schema.findIndex((p) => p.key === args.beside) : -1;
     if (args.beside && at < 0) throw new HordError(`Unknown column "${args.beside}".`, "not_found");
     const place = (list: PropDef[], def: PropDef) => list.splice(at < 0 ? list.length : args.side === "left" ? at : at + 1, 0, def);
@@ -61,7 +71,7 @@ async function editColumnOnce(args: {
       await saveSchema(c, schema);
       await addToViews(views, def.key, args);
       await logEvent(who, "column_add", null, c.id, { key: def.key, type: "rollup" });
-      return { collection: c.slug, column: def };
+      return { collection: c.slug, ...(said ? { said } : {}), column: def };
     }
     const target = await getCollection(String(args.to ?? ""));
     def.to = target.id;
@@ -71,7 +81,7 @@ async function editColumnOnce(args: {
       await saveSchema(c, schema);
       await addToViews(views, def.key, args);
       await logEvent(who, "column_add", null, c.id, { key: def.key, type: "relation", to: target.slug });
-      return { collection: c.slug, column: def };
+      return { collection: c.slug, ...(said ? { said } : {}), column: def };
     }
     // Both ways: the linked table gets the matching column, named for this table unless Keith names it.
     place(schema, def);
@@ -89,20 +99,19 @@ async function editColumnOnce(args: {
     await addToViews(views, def.key, args);
     await addToViews(self ? views : await getViews(target.id), back.key, self ? { beside: def.key, side: "right" } : {});
     await logEvent(who, "column_add", null, c.id, { key: def.key, type: "relation", to: target.slug, back: back.key });
-    return { collection: c.slug, column: def, back: { collection: target.slug, column: back } };
+    return { collection: c.slug, ...(said ? { said } : {}), column: def, back: { collection: target.slug, column: back } };
   }
 
   // HORD-105: a formula column, worked out from the row's other columns each time it's read.
   if (args.op === "add" && args.type === "formula") {
-    const name = cleanName(args.name);
-    if (schema.some((p) => fold(p.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
+    const name = freeName(args.name);
     const def: PropDef = { key: newKey(name, schema), name, type: "formula", formula: checkFormula(schema, args.formula, name) };
     const at = args.beside ? schema.findIndex((p) => p.key === args.beside) : -1;
     schema.splice(at < 0 ? schema.length : args.side === "left" ? at : at + 1, 0, def);
     await saveSchema(c, schema);
     await addToViews(views, def.key, args);
     await logEvent(who, "column_add", null, c.id, { key: def.key, type: "formula" });
-    return { collection: c.slug, column: def };
+    return { collection: c.slug, ...(said ? { said } : {}), column: def };
   }
   if (args.op === "formula") {
     const p = find(args.key);
@@ -132,8 +141,7 @@ async function editColumnOnce(args: {
   }
 
   if (args.op === "add") {
-    const name = cleanName(args.name);
-    if (schema.some((p) => fold(p.name) === fold(name))) throw new HordError(`There's already a column called ${name}.`);
+    const name = freeName(args.name);
     const type = String(args.type ?? "text");
     if (!NEW_COLUMN_TYPES.includes(type)) throw new HordError(`A new column is one of: ${NEW_COLUMN_TYPES.join(", ")}.`);
     const def: PropDef = { key: newKey(name, schema), name, type: type as PropDef["type"] };
@@ -155,7 +163,7 @@ async function editColumnOnce(args: {
       await saveViewColumns(v.id, next);
     }
     await logEvent(who, "column_add", null, c.id, { key: def.key, type });
-    return { collection: c.slug, column: def };
+    return { collection: c.slug, ...(said ? { said } : {}), column: def };
   }
 
   if (args.op === "rename") {
@@ -473,9 +481,31 @@ async function editColumnOnce(args: {
     if (!NEW_COLUMN_TYPES.includes(p.type)) throw new HordError(`${p.name} can't change type.`);
     if (!NEW_COLUMN_TYPES.includes(type)) throw new HordError(`A column can become one of: ${NEW_COLUMN_TYPES.join(", ")}.`);
     if (type === p.type) throw new HordError(`${p.name} is already that type.`);
-    const used = views.find((v: any) => v.config?.group_by === p.key
-      || (v.config?.filter ?? []).flatMap((f: any) => (Array.isArray(f?.any) ? f.any : [f])).some((f: any) => f?.key === p.key));
-    if (used) throw new HordError(`The ${used.name} view groups or filters by ${p.name}, so it keeps its type.`);
+    // HORD-146: views that group or filter by the column follow it rather than stop the change. A grouping stays if the new
+    // type can group (a board's only if it's a select); otherwise a table view stops grouping, a board moves to another
+    // status or select column, and filters on the column go. The reply says what changed in which view.
+    const reads = (f: any): boolean => (Array.isArray(f?.any) ? f.any.some(reads) : f?.key === p.key);
+    const canGroup = !UNGROUPABLE.includes(type) && !NOT_YET_GROUPABLE.includes(type);
+    const viewPlan: { id: string; config: any; says: string[] }[] = [];
+    for (const v of views as any[]) {
+      const cfg = { ...(v.config ?? {}) }, says: string[] = [];
+      if ((cfg.filter ?? []).some(reads)) {
+        cfg.filter = (cfg.filter as any[]).map((f) => (Array.isArray(f?.any) ? { any: f.any.filter((x: any) => !reads(x)) } : f))
+          .filter((f) => !reads(f) && !(Array.isArray(f?.any) && !f.any.length));
+        if (!cfg.filter.length) delete cfg.filter;
+        says.push(`stopped filtering by ${p.name}`);
+      }
+      if (cfg.group_by === p.key) {
+        delete cfg.group_order; // the old groups' order no longer fits the new values
+        if (v.kind === "board" && !BOARDABLE.includes(type)) {
+          const g = schema.find((x) => x.key !== p.key && BOARDABLE.includes(x.type));
+          if (!g) throw new HordError(`The ${v.name} board sorts its cards by ${p.name}, and this table has no other status or select column for it. Add one first, or keep ${p.name} a select.`);
+          cfg.group_by = g.key; says.push(`now sorts its cards by ${g.name}`);
+        } else if (!canGroup) { cfg.group_by = null; says.push(`stopped grouping by ${p.name}`); }
+      }
+      if (says.length) viewPlan.push({ id: v.id, config: cfg, says: says.map((x) => `${v.name} ${x}`) });
+    }
+    const viewsSaid = viewPlan.length ? ` ${viewPlan.flatMap((x) => x.says).join("; ").replace(/^./, (m) => m.toUpperCase())}.` : "";
     const recs = await sql`select id, props->${p.key} as v from hord.records where collection_id = ${c.id} and props ? ${p.key}`;
     const plan = recs.map((r: any) => ({ id: r.id, v: convertValue(r.v, type) }));
     const lost = plan.filter((x) => x.v === undefined).length;
@@ -486,7 +516,7 @@ async function editColumnOnce(args: {
       def.options = names.map((n) => ({ name: n.slice(0, 60) }));
     }
     // A dry run first: the app shows how many values won't fit before anything is cleared.
-    if (!args.confirm) return { collection: c.slug, key: p.key, type, keep: plan.length - lost, lose: lost, dry_run: true };
+    if (!args.confirm) return { collection: c.slug, key: p.key, type, keep: plan.length - lost, lose: lost, dry_run: true, ...(viewsSaid ? { views: viewsSaid.trim() } : {}) };
     await sql.begin(async (tx: any) => {
       for (const x of plan) {
         if (x.v === undefined) await tx`update hord.records set props = props - ${p.key} where id = ${x.id}`;
@@ -494,9 +524,11 @@ async function editColumnOnce(args: {
       }
       const next = schema.map((x) => (x.key === p.key ? def : x));
       await writeSchema(tx, c.id, c.schema, next);
+      for (const x of viewPlan) await tx`update hord.views set config = ${sql.json(x.config)} where id = ${x.id}`;
     });
+    if (viewsSaid) said = `${p.name} is now ${TYPE_WORDS[type] ?? type}.${viewsSaid}`;
     await logEvent(who, "column_retype", null, c.id, { key: p.key, from: p.type, to: type, kept: plan.length - lost, cleared: lost });
-    return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
+    return { collection: c.slug, ...(said ? { said } : {}), column: def, keep: plan.length - lost, lose: lost };
   }
 
   throw new HordError("op is add, rename, describe, icon, formula, infobox, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, option_remove, option_restore, delete, restore, hide or show.");
@@ -712,8 +744,26 @@ export async function editView(args: {
   collection?: string; op?: string; view?: string; name?: string; kind?: string;
   filter?: unknown; sort?: unknown; group_by?: string | null; freeze_title?: boolean | null; open_as?: string | null; date_by?: string | null; cover?: string | null; config?: unknown; position?: number;
 }, who: Actor) {
-  const c = await getCollection(String(args.collection ?? ""));
+  let c = await getCollection(String(args.collection ?? ""));
   const views = await getViews(c.id);
+  // HORD-146: a board with no status or select column, or a calendar with no date column, gets one added for it rather
+  // than a refusal, and the reply says what Hord added.
+  let said: string | undefined;
+  const fitFor = async (kind: string, cfg: any) => {
+    if (kind === "board" && !cfg.group_by) {
+      const g = c.schema.find((p) => p.type === "status") ?? c.schema.find((p) => p.type === "select");
+      if (g) { cfg.group_by = g.key; return; }
+      const out: any = await editColumn({ collection: c.slug, op: "add", name: "Status", type: "select", options: ["To do", "Doing", "Done"] }, who);
+      cfg.group_by = out.column.key;
+      said = `${c.name} had no status or select column to sort cards by, so Hord added ${out.column.name} (To do, Doing, Done).`;
+    }
+    if (kind === "calendar" && !cfg.date_by && !c.schema.some((p) => p.type === "date")) {
+      const out: any = await editColumn({ collection: c.slug, op: "add", name: "Date", type: "date" }, who);
+      cfg.date_by = out.column.key;
+      said = `${c.name} had no date column to place rows by, so Hord added ${out.column.name}.`;
+    }
+    c = await getCollection(c.slug);
+  };
   const kindOf = (k: unknown, fallback: string) => {
     const kind = String(k ?? fallback);
     if (!VIEW_KINDS.includes(kind)) throw new HordError("A view is a table, a board, a calendar or a gallery.");
@@ -730,17 +780,13 @@ export async function editView(args: {
     const name = nameOf(args.name);
     const kind = kindOf(args.kind, "table");
     const cfg = viewShape(c.schema, args, {});
+    await fitFor(kind, cfg);
     boardCheck(c.schema, kind, cfg);
-    if (kind === "board" && !cfg.group_by) {
-      const g = c.schema.find((p) => p.type === "status") ?? c.schema.find((p) => p.type === "select");
-      if (!g) throw new HordError("A board needs a status or select column to sort its cards into. Add one first.");
-      cfg.group_by = g.key;
-    }
     const position = views.reduce((m: number, v: any) => Math.max(m, v.position ?? 0), -1) + 1;
     const [v] = await sql`insert into hord.views (collection_id, name, kind, config, position)
       values (${c.id}, ${name}, ${kind}, ${sql.json(cfg)}, ${position}) returning id, name, kind, config, position`;
     await logEvent(who, "view_create", null, c.id, { view: v.id, kind });
-    return v;
+    return said ? { ...v, said } : v;
   }
 
   if (args.op === "update") {
@@ -749,12 +795,13 @@ export async function editView(args: {
     const name = args.name !== undefined ? nameOf(args.name) : v.name;
     const kind = kindOf(args.kind, v.kind);
     const cfg = viewShape(c.schema, args, v.config);
+    if (kind !== v.kind) await fitFor(kind, cfg);
     if (kind === "board" && !cfg.group_by) throw new HordError("A board needs something to group by.");
     boardCheck(c.schema, kind, cfg);
     const [out] = await sql`update hord.views set name = ${name}, kind = ${kind}, config = ${sql.json(cfg)}
       where id = ${v.id} returning id, name, kind, config, position`;
     await logEvent(who, "view_update", null, c.id, { view: v.id });
-    return out;
+    return said ? { ...out, said } : out;
   }
 
   // HORD-52: a view's tab menu copies, removes and (from the toast) puts back a view. A copy sits just after its source.
