@@ -56,9 +56,9 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   async function run(body: Record<string, unknown>, done: string, action = "column", undo?: Record<string, unknown> | (() => Promise<unknown>)) {
     setOpen(false);
     const go = async () => {
-      await api(action, { collection: col.slug, ...body });
+      const out = await api(action, { collection: col.slug, ...body });
       await onChanged();
-      toast(done, undo ? { undo: typeof undo === "function" ? undo : () => api(action, { collection: col.slug, ...undo }) } : undefined);
+      toast(out?.said ?? done, undo ? { undo: typeof undo === "function" ? undo : () => api(action, { collection: col.slug, ...undo }) } : undefined);
     };
     try { await go(); } catch (e) { fail(e, go); }
   }
@@ -104,7 +104,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
       const out: any = await api("column", { collection: col.slug, op: "retype", key: prop.key, type: t });
       // Nothing would be lost: change it now. Something would: the sheet shows how much and asks first.
       if (out.lose === 0) await run({ op: "retype", key: prop.key, type: t, confirm: true }, `${prop.name} is now ${TYPES.find((x) => x.type === t)?.label.toLowerCase()}.`);
-      else openSheet({ kind: "edit", prop, retype: { type: t, keep: out.keep, lose: out.lose } });
+      else openSheet({ kind: "edit", prop, retype: { type: t, keep: out.keep, lose: out.lose, views: out.views } });
     } catch (e) { fail(e); }
   }
 

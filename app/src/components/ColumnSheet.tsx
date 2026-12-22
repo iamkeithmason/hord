@@ -20,7 +20,7 @@ export const TYPES: { type: string; label: string; icon: string }[] = [
   { type: "multi_select", label: "Tags", icon: "tag" },
   { type: "checkbox", label: "Tickbox", icon: "check-square" },
   { type: "date", label: "Date", icon: "calendar-blank" },
-  { type: "url", label: "Link", icon: "link" },
+  { type: "url", label: "Web link", icon: "link" },
   { type: "image", label: "Image", icon: "image" },
 ];
 // HORD-61: a new column may also link to another table's rows, or roll up a column of the linked rows. Neither can be
@@ -34,9 +34,17 @@ const AUTO: Record<string, string> = {
   product: "Worked out from other columns", unique_id: "Numbered automatically",
   relation: "Links to rows of a table", rollup: "Worked out from linked rows", formula: "Worked out by a formula",
 };
+// HORD-142: one line under the picker says what the chosen type holds.
+const SAYS: Record<string, string> = {
+  text: "Words: a note, a name, a sentence.", number: "A number, with sums and averages in the footer.",
+  select: "One choice from a list you grow as you go.", multi_select: "Several choices from a list you grow as you go.",
+  checkbox: "Ticked or not.", date: "A day, shown as 3 days over, Fri or 20 Jan.", url: "A web address, opened from the cell.",
+  image: "A picture, shown on gallery cards.", relation: "Links each row to rows of a table, this one or another.",
+  rollup: "Shows a column of the linked rows, or a count or sum of it.", formula: "Works out a value from other columns.",
+};
 const calcLabel = (id?: string) => (!id || id === "show" ? ROLLUP_SHOW.label : calcChoice(id)?.label ?? id);
 
-export type ColumnTarget = { kind: "edit"; prop: PropDef; retype?: { type: string; keep: number; lose: number } } | { kind: "add"; beside?: string; side?: "left" | "right" };
+export type ColumnTarget = { kind: "edit"; prop: PropDef; retype?: { type: string; keep: number; lose: number; views?: string } } | { kind: "add"; beside?: string; side?: "left" | "right" };
 
 export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, order, onChanged }: {
   open: boolean; onOpenChange: (o: boolean) => void; col: Collection; view: View; target: ColumnTarget | null;
@@ -49,7 +57,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const [type, setType] = useState("text");
   const [options, setOptions] = useState("");
   const [about, setAbout] = useState("");
-  const [check, setCheck] = useState<{ type: string; keep: number; lose: number } | null>(null);
+  const [check, setCheck] = useState<{ type: string; keep: number; lose: number; views?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false); // HORD-62
   // HORD-61: a relation's table and whether it shows both ways; a rollup's relation, column and calculation.
@@ -106,16 +114,23 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const canRetype = !!prop && TYPES.some((t) => t.type === prop.type);
   const optionList = () => options.split(/\n|,/).map((o) => o.trim()).filter(Boolean);
 
-  async function run(body: Record<string, unknown>, done?: string, at?: string) {
+  async function run(body: Record<string, unknown>, done?: string, at?: string, stay = false) {
     setBusy(true);
     try {
       const out = await api("column", { collection: col.slug, ...body });
       if (out?.dry_run) { setBusy(false); return out; }
       await onChanged();
-      onOpenChange(false);
-      if (done) toast(done);
+      if (stay) again(); else onOpenChange(false);
+      if (done || out?.said) toast(out?.said ?? done); // HORD-146: Hord says what it did instead
       return out;
     } catch (e) { fail(e); setBusy(false); if (at) askAbout(at, e); }
+  }
+  // HORD-142: after a column is added the sheet stays open, cleared, for the next one; Done closes it.
+  const nameBox = useRef<HTMLInputElement>(null);
+  function again() {
+    setName(""); setType("text"); setOptions(""); setFormula(""); setTo(""); setBoth(true); setBackName(null);
+    setRollProp(""); setRollCalc("show"); setBusy(false); clear();
+    requestAnimationFrame(() => nameBox.current?.focus());
   }
   // HORD-139: a refusal also shows beside the field that caused it, not only in the message at the foot.
   const askAbout = (at: string, e: unknown) => { const m = refusal(e); if (m) ask(at, m); };
@@ -129,11 +144,11 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     const n = name.trim() || autoName(type);
     const at = mode.beside ? { beside: mode.beside, side: mode.side } : {};
     if (type === "relation") return void run({ op: "add", name: n, type, to, both, back_name: back.trim() || undefined, ...at },
-      both ? `Added ${n}, linked both ways with ${toName}.` : `Added ${n}.`, "col-new-name");
-    if (type === "rollup") return void run({ op: "add", name: n, type, via, prop: rollProp, calc: rollCalc, ...at }, `Added ${n}.`, "col-new-name");
-    if (type === "formula") return void run({ op: "add", name: n, type, formula, ...at, view: view.id }, `Added ${n}.`, "col-formula");
+      both ? `Added ${n}, linked both ways with ${toName}.` : `Added ${n}.`, "col-new-name", true);
+    if (type === "rollup") return void run({ op: "add", name: n, type, via, prop: rollProp, calc: rollCalc, ...at }, `Added ${n}.`, "col-new-name", true);
+    if (type === "formula") return void run({ op: "add", name: n, type, formula, ...at, view: view.id }, `Added ${n}.`, "col-formula", true);
     run({ op: "add", name: n, type, ...(WITH_OPTIONS.includes(type) ? { options: optionList() } : {}),
-      ...(mode.beside ? { beside: mode.beside, side: mode.side } : {}), view: view.id }, `Added ${n}.`, "col-new-name");
+      ...(mode.beside ? { beside: mode.beside, side: mode.side } : {}), view: view.id }, `Added ${n}.`, "col-new-name", true);
   }
 
   function rename(e?: FormEvent) {
@@ -148,15 +163,15 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     if (!prop || t === prop.type) { setCheck(null); return; }
     setType(t);
     const out = await run({ op: "retype", key: prop.key, type: t }, undefined, "edit-type");
-    if (out) setCheck({ type: t, keep: out.keep, lose: out.lose });
+    if (out) setCheck({ type: t, keep: out.keep, lose: out.lose, views: out.views });
   }
 
   const typeLabel = (t: string) => TYPES.find((x) => x.type === t)?.label ?? t;
-  const typePicker = (current: string, pick: (t: string) => void, name: string, list = TYPES) => (
-    <div className="type-pick" role="radiogroup" aria-label="Type">
+  const typePicker = (current: string, pick: (t: string) => void, name: string, list = TYPES, off?: (t: string) => boolean) => (
+    <div className="type-pick" role="radiogroup" aria-label={list === LINK_TYPES ? "Linked and worked out" : "Type"}>
       {list.map((t) => (
         <label key={t.type} className="type-opt">
-          <input type="radio" name={name} value={t.type} checked={current === t.type} disabled={busy} onChange={() => pick(t.type)} />
+          <input type="radio" name={name} value={t.type} checked={current === t.type} disabled={busy || !!off?.(t.type)} onChange={() => pick(t.type)} />
           <Icon name={t.icon} /><span>{t.label}</span>
         </label>
       ))}
@@ -173,9 +188,15 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
         {mode?.kind === "add" && (
           <form className="sheet-body col-form" onSubmit={add}>
             <label className="field"><span className="k">Name</span>
-              <input id="col-new-name" value={name} autoFocus maxLength={60} {...mark("col-new-name")} onChange={(e) => { setName(e.target.value); clear(); }} placeholder={`e.g. Due date, or leave it as ${autoName(type)}`} /></label>
+              <input id="col-new-name" ref={nameBox} value={name} autoFocus maxLength={60} {...mark("col-new-name")} onChange={(e) => { setName(e.target.value); clear(); }} placeholder={`e.g. Due date, or leave it as ${autoName(type)}`} /></label>
             <Need need={need} at="col-new-name" />
-            <fieldset className="field"><legend className="k">Type</legend>{typePicker(type, setType, "new-type", [...TYPES, ...LINK_TYPES])}</fieldset>
+            <fieldset className="field" id="col-types"><legend className="k">Type</legend>
+              {typePicker(type, setType, "new-type")}
+              <span className="k sub">Linked and worked out</span>
+              {typePicker(type, setType, "new-type", LINK_TYPES, (t) => t === "rollup" && !relations.length)}
+              <p className="w" id="col-says">{type === "rollup" && !relations.length ? "A rollup reads through a relation. Add a relation column first."
+                : SAYS[type]}{LINK_TYPES.some((t) => t.type === type) && !(type === "rollup" && !relations.length) ? " Can't be changed to another type later." : ""}</p>
+            </fieldset>
             {type === "relation" && <>
               <label className="field"><span className="k">Links to</span>
                 <select id="col-rel-to" value={to} {...mark("col-rel-to")} onChange={(e) => { setTo(e.target.value); clear(); }}>
@@ -204,17 +225,18 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                 <select id="col-roll-calc" value={rollCalc} onChange={(e) => setRollCalc(e.target.value)}>
                   {rollChoices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select></label>}
-            </> : <p className="w" id="col-roll-none">A rollup reads through a relation. Add a relation column first.</p>)}
+            </> : null)}
             {type === "formula" && <FormulaField value={formula} onChange={(v) => { setFormula(v); clear(); }} columns={col.schema.filter((p) => p.name !== name.trim())} id="col-formula"
               need={need} mark={mark} />}
             {WITH_OPTIONS.includes(type) && (
               <label className="field"><span className="k">Options, one a line (optional)</span>
                 <textarea id="col-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder="Or add them later, from any cell" /></label>
             )}
-            <div className="actions"><Button type="submit" id="col-add" disabled={busy || (type === "rollup" && !relations.length)}>Add column</Button></div>
+            <div className="actions"><Button type="submit" id="col-add" disabled={busy || (type === "rollup" && !relations.length)}>Add column</Button>
+              <SheetClose asChild><Button type="button" variant="secondary" id="col-done">Done</Button></SheetClose></div>
             {!mode.beside && hidden.length > 0 && (
-              <section aria-label="Hidden in this view">
-                <h2 className="k">Hidden in this view</h2>
+              <details className="col-hidden" aria-label="Hidden in this view">
+                <summary className="k">{hidden.length === 1 ? "1 column hidden in this view" : `${hidden.length} columns hidden in this view`}</summary>
                 <ul className="list">
                   {hidden.map((p) => (
                     <li key={p.key}><button type="button" className="hit" disabled={busy}
@@ -222,7 +244,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                       <Icon name="eye" /><span className="tx"><span className="t">{p.name}</span><span className="w">Show</span></span></button></li>
                   ))}
                 </ul>
-              </section>
+              </details>
             )}
           </form>
         )}
@@ -260,7 +282,8 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
             {check && (
               <div className="col-check" id="col-check" role="alert">
                 <p>{check.keep === 1 ? "1 value carries over" : `${check.keep} values carry over`} as {typeLabel(check.type).toLowerCase()}.
-                  {check.lose > 0 && <> <strong>{check.lose === 1 ? "1 value won't fit" : `${check.lose} values won't fit`}</strong> and will be cleared.</>}</p>
+                  {check.lose > 0 && <> <strong>{check.lose === 1 ? "1 value won't fit" : `${check.lose} values won't fit`}</strong> and will be cleared.</>}
+                  {check.views && <> {check.views}</>}</p>
                 <div className="actions">
                   <Button type="button" id="col-retype" disabled={busy}
                     onClick={() => run({ op: "retype", key: prop.key, type: check.type, confirm: true }, `${prop.name} is now ${typeLabel(check.type).toLowerCase()}.`)}>
