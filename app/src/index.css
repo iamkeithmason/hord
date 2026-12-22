@@ -1002,6 +1002,18 @@ button.hit:disabled { cursor: default; }
 a.rel-chip { min-height: var(--row-nav); }
 @media (hover: hover) and (pointer: fine) { a.rel-chip:hover .rel-t { text-decoration-color: var(--ink); } }
 .check-field { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--row); font: var(--t-body); }
+/* HORD-142: the relation's "Show on … too" box in Hord's own ink, sized to its text, with the label beside it. */
+.check-field { justify-content: flex-start; cursor: pointer; color: var(--ink); }
+.check-field input { flex: none; width: var(--icon); height: var(--icon); min-height: 0; margin: 0; padding: 0; accent-color: var(--ink); cursor: pointer; }
+.check-field input:focus { outline: none; }
+.check-field input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (pointer: coarse) { .check-field { min-height: var(--tap); } }
+/* HORD-142: the type picker's second group, and the line saying what the chosen type holds. */
+.col-form .k.sub { margin-top: var(--sp-4); }
+.type-opt:has(input:disabled):not(:has(input:checked)) { color: var(--mute); }
+/* HORD-142: columns hidden in this view fold under one line. */
+.col-hidden summary { cursor: pointer; padding: var(--sp-4) 0; }
+.col-hidden summary:focus-visible { outline: 2px solid var(--focus); }
 /* A tickbox (HORD-47): the box in ink once ticked, muted while empty; a press ticks it at once. */
 .td.ec.tick > button { cursor: pointer; }
 .td.ec.tick .ic, .tick-btn .ic, .td.tick .ic { color: var(--mute); }
