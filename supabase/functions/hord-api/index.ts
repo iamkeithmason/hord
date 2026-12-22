@@ -6,7 +6,7 @@ import { caller } from "../_shared/auth.ts";
 import { linkFacts } from "../_shared/linkimage.ts";
 import { HordError } from "../_shared/model.ts";
 import {
-  Actor, binCollection, fillImages, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, mentionedIn, listVersions, getVersion, restoreVersion, logUsage, getCollection, getViews, importRecords, listCollections,
+  Actor, binCollection, fillImages, binRecord, createPage, createRecords, deleteRecord, listBin, restoreBin, fetchRecord, linkedFrom, mentionedIn, listVersions, getVersion, restoreVersion, logUsage, getCollection, getViews, importRecords, listCollections, copyAllPictures, pictureCopy,
   move, outline, pageOut, queryRecords, recordOut, searchRecords, setIcon, setPinned, sql, updateRecord, withLinks,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
@@ -95,6 +95,9 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     if (!/^https?:\/\//i.test(link)) throw new HordError("link_facts needs a web address.");
     return linkFacts(link);
   },
+  // HORD-134: Hord's copy of a picture whose own address has stopped working, and the run that copies what has none yet.
+  picture_copy: async (b) => pictureCopy(b.src),
+  copy_pictures: async (b) => copyAllPictures(b),
   restore: async (b) => restoreBin(b.bin, APP),
   // HORD-122: the app's usage lines, in batches (names and ids only; cleaned in the store).
   usage: async (b) => logUsage("app", b.device, b.session, b.events),

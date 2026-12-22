@@ -6,7 +6,7 @@ Read `README.md` for the layout and `CONCEPT.md` for what Hord is and how it sho
 
 - This repo is public. Never commit secrets, Keith's own rows or scheduled-task prompts. `ops/parked-actions.json` and `ops/consumers-before.md` are gitignored; keep them that way.
 - Tokens live in Supabase Vault (`hord_mcp_token`, `hord_invoke_token`); settings keep only sha256 hashes. Never paste or ask for a token in chat.
-- Everything lives in the `hord` schema of the shared Supabase project (ref `hhfjfbuiuhhdhwhfwlpv`, named "stromata", also home to Hopper and Stromata). Never change anything outside `hord`. Show each migration before it runs, and warn Keith before anything that triggers a Supabase confirmation pop-up.
+- Everything lives in the `hord` schema of the shared Supabase project (ref `hhfjfbuiuhhdhwhfwlpv`, named "stromata", also home to Hopper and Stromata). The one exception is the private storage bucket `hord-pictures` (copies of saved pictures, HORD-134). Never change anything else outside `hord`. Show each migration before it runs, and warn Keith before anything that triggers a Supabase confirmation pop-up.
 - Every migration also goes in `supabase/migrations/`, named for its version.
 - Commit and push before deploying a function or the app; never deploy from uncommitted work. Before redeploying a function, check the live version matches the repo.
 - Both edge functions deploy with JWT verification off (they check tokens themselves in `_shared/auth.ts`).

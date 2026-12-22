@@ -1,5 +1,5 @@
 // HORD-87 (Keith's call, 14 Dec): an Image button in the page editor. It takes a picture's address, shows it, and drops
-// it into the text at the caret as markdown. Hord keeps only the link, never the file, so there is no upload.
+// it into the text at the caret as markdown. The text keeps the link and Hord a copy of the file (HORD-134); there is no upload.
 import { useEffect, useState, type MutableRefObject, type RefObject } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Picture } from "./GalleryView";
@@ -54,7 +54,7 @@ export function ImageInsert({ box, fresh, put, opener, compact }: { box?: RefObj
             <input id="image-alt" type="text" autoComplete="off" placeholder="For anyone who can't see it" value={alt}
               onChange={(e) => setAlt(e.target.value)} /></label>
           {ok && <Picture key={url} src={url.trim()} alt={alt} className="img-peek" />}
-          <p className="w">Hord keeps the link, not the file. If the site takes the picture down, it goes here too.</p>
+          <p className="w">Hord shows the picture from its own site, and keeps a copy in case that site takes it down.</p>
           <button type="submit" className="primary" id="image-add" disabled={!ok}>Add picture</button>
         </form>
       </PopoverContent>

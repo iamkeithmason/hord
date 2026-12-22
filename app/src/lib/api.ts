@@ -86,6 +86,15 @@ async function online<T>(action: string, body: Record<string, unknown>): Promise
 // HORD-122: usage lines go straight to Hord, never from the kept copy.
 export const sendUsage = (b: Record<string, unknown>) => online("usage", b);
 
+// HORD-134: the address of Hord's copy of a picture whose own address failed, or null. Asked once a visit per picture.
+const copies = new Map<string, Promise<string | null>>();
+export function pictureCopy(src: string): Promise<string | null> {
+  if (!/^https?:/i.test(src) || navigator.onLine === false) return Promise.resolve(null);
+  if (!copies.has(src)) copies.set(src, api<{ url: string | null }>("picture_copy", { src }).then((r) => r?.url ?? null)
+    .catch(() => { copies.delete(src); return null; }));
+  return copies.get(src)!;
+}
+
 export const local = {
   get: (k: string) => { try { return localStorage.getItem(`hord.${k}`); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(`hord.${k}`, v); } catch { /* private mode */ } },
