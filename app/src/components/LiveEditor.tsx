@@ -23,6 +23,7 @@ import { TableEmbed } from "./TableEmbed";
 import { Icon } from "./icons";
 import { findQuotes } from "@/lib/notes";
 import { pictureCopy } from "@/lib/api";
+import { floatHost, onMoved, viewBottom } from "@/lib/float";
 
 type Shown = { slug: string; view: string | null };
 const TABLE_LINK = /^\/c\/([a-z0-9-]+)\/?(?:\?view=([^&]+))?$/;
@@ -70,9 +71,22 @@ const Embeds = Extension.create<{ mount: (el: HTMLElement, shown: Shown | null) 
   },
 });
 
-// On a touch screen the selection's drag handles hang below the words; the Note button sits clear of them.
+// On a touch screen the drag handles of a selection, and of the caret, hang below the words; Note and Open sit clear of them.
 const HANDLE_CLEAR = 40;
 const coarse = () => matchMedia("(pointer: coarse)").matches;
+const CHIP = 44; // the chips' height, --tap
+// A phone's tap can blur the text, or drop the selection, before the tap lands: the chips linger this long after.
+const LINGER = 600;
+
+/** Where a chip stands: under the words. With no room there (the foot of the screen, a phone's keyboard) Open goes above
+ *  them; Note stays at the foot, as the phone's own Copy and Paste bar sits above a selection. Out of sight with its words. */
+type Spot = { x: number; top: number; bottom: number };
+function chipAt({ x, top, bottom }: Spot, above: boolean): React.CSSProperties {
+  const foot = viewBottom(), last = foot - CHIP - 8;
+  let y = bottom + (coarse() ? HANDLE_CLEAR : 6);
+  if (y > last) y = above && top - CHIP - 6 >= 0 ? top - CHIP - 6 : last;
+  return { left: Math.max(8, Math.min(x, innerWidth - 160)), top: y, visibility: bottom < 0 || top > foot ? "hidden" : undefined };
+}
 
 /** HORD-144: the passages review notes sit beside, shaded in the text; the open note's passage a shade deeper. Each
  *  shaded run carries its note's id, so the margin can find where to stand. */
@@ -118,6 +132,7 @@ function editorTarget(editor: Editor, keyHook: { current: ((e: KeyboardEvent) =>
       const r = editor.view.coordsAtPos(from);
       return { x: r.left, y: r.bottom, top: r.top };
     },
+    host: () => floatHost(editor.view.dom),
     listen({ look, keys, away }) {
       editor.on("transaction", look); editor.on("focus", look); editor.on("blur", away);
       keyHook.current = (e) => { keys(e); return e.defaultPrevented; };
@@ -248,7 +263,7 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
   const target = useMemo(() => (editor ? editorTarget(editor, keyHook, () => picture.current?.()) : null), [editor]);
 
   // The chip beside the caret when it sits in a link: the way to follow a link on a phone, where there's no Cmd.
-  const [chip, setChip] = useState<{ href: string; x: number; y: number } | null>(null);
+  const [chip, setChip] = useState<(Spot & { href: string }) | null>(null);
   useEffect(() => {
     if (!editor) return;
     let hide = 0;
@@ -256,17 +271,19 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
       const href = editor.isFocused && editor.state.selection.empty ? editor.getAttributes("link").href : null;
       if (!href) { setChip(null); return; }
       const r = editor.view.coordsAtPos(editor.state.selection.from);
-      setChip({ href, x: r.left, y: r.bottom });
+      setChip({ href, x: r.left, top: r.top, bottom: r.bottom });
     };
-    // A press on the chip blurs the text on some phones before the click lands, so it lingers a moment.
-    const away = () => { hide = window.setTimeout(() => setChip(null), 250); };
+    // A press on the chip blurs the text on some phones before the click lands, so it lingers a moment, where it was.
+    const away = () => { clearTimeout(hide); hide = window.setTimeout(() => setChip(null), LINGER); };
     const back = () => { clearTimeout(hide); look(); };
+    // The keyboard opens after the tap and the text scrolls to clear it: what floats beside the caret goes with it.
+    const still = onMoved(() => { if (editor.isFocused) look(); });
     editor.on("selectionUpdate", look); editor.on("blur", away); editor.on("focus", back);
-    return () => { clearTimeout(hide); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
+    return () => { clearTimeout(hide); still(); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
   }, [editor]);
 
   // HORD-144 (Keith, 21 Dec): words picked inside one paragraph offer a note beside them, under the selection.
-  const [pick, setPick] = useState<{ quote: string; x: number; y: number; used?: boolean } | null>(null);
+  const [pick, setPick] = useState<(Spot & { quote: string; used?: boolean }) | null>(null);
   const noteHook = useRef(onNote);
   noteHook.current = onNote;
   useEffect(() => {
@@ -274,7 +291,7 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
     // On a phone a tap on the button can blur the text or drop the selection before the tap lands, so the button
     // lingers a moment after the words are let go, and it acts on the press itself (Keith, 21 Dec, Android).
     let hide = 0;
-    const drop = () => { clearTimeout(hide); hide = window.setTimeout(() => setPick(null), 600); };
+    const drop = () => { clearTimeout(hide); hide = window.setTimeout(() => setPick(null), LINGER); };
     const look = () => {
       const { selection } = editor.state;
       const { $from, $to } = selection;
@@ -283,19 +300,19 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
       if (!quote || quote.length > 500 || quote.includes("\ufffc")) { drop(); return; }
       clearTimeout(hide);
       const r = editor.view.coordsAtPos(selection.to);
-      setPick({ quote, x: r.left, y: r.bottom });
+      setPick({ quote, x: r.left, top: r.top, bottom: r.bottom });
     };
     const away = drop;
     const back = () => { clearTimeout(hide); look(); };
+    const still = onMoved(() => { if (editor.isFocused) look(); });
     editor.on("selectionUpdate", look); editor.on("blur", away); editor.on("focus", back);
-    return () => { clearTimeout(hide); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
+    return () => { clearTimeout(hide); still(); editor.off("selectionUpdate", look); editor.off("blur", away); editor.off("focus", back); };
   }, [editor]);
 
-  // The button stays in place, unseen, until the tap is over, so the tap's own click doesn't land on what lies beneath.
-  // Over an open row the sheet is a modal dialog: the page behind it takes no presses, so the chips go inside the
-  // dialog, where a tap reaches them (Keith, 22 Dec, Android: Note ignored every tap in a row).
-  const host = (() => { try { return editor?.view.dom.closest<HTMLElement>('[role="dialog"]') ?? null; } catch { return null; } })() ?? document.body;
+  // Inside the open row's dialog when there is one, where a tap reaches it (Keith, 22 Dec, Android: Note ignored every tap in a row).
+  const host = (() => { try { return floatHost(editor?.view.dom); } catch { return document.body; } })();
 
+  // The button stays in place, unseen, until the tap is over, so the tap's own click doesn't land on what lies beneath.
   const startNote = () => {
     if (!pick || pick.used) return;
     noteHook.current?.(pick.quote);
@@ -309,12 +326,12 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
       <Assist target={target} self={self} embeds />
       {shown.map(({ el, key, s }) => createPortal(<TableEmbed slug={s.slug} view={s.view} />, el, String(key)))}
       {chip && createPortal(
-        <a className="link-chip" id="link-open" href={chip.href} style={{ left: Math.max(8, Math.min(chip.x, innerWidth - 160)), top: chip.y + 6 }}
+        <a className="link-chip" id="link-open" href={chip.href} style={chipAt(chip, true)}
           onMouseDown={(e) => e.preventDefault()} onClick={(e) => open(chip.href, e)}>
           <Icon name="arrow-up-right" />Open</a>, host)}
       {pick && !chip && createPortal(
         <button type="button" className="link-chip" id="note-start"
-          style={{ left: Math.max(8, Math.min(pick.x, innerWidth - 160)), top: pick.y + (coarse() ? HANDLE_CLEAR : 6), visibility: pick.used ? "hidden" : undefined }}
+          style={{ ...chipAt(pick, false), ...(pick.used && { visibility: "hidden" }) }}
           onPointerDown={(e) => { e.preventDefault(); startNote(); }} onMouseDown={(e) => e.preventDefault()} onTouchEnd={(e) => e.preventDefault()}
           onClick={(e) => { if (e.detail === 0) startNote(); }}>
           <Icon name="chat-circle" />Note</button>, host)}
