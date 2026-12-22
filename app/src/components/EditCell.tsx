@@ -33,6 +33,9 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
     f?.select();
   }, [editing]);
 
+  // Focus goes back to the cell, unless another cell was opened before the frame came: that one keeps it.
+  const refocusCell = () => requestAnimationFrame(() => { const at = document.activeElement; if (!at || at === document.body) btn.current?.focus(); });
+
   const raw = value === undefined || value === null ? "" : p.type === "relation" ? links(value).map((l) => l.title).join(", ")
     : Array.isArray(value) ? value.join(", ") : String(value);
   const tags = (Array.isArray(value) ? value : []) as string[];
@@ -60,7 +63,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
     done.current = true;
     const next = read();
     setEditing(false);
-    if (refocus) requestAnimationFrame(() => btn.current?.focus());
+    if (refocus) refocusCell();
     if (next === undefined) return; // not a number: nothing changes
     if ((next ?? "") === raw || (p.type === "number" && next === value)) return;
     await onSave(next);
@@ -71,7 +74,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
   function cancel() {
     done.current = true;
     setEditing(false);
-    requestAnimationFrame(() => btn.current?.focus());
+    refocusCell();
   }
 
   function keys(e: KeyboardEvent) {
@@ -101,7 +104,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
       if (done.current) return;
       done.current = true;
       setEditing(false);
-      requestAnimationFrame(() => btn.current?.focus());
+      refocusCell();
       if (escaped.current) return;
       if (linked.map((l) => l.id).join() !== was.map((l) => l.id).join()) await onSave(linked.length ? linked : null);
     };
@@ -127,7 +130,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
       if (done.current) return;
       done.current = true;
       setEditing(false);
-      requestAnimationFrame(() => btn.current?.focus());
+      refocusCell();
       if (escaped.current) return;
       if (picked.join("\u0000") !== tags.join("\u0000")) await onSave(picked.length ? picked : null);
     };
@@ -144,7 +147,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
             onColumn={onColumn && ((def, r) => { if (r) setPicked((x) => x.flatMap((n) => (n === r.from ? (r.to ? [r.to] : []) : [n]))); onColumn(def, r); })}
             onPick={(name) => name && setPicked((x) => (x.includes(name) ? x.filter((y) => y !== name) : [...x, name]))}
             onCreate={onCreate && (async (name) => {
-              done.current = true; setEditing(false); requestAnimationFrame(() => btn.current?.focus()); await onCreate(name, picked);
+              done.current = true; setEditing(false); refocusCell(); await onCreate(name, picked);
             })} />
           <div className="opt-foot"><button type="button" className="word-btn" id="cell-pick-done" onClick={finish}>Done</button></div>
         </PopoverContent>
@@ -157,7 +160,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
       if (done.current) return;
       done.current = true;
       setEditing(false);
-      requestAnimationFrame(() => btn.current?.focus());
+      refocusCell();
       if ((v ?? "") !== raw) await onSave(v);
     };
     return (
@@ -172,7 +175,7 @@ export function EditCell({ p, col, value, label, className = "", onSave, onCreat
           {p.type === "date"
             ? <DayPicker value={raw} label={label} onPick={pick} onCancel={cancel} />
             : <OptionList p={p} col={col} value={raw} onPick={pick} onColumn={onColumn} onCreate={onCreate && (async (name) => {
-                done.current = true; setEditing(false); requestAnimationFrame(() => btn.current?.focus()); await onCreate(name);
+                done.current = true; setEditing(false); refocusCell(); await onCreate(name);
               })} />}
         </PopoverContent>
       </Popover>

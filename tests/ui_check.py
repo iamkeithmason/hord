@@ -2185,6 +2185,14 @@ def run():
             check(len(opened) == 1, f"{label}: a press on the pencil edits the cell")
             page.keyboard.press("Escape")
             page.wait_for_selector("main .td.editing", state="detached")
+            # A cell opened before the last one's focus has come back stays open (a slow frame, as on a busy phone).
+            page.evaluate("(() => { const r = requestAnimationFrame; window.requestAnimationFrame = (f) => { window.requestAnimationFrame = r; return setTimeout(() => r(f), 150); }; })()")
+            page.evaluate("""() => { const c = (n) => document.querySelector(`main [data-cell^='${n} for Rewrite the onboarding']`); c('Waiting on').click();
+              setTimeout(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); setTimeout(() => c('Resume note').click(), 30); }, 100); }""")
+            page.wait_for_timeout(600)
+            check(page.locator("main .td.editing input").count() == 1, f"{label}: a cell opened straight after another stays open")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("main .td.editing", state="detached")
             write("Waiting on", "Ask (https://example.com/a_(b)). Or [the plumber](/r/" + rid(9) + ")")
             write("Resume note", "Read https://example.com/one, then https://example.com/two.")
             page.wait_for_function("document.querySelectorAll('main .cell-link').length === 5")
