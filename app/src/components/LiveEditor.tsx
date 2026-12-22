@@ -278,6 +278,10 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
   }, [editor]);
 
   // The button stays in place, unseen, until the tap is over, so the tap's own click doesn't land on what lies beneath.
+  // Over an open row the sheet is a modal dialog: the page behind it takes no presses, so the chips go inside the
+  // dialog, where a tap reaches them (Keith, 22 Dec, Android: Note ignored every tap in a row).
+  const host = (() => { try { return editor?.view.dom.closest<HTMLElement>('[role="dialog"]') ?? null; } catch { return null; } })() ?? document.body;
+
   const startNote = () => {
     if (!pick || pick.used) return;
     noteHook.current?.(pick.quote);
@@ -293,13 +297,13 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
       {chip && createPortal(
         <a className="link-chip" id="link-open" href={chip.href} style={{ left: Math.max(8, Math.min(chip.x, innerWidth - 160)), top: chip.y + 6 }}
           onMouseDown={(e) => e.preventDefault()} onClick={(e) => open(chip.href, e)}>
-          <Icon name="arrow-up-right" />Open</a>, document.body)}
+          <Icon name="arrow-up-right" />Open</a>, host)}
       {pick && !chip && createPortal(
         <button type="button" className="link-chip" id="note-start"
           style={{ left: Math.max(8, Math.min(pick.x, innerWidth - 160)), top: pick.y + (coarse() ? HANDLE_CLEAR : 6), visibility: pick.used ? "hidden" : undefined }}
           onPointerDown={(e) => { e.preventDefault(); startNote(); }} onMouseDown={(e) => e.preventDefault()} onTouchEnd={(e) => e.preventDefault()}
           onClick={(e) => { if (e.detail === 0) startNote(); }}>
-          <Icon name="chat-circle" />Note</button>, document.body)}
+          <Icon name="chat-circle" />Note</button>, host)}
     </>
   );
 }
