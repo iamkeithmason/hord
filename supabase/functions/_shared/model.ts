@@ -121,7 +121,7 @@ function cleanValue(def: PropDef, value: unknown): unknown {
       const ids = [...new Set(list.map((x) => String(x).toLowerCase()))];
       return ids.length ? ids : null;
     }
-    // image (HORD-22): a picture's web address, kept as a link; Hord stores no files (Keith, 14 Dec).
+    // image (HORD-22): a picture's web address, kept as a link. Hord's copy of the file is apart (HORD-134, pictures.ts).
     case "url":
     case "image": {
       try {

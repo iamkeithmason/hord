@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
-import { Extension } from "@tiptap/core";
+import { Extension, mergeAttributes } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -22,6 +22,7 @@ import { Assist, asking, type Target } from "./TextAssist";
 import { TableEmbed } from "./TableEmbed";
 import { Icon } from "./icons";
 import { findQuotes } from "@/lib/notes";
+import { pictureCopy } from "@/lib/api";
 
 type Shown = { slug: string; view: string | null };
 const TABLE_LINK = /^\/c\/([a-z0-9-]+)\/?(?:\?view=([^&]+))?$/;
@@ -149,6 +150,19 @@ function editorTarget(editor: Editor, keyHook: { current: ((e: KeyboardEvent) =>
   };
 }
 
+/** A picture whose own address fails is drawn from Hord's copy (HORD-134). Only the drawing changes: the text keeps the
+ *  picture's address, so the copy's short-lived one is never saved. */
+const KeptImage = Image.extend({
+  addNodeView() {
+    return ({ node, HTMLAttributes }) => {
+      const dom = document.createElement("img");
+      for (const [k, v] of Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes))) if (v != null) dom.setAttribute(k, String(v));
+      dom.addEventListener("error", () => { void pictureCopy(node.attrs.src).then((url) => { if (url) dom.src = url; }); }, { once: true });
+      return { dom, ignoreMutation: () => true };
+    };
+  },
+});
+
 type Hook<T> = { current: T | null };
 
 /** `picture` opens the page's Image button (for / Picture); `insert` is how that button puts a picture in.
@@ -179,7 +193,7 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
       // Pictures are asked for without saying where from, as in reading (HORD-22).
-      Image.configure({ HTMLAttributes: { class: "md-img", referrerpolicy: "no-referrer", loading: "lazy" } }), TableKit, TaskList, TaskItem.configure({ nested: true }), Markdown,
+      KeptImage.configure({ HTMLAttributes: { class: "md-img", referrerpolicy: "no-referrer", loading: "lazy" } }), TableKit, TaskList, TaskItem.configure({ nested: true }), Markdown,
       Embeds.configure({ mount: (el, s) => mount.current(el, s) }),
       NoteMarks.configure({ get: () => marked.current }),
       Placeholder.configure({ placeholder: "Write here. Type / for headings, lists and tables, or @ to link a page" }),

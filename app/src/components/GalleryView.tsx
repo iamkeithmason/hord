@@ -1,6 +1,7 @@
 // A gallery view (HORD-22, Keith's call on 14 Dec): rows as cards in a masonry of columns, each led by the picture its
-// image column links to. Hord keeps only the link, never the file, so a picture that won't load shows a quiet mark.
+// image column links to. A picture that won't load is shown from Hord's copy, or as a quiet mark when there is none.
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { pictureCopy } from "@/lib/api";
 import { valueOf, type RowGroup } from "@/lib/model";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon } from "./icons";
@@ -14,11 +15,14 @@ export function coverProp(col: Collection, view: View): PropDef | undefined {
     ?? col.schema.find((p) => p.type === "image");
 }
 
-// A picture from a link. It asks without a referrer, as a reader's browser would from a bookmark, and lazily.
+// A picture from a link. It asks without a referrer, as a reader's browser would from a bookmark, and lazily. When the
+// link has stopped working, Hord's own copy takes its place (HORD-134).
 export function Picture({ src, alt = "", className }: { src: string; alt?: string; className?: string }) {
-  const [broken, setBroken] = useState(false);
-  if (broken) return <span className={`pic-broken ${className ?? ""}`} role="img" aria-label="The picture didn't load"><Icon name="image-broken" /></span>;
-  return <img className={className} src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
+  const [instead, setInstead] = useState<{ src: string; url: string | null } | null>(null);
+  const copy = instead?.src === src ? instead : null;
+  if (copy && !copy.url) return <span className={`pic-broken ${className ?? ""}`} role="img" aria-label="The picture didn't load"><Icon name="image-broken" /></span>;
+  return <img className={className} src={copy?.url ?? src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer"
+    onError={() => { if (copy) setInstead({ src, url: null }); else void pictureCopy(src).then((url) => setInstead({ src, url })); }} />;
 }
 
 // Grouped (Keith, 16 Dec: "the gift wishlist gallery by people"), each group gets its heading, count and fold, then its

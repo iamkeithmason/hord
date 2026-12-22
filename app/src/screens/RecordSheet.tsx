@@ -327,7 +327,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
         {boxed.filter((p) => p.type === "image" || p.type === "url").map((p) => {
           const src = valueOf(rec, p);
           return p.type === "image" && typeof src === "string" && /^https?:\/\//.test(src)
-            ? <img key={p.key} className="infobox-pic" src={src} alt="" referrerPolicy="no-referrer" loading="lazy" /> : null;
+            ? <Picture key={p.key} className="infobox-pic" src={src} /> : null;
         }).filter(Boolean)}
         <div className="props">{boxed.map(propEl)}</div>
       </aside>}
