@@ -3,6 +3,7 @@
 import {
   calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
   planMove, rollupCalcs, ROLLUP_SOURCES, validateProps,
+  SchemaChanged, withSchemaRetry,
 } from "./model.ts";
 import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, recordOut, sql } from "./store.ts";
 import { formulaProps, renameInFormula } from "./formula.ts";
@@ -13,7 +14,11 @@ import { formulaProps, renameInFormula } from "./formula.ts";
 export const NEW_COLUMN_TYPES = ["text", "number", "select", "multi_select", "checkbox", "date", "url", "image"];
 const WITH_OPTIONS = ["select", "multi_select"];
 
-export async function editColumn(args: {
+export function editColumn(args: Parameters<typeof editColumnOnce>[0], who: Actor) {
+  return withSchemaRetry(() => editColumnOnce(args, who));
+}
+
+async function editColumnOnce(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
   to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null; icon?: string | null;
@@ -78,8 +83,8 @@ export async function editColumn(args: {
     def.back = back.key;
     other.push(back);
     await sql.begin(async (tx: any) => {
-      await tx`update hord.collections set schema = ${sql.json(schema as any)}, updated_at = now() where id = ${c.id}`;
-      if (!self) await tx`update hord.collections set schema = ${sql.json(other as any)}, updated_at = now() where id = ${target.id}`;
+      await writeSchema(tx, c.id, c.schema, schema);
+      if (!self) await writeSchema(tx, target.id, target.schema, other);
     });
     await addToViews(views, def.key, args);
     await addToViews(self ? views : await getViews(target.id), back.key, self ? { beside: def.key, side: "right" } : {});
@@ -354,7 +359,7 @@ export async function editColumn(args: {
     const from = o.name;
     // The option's new name reaches every row that holds it and every view that groups or filters by it, all at once.
     await sql.begin(async (tx: any) => {
-      await tx`update hord.collections set schema = ${sql.json(schema.map((x) => (x === p ? def : x)) as any)}, updated_at = now() where id = ${c.id}`;
+      await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? def : x)));
       if (p.type === "select") {
         await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, to_jsonb(${to}::text))
           where collection_id = ${c.id} and props->>${p.key} = ${from}`;
@@ -399,7 +404,7 @@ export async function editColumn(args: {
         else await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, ${sql.json(x.v as any)}) where id = ${x.id}`;
       }
       const next = schema.map((x) => (x.key === p.key ? def : x));
-      await tx`update hord.collections set schema = ${sql.json(next as any)}, updated_at = now() where id = ${c.id}`;
+      await writeSchema(tx, c.id, c.schema, next);
     });
     await logEvent(who, "column_retype", null, c.id, { key: p.key, from: p.type, to: type, kept: plan.length - lost, cleared: lost });
     return { collection: c.slug, column: def, keep: plan.length - lost, lose: lost };
@@ -441,8 +446,18 @@ function checkFormula(schema: PropDef[], src: unknown, self: string): string {
 }
 
 async function saveSchema(c: Collection, schema: PropDef[]) {
-  await sql`update hord.collections set schema = ${sql.json(schema as any)}, updated_at = now() where id = ${c.id}`;
+  await writeSchema(sql, c.id, c.schema, schema);
 }
+
+// HORD-145 (21 Dec): every column change reads the table's whole column list, changes it and saves it back. The save only
+// lands if the list is still the one that was read; otherwise another change got there first, and the whole edit runs
+// again on the fresh list (editColumn below), so neither change is lost.
+async function writeSchema(db: any, id: string, before: PropDef[], next: PropDef[]) {
+  const done = await db`update hord.collections set schema = ${sql.json(next as any)}, updated_at = now()
+    where id = ${id} and schema = ${sql.json(before as any)}::jsonb returning id`;
+  if (!done.length) throw new SchemaChanged("The table's columns changed while this change was being made.");
+}
+
 
 async function saveViewColumns(viewId: string, columns: string[]) {
   await sql`update hord.views set config = jsonb_set(coalesce(config, '{}'::jsonb), '{columns}', ${sql.json(columns as any)}) where id = ${viewId}`;

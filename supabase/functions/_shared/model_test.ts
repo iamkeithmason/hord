@@ -1,6 +1,6 @@
-import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -328,4 +328,14 @@ Deno.test("a note's passage counts as in the text when it matches the words as s
   assertEquals(true, quoteIn(body, "Why this matters"));
   assertEquals(false, quoteIn(body, "nowhere here"));
   assertEquals(plainText("> A quoted line."), "A quoted line.");
+});
+
+Deno.test("HORD-145: an edit saved over by another runs again on a fresh read", async () => {
+  let runs = 0;
+  const out = await withSchemaRetry(async () => { runs++; if (runs < 3) throw new SchemaChanged("raced"); return "kept"; });
+  assertEquals([out, runs], ["kept", 3]);
+  let tries = 0;
+  await assertRejects(() => withSchemaRetry(async () => { tries++; throw new SchemaChanged("raced"); }, 2), HordError, "changing too fast");
+  assertEquals(tries, 2);
+  await assertRejects(() => withSchemaRetry(async () => { throw new HordError("A column needs a name."); }), HordError, "needs a name");
 });
