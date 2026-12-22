@@ -7,7 +7,7 @@ import { mentionsToMarkdown } from "@/lib/mentions";
 import { rehypeLines } from "@/lib/anchor";
 import { Picture } from "./GalleryView";
 
-// A picture in the text comes from its link alone, asked without a referrer; one that won't load shows a quiet mark.
+// A picture in the text comes from its link alone, asked without a referrer; one that won't load is shown from Hord's copy, or as a quiet mark.
 export const mdImg = ({ src, alt }: { src?: string | unknown; alt?: string }) =>
   typeof src === "string" && src ? <Picture src={src} alt={alt ?? ""} className="md-img" /> : null;
 

@@ -1,6 +1,6 @@
 // A picture for a row from its link (16 Dec 2026): read the shop page's own product picture (og:image and friends)
-// and keep only its web address. Hord never copies the file, so Supabase egress stays as it was: the app hotlinks
-// the shop's image. No model calls; plain HTML reading.
+// and give its web address, which the app shows straight from the shop. Hord's copy, for when the shop's goes, is
+// pictures.ts. No model calls; plain HTML reading.
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 const PAGE_BYTES = 1_500_000; // enough for the <head> and the product's JSON-LD on every shop tried
