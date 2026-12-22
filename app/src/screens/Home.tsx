@@ -1,6 +1,7 @@
 // Home (HORD-26 step 3, frame I as Keith updated it on 10 Dec): search across everything, then the areas as cards with
 // their gems, then what was touched last, then shelves (Pinned, Drafts left unfinished, names several pages share).
 // The search box shows at once; the rest waits for its reads and arrives in one piece, so nothing shifts as it loads.
+import { wordSize } from "@/lib/words";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Picture } from "@/components/GalleryView";
 import { api } from "@/lib/api";
@@ -284,7 +285,7 @@ function Recent({ items: all, slugs, names }: { items: Item[]; slugs: string[]; 
             <A className="rc" data-kind={it.kind} href={hrefOf(it)} data-tint={i < 0 ? "stone" : GEM_TINTS[i % GEM_TINTS.length]}>
               {it.image && <Picture src={it.image} className="card-pic" />}
               <span className="rc-k"><Gem slugs={slugs} slug={it.area} />{where}</span>
-              <span className="rc-t">{it.title}</span>
+              <span className="rc-t words" {...wordSize(it.title, true)}>{it.title}</span>
               {it.kind === "page" && it.excerpt && <span className="rc-x">{it.excerpt}</span>}
               <span className="rc-m">{said(it)}</span>
             </A>

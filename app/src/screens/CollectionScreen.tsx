@@ -2,7 +2,7 @@
 import { chipCount } from "@/lib/filters";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, local } from "@/lib/api";
-import { areaOf, collectionOf, useApp } from "@/lib/app";
+import { areaOf, collectionOf, useApp, useAreaSlugs } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
 import { gridKeys, roveGrid } from "@/lib/grid";
 import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
@@ -26,6 +26,8 @@ import { MoveRowSheet } from "@/components/MoveRowSheet";
 import { CalcCell } from "@/components/CalcCell";
 import { CalendarView } from "@/components/CalendarView";
 import { GalleryView, Picture } from "@/components/GalleryView";
+import { EmptyWords } from "@/components/EmptyWords";
+import { tintOf } from "@/components/Cuts";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { CellPeek } from "@/components/CellPeek";
@@ -126,6 +128,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const editColumn = (t: ColumnTarget) => { setColTarget(t); setColOpen(true); };
   const summary = collectionOf(outline, slug);
   const home = summary?.area ? areaOf(outline, summary.area) : null;
+  const tint = tintOf(useAreaSlugs(), home?.slug);
   const [binAsk, setBinAsk] = useState(false);
   async function tableToBin() {
     if (!col) return;
@@ -822,12 +825,12 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>
-          {!rows.length && !closedTotal && view.kind !== "calendar" && <p className="empty">Nothing kept here yet.</p>}
+          {!rows.length && !closedTotal && view.kind !== "calendar" && <EmptyWords id="table-empty" say="Nothing kept here yet" tint={tint} />}
           {found !== null && <p className="find-n" role="status">{found ? `${found} ${found === 1 ? "row matches" : "rows match"} “${find!.trim()}”` : `Nothing here matches “${find!.trim()}”.`}</p>}
           {view.kind === "calendar"
             ? <CalendarView col={col} view={view} rows={seen(rows)!} wide={wide} openId={openId} onOpen={open} onMove={moveDay} onAdd={addOnDay} />
             : view.kind === "gallery"
-              ? <GalleryView col={col} view={view} rows={seen(rows)!} openId={openId}
+              ? <GalleryView tint={tint} col={col} view={view} rows={seen(rows)!} openId={openId}
                 groups={heads ? gs : undefined} head={(g) => groupHead(g, true, false)} folded={folded} onOpen={open} meta={(r) => cardParts(r, ["select", "status", "number", "date", "multi_select"]).slice(0, 3)} />
               : view.kind === "board" ? board : table}
           {closedTotal > 0 && view.kind !== "calendar" && (

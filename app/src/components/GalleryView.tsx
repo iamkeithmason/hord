@@ -6,6 +6,7 @@ import { valueOf, type RowGroup } from "@/lib/model";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { CardMenu } from "./RowMenu";
+import { wordSize } from "@/lib/words";
 
 const isWeb = (v: unknown): v is string => typeof v === "string" && /^https?:\/\//i.test(v);
 
@@ -27,8 +28,8 @@ export function Picture({ src, alt = "", className }: { src: string; alt?: strin
 
 // Grouped (Keith, 16 Dec: "the gift wishlist gallery by people"), each group gets its heading, count and fold, then its
 // own masonry of cards.
-export function GalleryView({ col, view, rows, groups, head, folded = [], openId, onOpen, meta }: {
-  col: Collection; view: View; rows: Rec[]; openId: string | null;
+export function GalleryView({ col, view, rows, groups, head, folded = [], openId, onOpen, meta, tint = "stone" }: {
+  col: Collection; view: View; rows: Rec[]; openId: string | null; tint?: string;
   groups?: RowGroup[]; head?: (g: RowGroup) => ReactNode; folded?: string[];
   onOpen: (e: MouseEvent<HTMLAnchorElement>, id: string) => void;
   meta: (rec: Rec) => { text: string; over?: boolean }[];
@@ -36,16 +37,17 @@ export function GalleryView({ col, view, rows, groups, head, folded = [], openId
   const cover = coverProp(col, view);
   if (!rows.length && !groups?.some((g) => g.rows.length)) return null; // the screen already says nothing is kept here
   // HORD-124 (Keith, 21 Dec): a table with no picture column draws text cards, the title at a reading size, rather than a
-  // card view of its own. Quotes is the first.
+  // card view of its own. Quotes is the first. HORD-131 (Keith, 22 Dec): the words are the picture, sized to fill their
+  // card on the area's colour.
   const kind = cover ? "gallery" : "gallery text-cards";
   const card = (rec: Rec) => {
     const src = cover ? valueOf(rec, cover) : undefined;
     const parts = meta(rec);
     return (<CardMenu key={rec.id} rec={rec} col={col}>
-      <a className={`gcard${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`}
+      <a className={`gcard${rec.id === openId ? " open" : ""}`} href={`/r/${rec.id}`} data-tint={cover ? undefined : tint}
         aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => onOpen(e, rec.id)}>
         {isWeb(src) && <Picture src={src} className="gpic" />}
-        <span className="t">{rec.title || "Untitled"}</span>
+        <span className={cover ? "t" : "t words"} {...(cover ? {} : wordSize(rec.title || "Untitled"))}>{rec.title || "Untitled"}</span>
         {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
       </a>
     </CardMenu>);

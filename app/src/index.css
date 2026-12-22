@@ -147,6 +147,8 @@
   --sp-1em: 1em; --sp-2em: 2em; --sp-4em: 4em;
   /* Reading text's own rhythm, in em so it scales with the type (18 Dec 2026: these were exceptions in the design check). */
   --sp-qem: .25em; --sp-hem: .5em; --sp-3qem: .75em; --sp-indent: 1.3em; --sp-head: 1.6em; --sp-head-tight: 1.2em;
+  /* The foil at the head of a page and of an area (HORD-131): fixed, so nothing below moves while it is drawn. */
+  --cover-h: 144px; --band-h: 84px;
   /* Bottom clearance so the last row clears the floating add button (56 + 20 + room). */
   --clear-add: 110px;
   /* HORD-144: review notes. The margin beside a page's text, and the room between two notes stacked in it. */
@@ -175,6 +177,11 @@
   --t-body-strong: 500 15px/22px var(--body);
   --t-label: 500 13px/18px var(--body);
   --t-caption: 400 13px/18px var(--body);
+  /* Words as pictures (HORD-131, Keith 22 Dec): a title set as large as its card holds, its lines close. words.ts picks the size. */
+  --t-words-l: 500 45px/44px var(--disp);
+  --t-words-m: 500 34px/34px var(--disp);
+  --t-words-s: 500 27px/28px var(--disp);
+  --t-words-xs: 500 22px/25px var(--disp);
   --t-mono: 400 17px/26px ui-monospace, "SF Mono", Menlo, monospace;
 }
 
@@ -735,7 +742,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 /* Recent across the Hord (Keith, 10 Dec, 22:43): typographic cards framed in their area's colour, led by its gem. */
 .rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 0; border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
 .rc-k { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-caption); color: var(--mute); } /* the gem carries the colour; words stay in ink (garnet never writes) */
-.rc-t { font: var(--t-subtitle); overflow-wrap: anywhere; } /* level with the section heads (Keith, 19 Dec) */
+.rc-t { font: var(--t-subtitle); overflow-wrap: anywhere; } /* its size comes from .words (HORD-131) */
 .rc-x { font: var(--t-caption); font-style: italic; color: var(--mute); }
 .rc-m { font: var(--t-caption); color: var(--mute); }
 .rc-k .gem { font: var(--t-input); } /* a size up from its caption, so the small cut reads */
@@ -1210,14 +1217,52 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .cut { display: block; fill: none; stroke: var(--mute); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .cut path { vector-effect: non-scaling-stroke; }
 /* Each area's colour: its earth tint and a deeper tone of it, set on anything that carries data-tint (Keith, 10 Dec). */
-[data-tint="rose"] { --tint: var(--pill-rose); --tint-line: var(--pill-rose-line); --tint-wash: var(--pill-rose-wash); --tint-edge: var(--pill-rose-edge); }
-[data-tint="amber"] { --tint: var(--pill-amber); --tint-line: var(--pill-amber-line); --tint-wash: var(--pill-amber-wash); --tint-edge: var(--pill-amber-edge); }
-[data-tint="moss"] { --tint: var(--pill-moss); --tint-line: var(--pill-moss-line); --tint-wash: var(--pill-moss-wash); --tint-edge: var(--pill-moss-edge); }
-[data-tint="clay"] { --tint: var(--pill-clay); --tint-line: var(--pill-clay-line); --tint-wash: var(--pill-clay-wash); --tint-edge: var(--pill-clay-edge); }
-[data-tint="plum"] { --tint: var(--pill-plum); --tint-line: var(--pill-plum-line); --tint-wash: var(--pill-plum-wash); --tint-edge: var(--pill-plum-edge); }
-[data-tint="ochre"] { --tint: var(--pill-ochre); --tint-line: var(--pill-ochre-line); --tint-wash: var(--pill-ochre-wash); --tint-edge: var(--pill-ochre-edge); }
-[data-tint="pine"] { --tint: var(--pill-pine); --tint-line: var(--pill-pine-line); --tint-wash: var(--pill-pine-wash); --tint-edge: var(--pill-pine-edge); }
-[data-tint="stone"] { --tint: var(--pill-stone); --tint-line: var(--pill-stone-line); --tint-wash: var(--pill-stone-wash); --tint-edge: var(--pill-stone-edge); }
+[data-tint="rose"] { --tint: var(--pill-rose); --tint-line: var(--pill-rose-line); --tint-wash: var(--pill-rose-wash); --tint-edge: var(--pill-rose-edge); --tint-fill: var(--pill-rose-fill); }
+[data-tint="amber"] { --tint: var(--pill-amber); --tint-line: var(--pill-amber-line); --tint-wash: var(--pill-amber-wash); --tint-edge: var(--pill-amber-edge); --tint-fill: var(--pill-amber-fill); }
+[data-tint="moss"] { --tint: var(--pill-moss); --tint-line: var(--pill-moss-line); --tint-wash: var(--pill-moss-wash); --tint-edge: var(--pill-moss-edge); --tint-fill: var(--pill-moss-fill); }
+[data-tint="clay"] { --tint: var(--pill-clay); --tint-line: var(--pill-clay-line); --tint-wash: var(--pill-clay-wash); --tint-edge: var(--pill-clay-edge); --tint-fill: var(--pill-clay-fill); }
+[data-tint="plum"] { --tint: var(--pill-plum); --tint-line: var(--pill-plum-line); --tint-wash: var(--pill-plum-wash); --tint-edge: var(--pill-plum-edge); --tint-fill: var(--pill-plum-fill); }
+[data-tint="ochre"] { --tint: var(--pill-ochre); --tint-line: var(--pill-ochre-line); --tint-wash: var(--pill-ochre-wash); --tint-edge: var(--pill-ochre-edge); --tint-fill: var(--pill-ochre-fill); }
+[data-tint="pine"] { --tint: var(--pill-pine); --tint-line: var(--pill-pine-line); --tint-wash: var(--pill-pine-wash); --tint-edge: var(--pill-pine-edge); --tint-fill: var(--pill-pine-fill); }
+[data-tint="stone"] { --tint: var(--pill-stone); --tint-line: var(--pill-stone-line); --tint-wash: var(--pill-stone-wash); --tint-edge: var(--pill-stone-edge); --tint-fill: var(--pill-stone-fill); }
+/* The foil panel at the head of a page or an area (HORD-131): the area's own glass and cells, edge to edge. */
+.foil { height: var(--cover-h); overflow: hidden; background: var(--tint); }
+.foil.band { height: var(--band-h); }
+.foil canvas { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--dur-enter) var(--ease-enter); }
+.foil canvas.lit { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .foil canvas { transition: none; } }
+.foil.band + .topbar { padding-top: var(--sp-4); }
+/* On a page the tools share the row under the cover with its icon, so the title starts sooner. */
+.foil.cover + .topbar { position: relative; z-index: 1; pointer-events: none; }
+.foil.cover + .topbar .bar > * { pointer-events: auto; }
+.foil.cover ~ .page:has(> #page-icon) { margin-top: calc(-1 * (var(--tap) + var(--sp-4))); }
+/* On a phone an area's ⋯ sits over the foil, so it takes a patch of the ground to be seen on. */
+@media (max-width: 899px) {
+  .foil.band { height: calc(var(--band-h) + env(safe-area-inset-top)); }
+  .apphead.at-area #more-btn { background: var(--ground); color: var(--ink); }
+}
+/* Words as pictures (HORD-131): the words in ink, large, on the area's colour. The wide size, or the narrow one on a phone. */
+.words { color: var(--pill-ink); overflow-wrap: anywhere; text-wrap: balance; }
+.words.words[data-wide="l"] { font: var(--t-words-l); }
+.words.words[data-wide="m"] { font: var(--t-words-m); }
+.words.words[data-wide="s"] { font: var(--t-words-s); }
+.words.words[data-wide="xs"] { font: var(--t-words-xs); }
+@media (max-width: 599px) {
+  .words[data-narrow] { hyphens: auto; }
+  .words.words[data-narrow="l"] { font: var(--t-words-l); }
+  .words.words[data-narrow="m"] { font: var(--t-words-m); }
+  .words.words[data-narrow="s"] { font: var(--t-words-s); }
+  .words.words[data-narrow="xs"] { font: var(--t-words-xs); }
+}
+.rc { background: var(--tint-fill); color: var(--pill-ink); }
+.rc :is(.rc-k, .rc-x, .rc-m), .rc .gem { color: var(--pill-ink); }
+.rc .gem { stroke: var(--pill-ink); }
+.empty-words { margin: 0; padding: var(--sp-10) var(--sp-8); border-radius: var(--r); background: var(--tint-fill); color: var(--pill-ink); }
+.empty-words p { margin: 0; }
+.empty-words .words { font: var(--t-words-l); }
+.empty-words .ew-n { margin-top: var(--sp-6); font: var(--t-body); }
+.area.idx > .empty-words { grid-column: 1 / -1; }
+#main > .empty-words { margin-block: var(--sp-4) var(--sp-8); }
 /* On home each cut sits on its area's earth tint, engraved in the deeper tone. */
 .ac-cut { background: var(--tint); stroke: var(--tint-line); }
 /* An area's page leads with the same tile as its row on Home, set apart from its name (Keith, 15 Dec). */
@@ -1402,11 +1447,14 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .gcard .t { display: block; padding: var(--sp-5) var(--sp-6) var(--sp-1); overflow-wrap: anywhere; font: var(--t-body-strong); }
 .gcard .t:last-child { padding-bottom: var(--sp-5); }
 .gcard .m { display: block; padding: 0 var(--sp-6) var(--sp-5); font: var(--t-caption); color: var(--mute); }
-/* HORD-124: text cards, for tables with no picture column (Quotes): fewer, wider columns and the title at a reading size. */
+/* HORD-124: text cards, for tables with no picture column (Quotes): fewer, wider columns; the words are the picture (HORD-131). */
 .text-cards { columns: 3 260px; }
-.text-cards .gcard .t { padding: var(--sp-8) var(--sp-8) var(--sp-3); font: var(--t-reading); }
+.text-cards .gcard { background: var(--tint-fill); color: var(--pill-ink); }
+.text-cards .gcard.open { box-shadow: var(--shadow-open); }
+.text-cards .gcard.open .t { box-shadow: none; }
+.text-cards .gcard .t { padding: var(--sp-8) var(--sp-8) var(--sp-3); }
 .text-cards .gcard .t:last-child { padding-bottom: var(--sp-8); }
-.text-cards .gcard .m { padding: 0 var(--sp-8) var(--sp-8); }
+.text-cards .gcard .m { padding: 0 var(--sp-8) var(--sp-8); color: var(--pill-ink); }
 @media (max-width: 899px) { .text-cards { columns: 1; } }
 /* A picture in its table cell and under its field in a row's details. */
 .td .cell-img { display: block; height: var(--sp-12); width: auto; max-width: 100%; object-fit: cover; border-radius: var(--r-xs); }
@@ -1449,7 +1497,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .link-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* HORD-114: printing a page (or saving it as PDF) gives the page alone, in Hord's type. */
 @media print {
-  .apphead, .skip, .rail, .tree, .side-col, .tabbar, #tabbar, .topbar, #page-icon, .inside, .meta, .link-chip, .assist, .toast, .page-live .note { display: none !important; }
+  .apphead, .skip, .rail, .tree, .side-col, .tabbar, #tabbar, .topbar, .foil, #page-icon, .inside, .meta, .link-chip, .assist, .toast, .page-live .note { display: none !important; }
   .shell, .page-col, main.page { display: block !important; margin: 0 !important; padding: 0 !important; max-width: none !important; height: auto !important; overflow: visible !important; }
   .live-body .live-embed, .reading .embed { break-inside: avoid; }
   .reading img { break-inside: avoid; }
