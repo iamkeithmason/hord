@@ -15,6 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
 import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
+import { CellLinks, linkParts } from "@/components/CellLinks";
 import { EDITABLE, EditCell } from "@/components/EditCell";
 import { isMissing, Missing } from "@/screens/Missing";
 import { TemplateSheet } from "@/components/TemplateSheet";
@@ -596,13 +597,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const s = wrapped.includes(p.key) ? { ...s0, cls: `${s0.cls} wrap` } : s0; // HORD-55
     if (EDITABLE.includes(p.type)) {
       const v = valueOf(rec, p);
-      // A link opens in a new tab from its own icon; pressing the cell still edits it (HORD-73).
-      const after = (p.type === "url" || p.type === "image") && typeof v === "string" && /^https?:\/\//i.test(v)
+      // Links open from their own words; the rest of the cell edits it. A picture's address opens from an icon (HORD-73).
+      const parts = typeof v !== "string" ? null : p.type === "text" ? linkParts(v) : p.type === "url" && /^https?:\/\//i.test(v) ? [{ text: cellText(rec, p).text, href: v }] : null;
+      const after = p.type === "image" && typeof v === "string" && /^https?:\/\//i.test(v)
         ? <a className="cell-open" href={v} target="_blank" rel="noopener noreferrer" aria-label={`Open ${p.name} for ${rec.title} in a new tab`}><Icon name="arrow-square-out" /></a>
         : undefined;
-      return <EditCell key={p.key} p={p} col={col} value={v} after={after} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
+      return <EditCell key={p.key} p={p} col={col} value={v} after={after} linked={!!parts} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
         onSave={async (v) => { await saveCell(rec, p, v); }} onCreate={(name, picked) => createOption(rec, p, name, picked)}
-        onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
+        onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{parts ? <CellLinks parts={parts} /> : s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
   };

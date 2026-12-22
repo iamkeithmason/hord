@@ -564,7 +564,7 @@ AUDIT = r"""() => {
   // Links inside a sentence of page or long-property text are exempt, as WCAG 2.5.8 allows; every other control is 44 px on touch.
   // With a mouse on a computer, rows are denser (as in Notion): there the floor is WCAG 2.5.8's 24 px.
   const floor = matchMedia("(min-width: 900px) and (pointer: fine)").matches ? 24 : 43.5;
-  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading, .long-v"))
+  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading, .long-v, .td.wrap .cv"))
     .filter((el) => el.getBoundingClientRect().height < floor).map((el) => (el.id || el.className || el.tagName) + ":" + Math.round(el.getBoundingClientRect().height));
   const red = [];
   for (const el of document.querySelectorAll("body *")) {
@@ -2148,29 +2148,74 @@ def run():
                 check(True, f"{label}: Undo brings the card back")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
-        # HORD-73: a link cell opens its address in a new tab from an icon; pressing the cell still edits it.
+        # Keith (22 Dec): links open straight from the table, in a link column and in a text cell; a press beside them, or on
+        # the pencil, edits the cell, and the title still opens the row. (Was HORD-73's icon beside a link column's value.)
         for w in (1280, 390):
             label = f"{w} link cells"
             ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light", **({"has_touch": True, "is_mobile": True} if w < 900 else {}))
-            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "columns": ["title", "notion_link", "status"]}}]))
+            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "columns": ["title", "notion_link", "waiting_on", "resume_note", "status"], "wrap": ["resume_note"]}}]))
+            ctx.route("https://*.com/**", lambda r: r.fulfill(body="ok"))
             page = ctx.new_page()
-            errors = []
+            errors, opened = [], []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("popup", lambda q: opened.append(q))
+            def press(x, y):
+                (page.mouse.click if w >= 900 else page.touchscreen.tap)(x, y)
+            def middle(loc):
+                press(*loc.evaluate("(e) => { const r = e.getClientRects()[0]; return [r.x + r.width / 2, r.y + r.height / 2]; }")) # its first line: a wrapped link has several
+            def cell(name): return page.locator(f"main .td:has(> [data-cell^='{name} for Rewrite the onboarding'])")
+            def write(name, text):
+                page.locator(f"main [data-cell^='{name} for Rewrite the onboarding']").evaluate("(e) => e.click()")
+                page.locator("main .td.editing input").fill(text)
+                page.keyboard.press("Enter")
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
-            a = page.locator("main .tr.row", has_text="Rewrite the onboarding").locator(".cell-open")
-            check(a.count() == 1 and a.get_attribute("target") == "_blank" and "noopener" in (a.get_attribute("rel") or "")
-                  and a.get_attribute("href", timeout=2000).startswith("https://app.notion.com/"), f"{label}: a link cell carries an open-in-a-new-tab link")
-            check(page.locator("main .tr.row", has_text="Sketch the lantern").locator(".cell-open").count() == 0, f"{label}: an empty link cell has no icon")
+            a = cell("Notion link").locator("a.cell-link")
+            check(a.count() == 1 and a.inner_text() == "app.notion.com" and a.get_attribute("target") == "_blank" and "noopener" in (a.get_attribute("rel") or ""),
+                  f"{label}: a link column's value is the link itself")
+            check(page.locator("main .tr.row", has_text="Sketch the lantern").locator(".cell-link").count() == 0, f"{label}: an empty link cell has none")
+            a.scroll_into_view_if_needed()
+            middle(a)
+            page.wait_for_timeout(400)
+            check(len(opened) == 1 and opened[0].url.startswith("https://app.notion.com/") and page.locator("main .td.editing").count() == 0, f"{label}: a press on it opens the address, not the editor ({[q.url for q in opened]})")
+            page.bring_to_front()
+            b = cell("Notion link").bounding_box()
+            press(b["x"] + b["width"] - 14, b["y"] + b["height"] / 2)
+            page.wait_for_selector("main .td.editing input")
+            check(len(opened) == 1, f"{label}: a press on the pencil edits the cell")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("main .td.editing", state="detached")
+            write("Waiting on", "Ask (https://example.com/a_(b)). Or [the plumber](/r/" + rid(9) + ")")
+            write("Resume note", "Read https://example.com/one, then https://example.com/two.")
+            page.wait_for_function("document.querySelectorAll('main .cell-link').length === 5")
+            hrefs = page.eval_on_selector_all("main .cell-link", "els => els.map((e) => e.getAttribute('href'))")
+            check(hrefs[1:] == ["https://example.com/a_(b)", "/r/" + rid(9), "https://example.com/one", "https://example.com/two"], f"{label}: a text cell's links are found, without the sentence's punctuation ({hrefs[1:]})")
+            cell("Waiting on").scroll_into_view_if_needed()
+            b = cell("Waiting on").bounding_box()
+            press(b["x"] + 14, b["y"] + b["height"] / 2)
+            page.wait_for_selector("main .td.editing input")
+            check(len(opened) == 1, f"{label}: a press on the words beside a link edits the cell")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("main .td.editing", state="detached")
+            two = page.locator("main .cell-link[href$='/two']")
+            two.scroll_into_view_if_needed()
+            middle(two)
+            page.wait_for_timeout(400)
+            check(len(opened) == 2 and opened[1].url.endswith("/two"), f"{label}: a link in a wrapped text cell opens ({[q.url for q in opened]})")
+            page.bring_to_front()
             if w >= 900:
-                check(a.evaluate("e => getComputedStyle(e).opacity") == "0", f"{label}: with a mouse the icon waits for the row's hover")
+                page.mouse.move(5, 5)
+                page.wait_for_function("getComputedStyle(document.querySelector('main .linked > button .ic')).opacity === '0'")
                 page.locator("main .tr.row", has_text="Rewrite the onboarding").hover()
-                page.wait_for_function("getComputedStyle(document.querySelector('main .cell-open')).opacity === '1'")
-                check(True, f"{label}: hovering the row shows the icon")
-                page.screenshot(path=str(SHOTS / f"link-cell-{w}.png"))
+                page.wait_for_function("getComputedStyle(document.querySelector('main .linked > button .ic')).opacity === '1'")
+                check(True, f"{label}: with a mouse the pencil waits for the row's hover")
             else:
-                check(a.evaluate("e => getComputedStyle(e).opacity") == "1", f"{label}: on touch the icon always shows")
+                check(page.evaluate("getComputedStyle(document.querySelector('main .linked > button .ic')).opacity") == "1", f"{label}: on touch the pencil always shows")
+            page.screenshot(path=str(SHOTS / f"link-cell-{w}.png"))
             audit(page, label)
+            page.locator("main .cell-link[href^='/r/']").evaluate("(e) => e.click()")
+            page.wait_for_url("**/r/" + rid(9))
+            check(len(opened) == 2, f"{label}: a link to a row opens it here, not in a new tab")
             check(not errors, f"{label}: no script errors {errors}")
             ctx.close()
 
