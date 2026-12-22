@@ -8,6 +8,7 @@ import { calcChoice, calcGroups, ROLLUP_SHOW } from "@/lib/calc";
 import type { Collection, PropDef, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { IconSheet } from "./IconSheet";
+import { Need, useNeed } from "./Need";
 import { deleteColumn, typeIcon } from "./ColumnMenu";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
@@ -54,7 +55,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   // HORD-61: a relation's table and whether it shows both ways; a rollup's relation, column and calculation.
   const [to, setTo] = useState("");
   const [both, setBoth] = useState(true);
-  const [backName, setBackName] = useState("");
+  const [backName, setBackName] = useState<string | null>(null); // null: still the name Hord suggests
   const [via, setVia] = useState("");
   const [rollProp, setRollProp] = useState("");
   const [rollCalc, setRollCalc] = useState("show");
@@ -69,7 +70,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     setAbout(target?.kind === "edit" ? target.prop.description ?? "" : "");
     setOptions(""); setCheck(target?.kind === "edit" ? target.retype ?? null : null); setBusy(false);
     setFormula(target?.kind === "edit" ? target.prop.formula ?? "" : "");
-    setTo(""); setBoth(true); setBackName(""); setRollProp(""); setRollCalc(target?.kind === "edit" ? target.prop.calc ?? "show" : "show");
+    setTo(""); setBoth(true); setBackName(null); clear(); setRollProp(""); setRollCalc(target?.kind === "edit" ? target.prop.calc ?? "show" : "show");
     setVia(target?.kind === "edit" ? target.prop.via ?? "" : col.schema.find((p) => p.type === "relation")?.key ?? "");
   }, [open, target]);
 
@@ -87,6 +88,18 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const rollChoices = [ROLLUP_SHOW, ...(rollSource ? calcGroups(rollSource).flat() : [])];
   const tables = allCollections(outline).filter((c) => !HIDDEN.has(c.area ?? "") && c.slug !== "scratch");
   const toName = to === col.slug ? col.name : tables.find((c) => c.slug === to)?.name ?? "";
+
+  const { need, ask, clear, mark } = useNeed();
+  // HORD-140: the relation's other side starts with a real name, Hord's suggestion, which Keith can change.
+  const back = backName ?? (to === col.slug ? `${name.trim() || "Parent"} of` : col.name);
+  // HORD-140: a column left unnamed takes its type's name, as Notion does: Select, then Select 2.
+  const autoName = (t: string) => {
+    const base = [...TYPES, ...LINK_TYPES].find((x) => x.type === t)?.label ?? "Column";
+    const taken = new Set(col.schema.map((p) => p.name.toLowerCase()));
+    let n = base, i = 2;
+    while (taken.has(n.toLowerCase())) n = `${base} ${i++}`;
+    return n;
+  };
 
   const prop = mode?.kind === "edit" ? mode.prop : null;
   const insert = (side: "left" | "right") => { if (prop) { setMode({ kind: "add", beside: prop.key, side }); setName(""); setType("text"); setCheck(null); } };
@@ -108,10 +121,12 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   function add(e: FormEvent) {
     e.preventDefault();
     if (mode?.kind !== "add") return;
-    const n = name.trim();
-    if (!n) return;
+    if (type === "relation" && !to) return ask("col-rel-to", "Pick the table this column links to.");
+    if (type === "rollup" && !rollProp) return ask("col-roll-prop", "Pick the column of the linked rows to show.");
+    if (type === "formula" && !formula.trim()) return ask("col-formula", "Write the formula first. Press a column below to start.");
+    const n = name.trim() || autoName(type);
     const at = mode.beside ? { beside: mode.beside, side: mode.side } : {};
-    if (type === "relation") return void run({ op: "add", name: n, type, to, both, back_name: backName.trim() || undefined, ...at },
+    if (type === "relation") return void run({ op: "add", name: n, type, to, both, back_name: back.trim() || undefined, ...at },
       both ? `Added ${n}, linked both ways with ${toName}.` : `Added ${n}.`);
     if (type === "rollup") return void run({ op: "add", name: n, type, via, prop: rollProp, calc: rollCalc, ...at }, `Added ${n}.`);
     if (type === "formula") return void run({ op: "add", name: n, type, formula, ...at, view: view.id }, `Added ${n}.`);
@@ -156,20 +171,20 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
         {mode?.kind === "add" && (
           <form className="sheet-body col-form" onSubmit={add}>
             <label className="field"><span className="k">Name</span>
-              <input id="col-new-name" value={name} autoFocus maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Due date" /></label>
+              <input id="col-new-name" value={name} autoFocus maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={`e.g. Due date, or leave it as ${autoName(type)}`} /></label>
             <fieldset className="field"><legend className="k">Type</legend>{typePicker(type, setType, "new-type", [...TYPES, ...LINK_TYPES])}</fieldset>
             {type === "relation" && <>
               <label className="field"><span className="k">Links to</span>
-                <select id="col-rel-to" value={to} onChange={(e) => setTo(e.target.value)}>
+                <select id="col-rel-to" value={to} {...mark("col-rel-to")} onChange={(e) => { setTo(e.target.value); clear(); }}>
                   <option value="">Pick a table</option>
                   <option value={col.slug}>This table ({col.name})</option>
                   {tables.filter((c) => c.slug !== col.slug).map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
                 </select></label>
+              <Need need={need} at="col-rel-to" />
               {to && <label className="check-field"><input type="checkbox" id="col-rel-both" checked={both} onChange={(e) => setBoth(e.target.checked)} />
                 <span>{to === col.slug ? "Show the other side as its own column" : `Show on ${toName} too`}</span></label>}
               {to && both && <label className="field"><span className="k">{to === col.slug ? "Other side's name" : `Name in ${toName}`}</span>
-                <input id="col-rel-back" value={backName} maxLength={60} onChange={(e) => setBackName(e.target.value)}
-                  placeholder={to === col.slug ? `${name.trim() || "Parent"} of` : col.name} /></label>}
+                <input id="col-rel-back" value={back} maxLength={60} onChange={(e) => setBackName(e.target.value)} /></label>}
             </>}
             {type === "rollup" && (relations.length ? <>
               <label className="field"><span className="k">Through</span>
@@ -177,22 +192,23 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                   {relations.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
                 </select></label>
               <label className="field"><span className="k">Column of the linked rows</span>
-                <select id="col-roll-prop" value={rollProp} onChange={(e) => { setRollProp(e.target.value); setRollCalc("show"); }}>
+                <select id="col-roll-prop" value={rollProp} {...mark("col-roll-prop")} onChange={(e) => { setRollProp(e.target.value); setRollCalc("show"); clear(); }}>
                   <option value="">{linked ? "Pick a column" : "Loading columns…"}</option>
                   {rollable.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
                 </select></label>
+              <Need need={need} at="col-roll-prop" />
               {rollSource && <label className="field"><span className="k">Show</span>
                 <select id="col-roll-calc" value={rollCalc} onChange={(e) => setRollCalc(e.target.value)}>
                   {rollChoices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select></label>}
             </> : <p className="w" id="col-roll-none">A rollup reads through a relation. Add a relation column first.</p>)}
-            {type === "formula" && <FormulaField value={formula} onChange={setFormula} columns={col.schema.filter((p) => p.name !== name.trim())} id="col-formula" />}
+            {type === "formula" && <FormulaField value={formula} onChange={(v) => { setFormula(v); clear(); }} columns={col.schema.filter((p) => p.name !== name.trim())} id="col-formula"
+              need={need} mark={mark} />}
             {WITH_OPTIONS.includes(type) && (
               <label className="field"><span className="k">Options, one a line (optional)</span>
                 <textarea id="col-options" rows={4} value={options} onChange={(e) => setOptions(e.target.value)} placeholder="Or add them later, from any cell" /></label>
             )}
-            <div className="actions"><Button type="submit" id="col-add" disabled={busy || !name.trim()
-              || (type === "relation" && !to) || (type === "rollup" && (!via || !rollProp)) || (type === "formula" && !formula.trim())}>Add column</Button></div>
+            <div className="actions"><Button type="submit" id="col-add" disabled={busy || (type === "rollup" && !relations.length)}>Add column</Button></div>
             {!mode.beside && hidden.length > 0 && (
               <section aria-label="Hidden in this view">
                 <h2 className="k">Hidden in this view</h2>
@@ -222,9 +238,11 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
               {canRetype ? typePicker(check?.type ?? prop.type, retype, "edit-type") : <p className="w" id="col-auto">{AUTO[prop.type] ?? typeLabel(prop.type)}</p>}
             </fieldset>
             {prop.type === "formula" && <>
-              <FormulaField value={formula} onChange={setFormula} columns={col.schema.filter((p) => p.key !== prop.key)} id="col-formula-edit" />
-              <div className="actions"><Button type="button" id="col-formula-save" disabled={busy || !formula.trim() || formula.trim() === (prop.formula ?? "")}
-                onClick={() => run({ op: "formula", key: prop.key, formula }, `${prop.name} works from the new formula.`)}>Save formula</Button></div>
+              <FormulaField value={formula} onChange={(v) => { setFormula(v); clear(); }} columns={col.schema.filter((p) => p.key !== prop.key)} id="col-formula-edit"
+                need={need} mark={mark} />
+              <div className="actions"><Button type="button" id="col-formula-save" disabled={busy || (!!formula.trim() && formula.trim() === (prop.formula ?? ""))}
+                onClick={() => formula.trim() ? run({ op: "formula", key: prop.key, formula }, `${prop.name} works from the new formula.`)
+                  : ask("col-formula-edit", "The formula is empty. Write one, or press a column below to start.")}>Save formula</Button></div>
             </>}
             {prop.type === "rollup" && linked && (() => {
               const src = linked.schema.find((p) => p.key === prop.prop);
@@ -290,7 +308,8 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
 }
 
 // HORD-105: where a formula is written. A column's name goes in as prop("Name") at the caret; the functions are listed.
-function FormulaField({ value, onChange, columns, id }: { value: string; onChange: (v: string) => void; columns: PropDef[]; id: string }) {
+function FormulaField({ value, onChange, columns, id, need, mark }: { value: string; onChange: (v: string) => void; columns: PropDef[]; id: string;
+  need: ReturnType<typeof useNeed>["need"]; mark: ReturnType<typeof useNeed>["mark"] }) {
   const box = useRef<HTMLTextAreaElement>(null);
   const put = (name: string) => {
     const t = box.current, bit = `prop("${name}")`;
@@ -303,7 +322,8 @@ function FormulaField({ value, onChange, columns, id }: { value: string; onChang
     <div className="field formula-field">
       <label className="k" htmlFor={id}>Formula</label>
       <textarea ref={box} id={id} rows={3} value={value} spellCheck={false} maxLength={2000} onChange={(e) => onChange(e.target.value)}
-        placeholder={'prop("Demand") + prop("Gap")'} />
+        placeholder={'e.g. prop("Demand") + prop("Gap")'} {...mark(id)} />
+      <Need need={need} at={id} />
       <p className="w">Press a column to add it.</p>
       <div className="formula-cols">{columns.map((p) => (
         <button type="button" key={p.key} className="chip" onClick={() => put(p.name)}>{p.name}</button>))}</div>

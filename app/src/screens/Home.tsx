@@ -10,6 +10,7 @@ import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Rec, Shelf } from "@/lib/types";
 import { mentionsToPlain } from "@/lib/mentions";
 import { Icon, Stone } from "@/components/icons";
+import { Need, useNeed } from "@/components/Need";
 
 // Each area's gem on its own earth tint, in the order areas were made, is the area's mark (Keith, 10 Dec). On a phone
 // the areas stack as a compact list, each row led by its gem, with its table and page counts (Keith, 10 Dec, 19:51).
@@ -356,10 +357,11 @@ function NewArea() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const { need, ask, clear, mark } = useNeed(); // HORD-140
   async function make(e: FormEvent) {
     e.preventDefault();
     const n = name.trim();
-    if (!n) return;
+    if (!n) return ask("new-area-name", "Give the area a name.");
     setBusy(true);
     try {
       const out = await api<{ slug: string }>("create_area", { name: n });
@@ -372,12 +374,13 @@ function NewArea() {
   return (
     <form className="area-card new-area open" onSubmit={make}>
       <label className="sr-only" htmlFor="new-area-name">Name of the new area</label>
-      <input id="new-area-name" className="field" autoFocus maxLength={60} placeholder="Name it" value={name}
-        onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); setName(""); } }} />
+      <input id="new-area-name" className="field" autoFocus maxLength={60} placeholder="e.g. Garden" value={name} {...mark("new-area-name")}
+        onChange={(e) => { setName(e.target.value); clear(); }} onKeyDown={(e) => { if (e.key === "Escape") { setOpen(false); setName(""); } }} />
       <span className="new-area-go">
-        <button type="submit" className="primary" id="new-area-make" disabled={busy || !name.trim()}>Make area</button>
-        <button type="button" className="quiet" onClick={() => { setOpen(false); setName(""); }}>Cancel</button>
+        <button type="submit" className="primary" id="new-area-make" disabled={busy}>Make area</button>
+        <button type="button" className="quiet" onClick={() => { setOpen(false); setName(""); clear(); }}>Cancel</button>
       </span>
+      <Need need={need} at="new-area-name" />
     </form>
   );
 }

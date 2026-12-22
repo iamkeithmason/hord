@@ -6,6 +6,7 @@ import { useApp } from "@/lib/app";
 import { canGroup, groupProp } from "@/lib/model";
 import type { Collection, View } from "@/lib/types";
 import { Icon, viewIcon } from "./icons";
+import { Need, useNeed } from "./Need";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
@@ -20,6 +21,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
   const [groupBy, setGroupBy] = useState("");
   const [freeze, setFreeze] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { need, ask, clear, mark } = useNeed(); // HORD-140
   const groupable = col.schema.filter((p) => canGroup(p, kind));
   const dated = col.schema.filter((p) => p.type === "date");
   const date = dated.some((p) => p.key === dateBy) ? dateBy : dated[0]?.key ?? "";
@@ -37,12 +39,12 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
     setFreeze(!!cfg.freeze_title);
     setDateBy(cfg.date_by ?? "");
     setCoverBy(cfg.cover ?? "");
-    setBusy(false);
+    setBusy(false); clear();
   }, [open, view]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) return ask("view-name", "Give the view a name.");
     if (kind === "board" && !groupable.length) { toast("A board needs a status or select column. Add one first."); return; }
     if (kind === "calendar" && !date) { toast("A calendar needs a date column. Add one first."); return; }
     setBusy(true);
@@ -68,7 +70,8 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
         </div>
         <form className="sheet-body col-form" onSubmit={save}>
           <label className="field"><span className="k">Name</span>
-            <input id="view-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /></label>
+            <input id="view-name" value={name} maxLength={40} onChange={(e) => { setName(e.target.value); clear(); }} placeholder="e.g. This week" {...mark("view-name")} /></label>
+          <Need need={need} at="view-name" />
           <fieldset className="field"><legend className="k">Show as</legend>
             <div className="type-pick" role="radiogroup" aria-label="Show as">
               {(["table", "board", "calendar", "gallery"] as const).map((k) => (
@@ -99,7 +102,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
           {kind === "table" && <label className="check-field"><input type="checkbox" id="view-freeze" checked={freeze} onChange={(e) => setFreeze(e.target.checked)} />
             Keep the title column in place when the table swipes sideways</label>}
 
-          <div className="actions"><Button type="submit" id="view-save" disabled={busy || !name.trim()}>{view ? "Save view" : "Add view"}</Button></div>
+          <div className="actions"><Button type="submit" id="view-save" disabled={busy}>{view ? "Save view" : "Add view"}</Button></div>
           {view && <p className="w">Filter and order rows from the chips under the views; show or hide columns from Properties.</p>}
         </form>
       </SheetContent>
