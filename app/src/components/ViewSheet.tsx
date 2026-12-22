@@ -6,7 +6,7 @@ import { useApp } from "@/lib/app";
 import { canGroup, groupProp } from "@/lib/model";
 import type { Collection, View } from "@/lib/types";
 import { Icon, viewIcon } from "./icons";
-import { Need, useNeed } from "./Need";
+import { Need, refusal, useNeed } from "./Need";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
@@ -58,7 +58,7 @@ export function ViewSheet({ open, onOpenChange, col, view, onSaved }: {
       await onSaved(out.id);
       onOpenChange(false);
       toast(view ? `Saved ${out.name}.` : `Added ${out.name}.`);
-    } catch (err) { fail(err); setBusy(false); }
+    } catch (err) { fail(err); setBusy(false); const m = refusal(err); if (m) ask("view-name", m); }
   }
 
   return (

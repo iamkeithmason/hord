@@ -305,7 +305,9 @@ export default function App() {
           </SheetContent>
         </Sheet>
         {sheet && !panel && rowSheet}
-        <div id="toast" className={note?.error ? "toast err-toast" : "toast"} role={note?.error ? "alert" : "status"} hidden={!note}>
+        <div id="toast" className={note?.error ? "toast err-toast" : "toast"} role={note?.error ? "alert" : "status"} hidden={!note}
+          onMouseDown={(e) => e.preventDefault()}>
+          {note?.error && <Icon name="warning-circle" />}
           <span className="msg">{note?.text}</span>
           {note?.undo && <button type="button" id="toast-undo" onClick={undo}>Undo</button>}
           {note?.error && note.retry && <button type="button" id="toast-retry" onClick={retry}>Retry</button>}
