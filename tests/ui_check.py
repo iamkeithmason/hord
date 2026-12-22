@@ -466,6 +466,16 @@ FAKE = r"""
         recs.push(r); return out(r);
       });
     }
+    // HORD-67: the Kindle import. A book called "Known" is on the shelf; a highlight is new until it has been kept.
+    if (action === "kindle") {
+      const got = (window.__KINDLE__ ??= new Set());
+      return { books: b.books.map((k) => {
+        const refs = k.marks.map((m) => k.asin + m.loc + (m.text || m.note)), fresh = refs.filter((r) => !got.has(r));
+        const known = k.title.startsWith("Known") || got.has(k.asin);
+        if (!b.dry) { refs.forEach((r) => got.add(r)); got.add(k.asin); }
+        return { asin: k.asin, title: k.title, book: known ? { id: "x", title: "Known" } : null, made: !known, added: fresh.length, had: refs.length - fresh.length };
+      }) };
+    }
     if (action === "home" || action === "shelf") {
       const where = (p) => areas.find((a) => a.slug === p.area).name;
       // Mirrors excerpt() in supabase/functions/_shared/shelves.ts: list items kept apart with " · ", cut on a whole word.
@@ -1696,6 +1706,82 @@ def run():
                 page.locator(".agenda-day .card").first.click()
                 page.wait_for_url("**/r/*")
                 check(True, f"{label}: a row opens from the agenda")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-67: the Kindle reader, on a made-up notebook page shaped like Amazon's: two pages of books, one book over two
+        # pages of highlights, a note on its own, one highlight held back, a book that won't open, and tokens with odd characters.
+        def kbook(asin, title, author):
+            return f'<div id="{asin}" class="a-row kp-notebook-library-each-book"><img src="https://img.test/{asin}.jpg"><h2 class="kp-notebook-searchable">{title}</h2><p class="kp-notebook-searchable">By: {author}</p></div>'
+        def kmark(loc, text="", note="", head="Yellow highlight | Page: 1,012"):
+            return (f'<div class="a-row a-spacing-base"><input type="hidden" id="kp-annotation-location" value="{loc}"><span id="annotationHighlightHeader">{head}</span>'
+                    f'<div class="a-row"><span id="highlight">{text}</span></div><div><span id="note">{note}</span></div></div>')
+        asked = []
+        def notebook(route):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(route.request.url).query))
+            asked.append(q)
+            if q.get("library") == "list":
+                html = kbook("B03", "Third &amp; last", "C. Writer") + kbook("B04", "Shut book", "D. Writer") if q.get("token") == "ab+/c=" else ""
+            elif q.get("asin") == "B01":
+                html = (kmark(300, "A later line.") if q.get("token") == "n+1=" and q.get("contentLimitState") == "lim=" else
+                        kmark(120, "What is kept is loved.", "Yes.<br>Twice.") + kmark(150, "") + kmark(200, note="Only a note", head="Note | Page: xii")
+                        + '<input class="kp-notebook-annotations-next-page-start" value="n+1="><input class="kp-notebook-content-limit-state" value="lim=">')
+            elif q.get("asin") == "B03": html = "".join(kmark(n, f"Line {n} of the third.") for n in range(1, 251))
+            elif q.get("asin") == "B04": return route.fulfill(status=500, body="no")
+            elif q.get("asin"): html = ""
+            else: html = '<div id="kp-notebook-library">' + kbook("B01", "Known: a subtitle", "A. Writer") + kbook("B02", "No highlights", "B. Writer") + '</div><input class="kp-notebook-library-next-page-start" value="ab%2B%2Fc%3D">'
+            route.fulfill(status=200, content_type="text/html", body=f"<html><body>{html}</body></html>")
+        for w in (1280, 390):
+            label = f"{w} kindle"
+            asked.clear()
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500, accept_downloads=True)
+            ctx.add_init_script(fake_js())
+            ctx.route("https://read.amazon.co.uk/**", notebook)
+            page = ctx.new_page()
+            errors = []
+            ctx.on("weberror", lambda e: errors.append(str(e.error)))
+            page.goto(base + "/kindle")
+            page.wait_for_selector("#kindle-reader[href^='javascript:']")
+            check(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{label}: no sideways scroll")
+            page.screenshot(path=str(SHOTS / f"kindle-start-{w}.png"), full_page=True)
+            code = urllib.parse.unquote(page.get_attribute("#kindle-reader", "href")[len("javascript:"):]).replace("W=250", "W=5")
+            page.goto("https://read.amazon.co.uk/notebook")
+            page.evaluate("code => { (0, eval)(code); }", code)
+            page.wait_for_selector("#hord-reader-send", timeout=30000)
+            said = page.inner_text("#hord-reader-msg")
+            check("253 highlights from 2 books" in said and "1 book would not open" in said, f"{label}: the reader goes through every book ({said})")
+            check(sum(1 for q in asked if q.get("asin") == "B04") == 4, f"{label}: a book that won't open is tried four times, then passed over")
+            page.screenshot(path=str(SHOTS / f"kindle-reader-{w}.png"))
+            with page.expect_download() as dl: page.click("#hord-reader-file")
+            saved = json.loads(Path(dl.value.path()).read_text())
+            first = saved["books"][0]
+            check([m["loc"] for m in first["marks"]] == [120, 200, 300] and first["author"] == "A. Writer" and first["marks"][0] == {"loc": 120, "page": "1012", "colour": "Yellow",
+                  "text": "What is kept is loved.", "note": "Yes.\nTwice."} and first["marks"][1]["page"] == "xii" and saved["held"] == 1 and saved["failed"] == ["Shut book"],
+                  f"{label}: it reads words, notes, pages and places, over every page ({first})")
+            with ctx.expect_page() as pop: page.click("#hord-reader-send")
+            hord = pop.value
+            hord.wait_for_selector("#kindle-go")
+            summed = hord.inner_text("#kindle-sum")
+            check("253 new highlights from 2 books" in summed and "1 book will join" in summed, f"{label}: Hord says what would come in ({summed})")
+            check(all(c["dry"] for c in hord.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'kindle')")), f"{label}: nothing is written before Bring in")
+            check("Handed over" in page.inner_text("#hord-reader-msg"), f"{label}: the reader says it handed over")
+            check(hord.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{label}: the check has no sideways scroll")
+            hord.screenshot(path=str(SHOTS / f"kindle-check-{w}.png"), full_page=True)
+            hord.click("#kindle-go")
+            hord.wait_for_selector("#kindle-done")
+            check("253 highlights came in. 1 book joined" in hord.inner_text("#kindle-done"), f"{label}: Bring in says what it did ({hord.inner_text('#kindle-done')})")
+            sent = hord.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'kindle' && !c.dry).map((c) => c.books.reduce((n, b) => n + b.marks.length, 0))")
+            check(sum(sent) == 253 and max(sent) <= 200, f"{label}: a long book goes over several calls ({sent})")
+            # The file works too, a wrong file says so, and a message from anywhere but Amazon is ignored.
+            page.goto(base + "/kindle")
+            page.set_input_files("#kindle-file", files=[{"name": "x.json", "mimeType": "application/json", "buffer": b"{}"}])
+            page.wait_for_selector("#kindle-problem")
+            page.evaluate("d => window.postMessage(d, '*')", saved)
+            page.wait_for_timeout(200)
+            check(page.locator("#kindle-check").count() == 0, f"{label}: only Amazon's page may hand highlights over")
+            page.set_input_files("#kindle-file", files=[{"name": "kindle-highlights.json", "mimeType": "application/json", "buffer": json.dumps(saved).encode()}])
+            page.wait_for_selector("#kindle-go")
+            check("Amazon held back the words of 1 highlight" in page.inner_text("#kindle-check") and "Shut book" in page.inner_text("#kindle-check"), f"{label}: what's missing is said")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-70: the Gift wishlist clipper. A bookmarklet reads a shop page in the browser and opens a filled-in New row.

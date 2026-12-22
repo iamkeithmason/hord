@@ -7,7 +7,7 @@ import { A } from "@/lib/nav";
 import { Icon } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
 
-function Clipper({ id, name, code, where }: { id: string; name: string; code: string; where: string }) {
+export function Clipper({ id, name, code, where }: { id: string; name: string; code: string; where: string }) {
   const { toast } = useApp();
   const link = useRef<HTMLAnchorElement>(null);
   // React won't write a javascript: address itself, so the link gets it here.
@@ -52,6 +52,8 @@ export function ClipScreen() {
           <A href="/c/gift-wishlist">Gift wishlist</A>. Add who it's for, then keep it.</p>
         <Clipper id="clipper" name="Clip to Hord" code={clipperCode(location.origin, "gift-wishlist")} where="a shop's page" />
         <p className="w">Some shops hide their price from the page. Then the row comes without one: type it in before you keep it.</p>
+        <h2 className="list-h" id="clip-kindle">Kindle</h2>
+        <p>Highlights from every Kindle book come in together: <A href="/kindle">Kindle highlights</A>.</p>
       </main>
     </>
   );

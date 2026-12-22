@@ -11,6 +11,7 @@ import {
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
 import { addNote, listNotes, openNotes, replyNote, resolveNote } from "../_shared/notes.ts";
+import { importKindle } from "../_shared/kindle_import.ts";
 import { areaIndex } from "../_shared/areas.ts";
 import { answerShelf, createArea, home, setSummary, setTemplate, shelf } from "../_shared/home.ts";
 
@@ -90,6 +91,8 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     if (!/^https?:\/\//i.test(link)) throw new HordError("link_facts needs a web address.");
     return linkFacts(link);
   },
+  // HORD-67: Kindle highlights into Quotes, linked to Books; dry says what would come in.
+  kindle: async (b) => importKindle(b, APP),
   restore: async (b) => restoreBin(b.bin, APP),
   // HORD-122: the app's usage lines, in batches (names and ids only; cleaned in the store).
   usage: async (b) => logUsage("app", b.device, b.session, b.events),
