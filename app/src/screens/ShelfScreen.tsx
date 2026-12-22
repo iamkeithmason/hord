@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import type { Shelf } from "@/lib/types";
 import { TopBar } from "@/components/TopBar";
+import { EmptyWords } from "@/components/EmptyWords";
 import { ItemCard, ShelfHead } from "@/screens/Home";
 import { isMissing, Missing } from "@/screens/Missing";
 
@@ -23,7 +24,7 @@ export function ShelfScreen({ shelfKey }: { shelfKey: string }) {
       <main id="main" className="home shelf-all">
         <ShelfHead shelf={shelf} onAnswered={load} titled={false} />
         {shelf.items.length ? <ul className="shelf-grid">{shelf.items.map((it) => <li key={it.kind + it.id}><ItemCard item={it} dashed={shelf.kind === "suggested"} /></li>)}</ul>
-          : <p className="empty">Nothing on this shelf yet.</p>}
+          : <EmptyWords say="Nothing on this shelf yet" />}
       </main>
     </>
   );

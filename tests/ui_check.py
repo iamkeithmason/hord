@@ -562,6 +562,18 @@ AUDIT = r"""() => {
   return { overflow: document.documentElement.scrollWidth - innerWidth, small, red };
 }"""
 
+# HORD-131: the foil panel, once drawn: its height, how many tones it holds (a blank canvas has one), and hidden from readers.
+FOIL = r"""async () => {
+  const b = document.querySelector(".foil"); if (!b) return null;
+  const c = b.querySelector("canvas");
+  for (let i = 0; i < 100 && !c.classList.contains("lit"); i++) await new Promise((r) => setTimeout(r, 50));
+  const d = c.width ? c.getContext("2d").getImageData(0, 0, Math.min(200, c.width), Math.min(80, c.height)).data : [], tones = new Set();
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) { tones.add(d[i] >> 3 << 10 | d[i + 1] >> 3 << 5 | d[i + 2] >> 3); sum = (sum * 31 + d[i] * 7 + d[i + 1] * 3 + d[i + 2]) % 1000003; }
+  return { h: Math.round(b.getBoundingClientRect().height), w: Math.round(b.getBoundingClientRect().width), lit: c.classList.contains("lit"),
+    tones: tones.size, tint: b.dataset.tint, hidden: b.getAttribute("aria-hidden") === "true", sum };
+}"""
+
 # Icon alignment (Keith, 19 Dec: a table's stone sat low beside its serif title). Every square icon set beside text (in its own
 # button or link, or an icon button inside a heading) must centre on the middle of the text's capitals, read from the font's
 # own metrics, within 8% of the icon's size (1.5 px at least). Centring on the line box is not enough: Newsreader's capitals
@@ -1064,7 +1076,10 @@ def run():
                 hs = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('#parked .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#parked .item-card .tt')).fontSize)]")
                 check(hs[0] > hs[1], f"{label}: a shelf's heading outranks its cards' titles ({hs})")
                 rh = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('section.recent .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#recent .rc-t')).fontSize)]")
-                check(rh[0] >= rh[1], f"{label}: Recent's card titles sit no larger than its heading ({rh})")
+                # HORD-131 (Keith, 22 Dec: "I'd go with large words") replaces his 19 Dec rule that these sit level with the heading.
+                check(rh[1] > rh[0], f"{label}: Recent's titles are the picture on their cards, larger than its heading ({rh})")
+                cut = page.eval_on_selector_all("#recent .words", "els => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)")
+                check(not cut, f"{label}: no large word is cut off by its card {cut}")
                 if w < 900:
                     sb = page.evaluate("[getComputedStyle(document.querySelector('.home .searchbox input')).backgroundColor, (() => { const t = document.createElement('i'); t.style.background = 'var(--ground)'; document.body.append(t); const c = getComputedStyle(t).backgroundColor; t.remove(); return c; })(), getComputedStyle(document.querySelector('.home .searchbox'), '::before').backgroundImage]")
                     check(sb[0] != sb[1] and "gradient" in sb[2], f"{label}: the floating search stands apart from the ground, with a fade behind it ({sb[:2]})")
@@ -1285,6 +1300,10 @@ def run():
                     gw = page.eval_on_selector_all(".area.idx > .idx-col", "els => els.map((e) => Math.round(e.getBoundingClientRect().width))")
                     check(len(gw) == 2 and abs((gw[1] + 24) / (gw[0] + 24) - 2) < 0.05, f"{label}: the area sits on the 12-column grid, 4 and 8 (HORD-132: {gw})")
                 order = page.eval_on_selector_all(".area.idx section.panel", "els => els.map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().left)])")
+                foil = page.evaluate(FOIL)
+                check(foil and foil["lit"] and foil["h"] == 84 and foil["tones"] > 20 and foil["hidden"] and page.locator("h1 .title-tile.cut").count() == 1,
+                      f"{label}: the area opens on a band of its foil, and keeps its own gem (HORD-131: {foil})")
+                check(page.locator("#area-empty").count() == 0, f"{label}: an area with pages has no empty note")
                 first = sorted(order, key=lambda x: (x[2], x[1]))[0][0] if w >= 900 else sorted(order, key=lambda x: x[1])[0][0]
                 check(first == "Tables", f"{label}: tables lead the area, Activity after (HORD-129: {order})")
                 if scheme == "light":
@@ -1880,7 +1899,32 @@ def run():
         gal_schema = SCHEMA + [{"key": "photo", "name": "Photo", "type": "image"}]
         gal_views = VIEWS + [{"id": "v-gal", "name": "Gallery", "kind": "gallery", "position": 2, "config": {
             "cover": "photo", "filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
-        # HORD-124 (Keith, 21 Dec): a gallery on a table with no picture column draws text cards, the title at a reading size.
+        # HORD-124 (Keith, 21 Dec): a gallery on a table with no picture column draws text cards. HORD-131 (22 Dec): the words fill them.
+        for w in (1280, 390):
+            label = f"{w} foil"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light", has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            page.goto(base + "/r/" + PAGE1)
+            page.wait_for_selector("#page-title")
+            one = page.evaluate(FOIL)
+            check(one and one["lit"] and one["h"] == 144 and one["tones"] > 20 and one["hidden"], f"{label}: a page opens on its area's foil ({one})")
+            gap = page.evaluate("(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return [b('#page-icon').top >= b('.foil').bottom, b('#page-icon').right < b('#bar-more').left, Math.round(b('#page-title').top - b('.foil').bottom)]; })()")
+            check(gap[0] and gap[1] and gap[2] <= 70, f"{label}: the page's icon and tools share one row, and its title follows ({gap})")
+            page.click("#bar-more"); page.wait_for_selector("#bar-more-menu"); page.keyboard.press("Escape")
+            page.emulate_media(media="print")
+            check(page.locator(".foil").is_hidden(), f"{label}: the foil isn't printed")
+            page.emulate_media(media="screen")
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000002")
+            page.wait_for_selector("#page-title")
+            two = page.evaluate(FOIL)
+            check(two and two["tint"] == one["tint"] and two["sum"] != one["sum"], f"{label}: another page in the area shares its glass, lit differently")
+            page.goto(base + "/a/lurun")
+            page.wait_for_selector("#area-empty")
+            three = page.evaluate(FOIL)
+            check(three["tint"] != one["tint"] and "Room to begin" in page.locator("#area-empty").inner_text(), f"{label}: an empty area says so in large words, under its own foil")
+            audit(page, f"{label} empty area")
+            ctx.close()
         txt_views = VIEWS + [{"id": "v-txt", "name": "Cards", "kind": "gallery", "position": 2, "config": {"filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
         for w in (1280, 390):
             label = f"{w} text cards"
@@ -1892,7 +1936,7 @@ def run():
             page.wait_for_selector("#gallery.text-cards .gcard")
             fs = page.eval_on_selector("#gallery .gcard .t", "e => [getComputedStyle(e).fontSize, getComputedStyle(e).fontFamily]")
             xs = sorted({round(b["x"]) for b in page.eval_on_selector_all("#gallery .gcard", "(els) => els.map((e) => e.getBoundingClientRect().toJSON())")})
-            check(fs[0] == "19px" and "Newsreader" in fs[1] and page.locator("#gallery img.gpic").count() == 0, f"{label}: no picture column gives text cards at a reading size ({fs})")
+            check(float(fs[0][:-2]) >= 22 and "Newsreader" in fs[1] and page.locator("#gallery img.gpic").count() == 0, f"{label}: no picture column gives text cards, their words large ({fs})")
             check((len(xs) == 3) if w > 500 else (len(xs) == 1), f"{label}: text cards sit in {'three columns' if w > 500 else 'one column'} ({len(xs)})")
             check(page.locator("#gallery-no-cover").count() == 0, f"{label}: no nudge to add a picture")
             audit(page, label)

@@ -6,7 +6,7 @@ import ReactMarkdown from "react-markdown";
 import { mentionsToMarkdown } from "@/lib/mentions";
 import remarkGfm from "remark-gfm";
 import { api, noteRecent, SignedOut } from "@/lib/api";
-import { areaOf, useApp } from "@/lib/app";
+import { areaOf, useApp, useAreaSlugs } from "@/lib/app";
 import { lazy, Suspense } from "react";
 
 // The editor loads with the first page opened; until it's in, the page shows as it reads.
@@ -19,6 +19,8 @@ import type { Rec } from "@/lib/types";
 import { Icon, PageMark, PinnedIcon, Stone } from "@/components/icons";
 import { IconSheet } from "@/components/IconSheet";
 import { TopBar } from "@/components/TopBar";
+import { Foil } from "@/components/Foil";
+import { tintOf } from "@/components/Cuts";
 import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
 import { mdImg } from "@/components/Md";
@@ -79,6 +81,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const notes = useNotes(page.id, page.notes); // HORD-144
   const picture = useRef<(() => void) | null>(null), insert = useRef<((src: string, alt: string) => void) | null>(null);
   const area = areaOf(outline, page.area);
+  const tint = tintOf(useAreaSlugs(), area?.slug);
+  const [light] = useState(first.id ?? "new page"); // where the foil's light falls: kept while a new page gets its id
   const offline = !!(first as any).offline;
   // A page begun here and kept as "New page" (HORD-96) still shows an empty name box, so typing names it.
   const unnamed = !first.id && page.title === "New page";
@@ -174,6 +178,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
 
   return (
     <>
+      <Foil kind="cover" tint={tint} seed={light} />
       <TopBar trail={[
         ...(area ? [{ href: `/a/${area.slug}`, label: area.name, icon: area.icon }] : []),
         ...trail.map((t) => ({ href: `/r/${t.id}`, label: t.title, ...((t as any).icon ? { icon: (t as any).icon } : {}) })),
