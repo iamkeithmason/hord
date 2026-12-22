@@ -1358,7 +1358,7 @@ def run():
                     check(page.is_disabled("#image-add"), f"{label}: Add picture waits for an address")
                     page.fill("#image-url", "not a link")
                     check(page.is_disabled("#image-add"), f"{label}: Add picture needs a web address")
-                    page.fill("#image-url", base + "/icon-512.png")
+                    page.fill("#image-url", base + "/kept-lantern.png")  # gone from its site: Hord's copy stands in (HORD-134)
                     page.fill("#image-alt", "The hoard lantern")
                     page.wait_for_function("document.querySelector('#image-pop img.img-peek')?.complete")
                     check(page.get_attribute("#image-pop img.img-peek", "referrerpolicy") == "no-referrer", f"{label}: the form shows the picture before adding it")
@@ -1367,11 +1367,12 @@ def run():
                     page.wait_for_selector("#image-pop", state="detached")
                     page.wait_for_function("document.querySelector('#reading img.md-img[alt=\"The hoard lantern\"]')?.complete")
                     check(page.get_attribute("#reading img.md-img", "referrerpolicy") == "no-referrer", f"{label}: the page shows the picture, asked without a referrer")
+                    page.wait_for_function("(() => { const i = document.querySelector('#reading img.md-img'); return i.src.endsWith('/icon-192.png') && i.naturalWidth > 0; })()")
                     page.locator("#reading").blur()
                     page.wait_for_function("((window.__HORD_CALLS__.filter((c) => c.action === 'update' && 'body' in c).pop() || {}).body || '').includes('lantern')")
-                    pic = f"![The hoard lantern]({base}/icon-512.png)"
+                    pic = f"![The hoard lantern]({base}/kept-lantern.png)"
                     md = last_body()
-                    check(md.startswith("# Heading\n\n" + pic + "\n\n"), f"{label}: the picture goes in at the caret on its own line ({md[:80]!r})")
+                    check(md.startswith("# Heading\n\n" + pic + "\n\n"), f"{label}: the picture goes in at the caret on its own line, under its own address ({md[:80]!r})")
                     # HORD-85: @ links a page or row; / Show a table puts a table in place. The list keeps the caret in the text.
                     page.click("#reading table td:has-text('Framing')")
                     page.keyboard.press("Control+End")
