@@ -16,6 +16,7 @@ Hopper (github.com/iamkeithmason/hopper) keeps references with simple organisati
 | `supabase/functions/_shared/` | `model.ts`: validation, date words, filters and sorts (pure, tested). `store.ts`: every read and write. `auth.ts`: who may call. |
 | `supabase/functions/hord-mcp/` | MCP server for Claude: `list_areas`, `list_collections`, `fetch`, `query`, `search`, `create`, `create_page`, `update`, `move`. No delete. |
 | `supabase/functions/hord-api/` | Everything the app calls, plus the invoke-token-only Notion `import`. |
+| `app/src/lib/kindle.ts`, `_shared/kindle*.ts` | Kindle highlights in bulk (HORD-67): the reader bookmark run on Amazon's notebook page, the check at `/kindle`, and the import into Quotes and Books. |
 | `app/` | The app at hord-keith.vercel.app: React, Vite, Tailwind and shadcn/ui in Hord's own theme (`src/index.css`). A search-first home with pinned and recent; areas in a sidebar (laptop) or drawer (phone); table and board views; a record sheet that autosaves; pages read in Newsreader and edited as markdown. Vercel project root; Vercel builds it (`npm run build`, output `dist/`). |
 | `tests/` | `mcp_check.py` (live round trip on the scratch collection and scratch area), `auth_check.sh` (live refusals), `ui_check.py` (builds the app, then drives it against a fake API at 360, 390, 412 and 1280 px, light and dark). |
 | `docs/adr/` | Decisions that are hard to reverse. |
