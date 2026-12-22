@@ -995,6 +995,21 @@ button.hit:disabled { cursor: default; }
 @media (pointer: fine) { .td.ec > .cell-open { opacity: 0; } .td.ec > .cell-open:focus-visible { opacity: 1; } }
 @media (pointer: coarse) { .td.ec > .cell-open { width: var(--tap); } }
 @media (hover: hover) and (pointer: fine) { .tr.row:hover .td.ec > .cell-open { opacity: 1; } .td.ec > .cell-open:hover { color: var(--ink); background: var(--field); } }
+/* A cell with links (Keith, 22 Dec): the links open, and lie over the button that edits, so a press beside them edits.
+   The pencil keeps a clear place to press when a link fills the cell. */
+.td.ec.linked { position: relative; display: flex; align-items: center; }
+.td.ec.linked > button { position: absolute; inset: 0; justify-content: flex-end; padding: 0; color: var(--mute); }
+.td.ec.linked > button .ic { flex: none; margin: 0 var(--sp-4); }
+.td.ec.linked > .cv { position: relative; flex: 1; min-width: 0; margin-right: var(--sp-16); padding: 0 0 0 var(--sp-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body); line-height: var(--row); pointer-events: none; }
+.cell-link { padding: calc((var(--row) - 1.3em) / 2) 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--field-line); text-underline-offset: var(--sp-1); pointer-events: auto; }
+.cell-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-xs); }
+@media (hover: hover) and (pointer: fine) { .cell-link:hover { text-decoration-color: var(--ink); } }
+@media (pointer: fine) { .td.ec.linked > button .ic { opacity: 0; } .td.ec.linked > button:focus-visible .ic { opacity: 1; } }
+@media (pointer: coarse) { .td.ec.linked > .cv { margin-right: var(--tap); } .td.ec.linked > button .ic { margin: 0 calc((var(--tap) - 1em) / 2); } }
+@media (hover: hover) and (pointer: fine) { .tr.row:hover .td.ec.linked > button .ic { opacity: 1; } }
+.td.ec.linked.wrap { align-items: flex-start; }
+.td.ec.linked.wrap > .cv { padding-block: var(--sp-3); white-space: normal; overflow-wrap: anywhere; line-height: inherit; }
+.td.wrap .cell-link { padding: 0; }
 /* HORD-55: a wrapped column shows its text in full, every line, from the top of the row. */
 .td.wrap { white-space: normal; overflow-wrap: anywhere; align-self: stretch; }
 .td.ec.wrap > button { align-items: flex-start; }
