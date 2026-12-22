@@ -3238,6 +3238,18 @@ def run():
             check("The passage it was beside has changed." in txt and "isn't in it any more" in txt, f"{label}: a row's notes list under its text, a lost passage said plainly")
             audit(page, f"{label} row")
             if w == 390: page.screenshot(path=str(SHOTS / f"notes-row-{w}.png"))
+            # In a row the sheet is a modal dialog, so Note must sit inside it to take a press (Keith, 22 Dec, Android).
+            page.locator(".row-live .live-body").click()
+            page.keyboard.type("Ask the bakery first.")
+            page.keyboard.press("Shift+Home")
+            page.wait_for_selector("#note-start")
+            inside = page.evaluate("!!document.querySelector('#note-start').closest('[role=dialog]') || !document.querySelector('[role=dialog]')")
+            check(inside, f"{label}: in a row, Note sits where presses reach it")
+            if w < 500: page.tap("#note-start")
+            else: page.click("#note-start")
+            page.wait_for_selector('.row-live .notes-list .note-card[data-note="draft"] textarea')
+            check(True, f"{label}: in a row, Note opens a new note")
+            page.keyboard.press("Escape")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-68: delete moves a row, a page or a table to the bin, with Undo; the bin restores it.
