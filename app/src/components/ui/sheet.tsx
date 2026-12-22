@@ -42,11 +42,17 @@ export function SheetContent({
       </SheetPrimitive.Portal>
     );
   }
+  // HORD-139: the message at the foot (Undo, Retry, Dismiss) answers presses over a sheet and leaves the sheet open.
+  // On touch, Radix judges a press at its click, after the toast may have redrawn; a press on something no longer in
+  // the page can only have been the toast's own button.
+  const atToast = (e: Event) => { const t = e.target as Element | null; return !!t && (!t.isConnected || !!t.closest?.("#toast")); };
+  const outside = (e: Parameters<NonNullable<typeof onInteractOutside>>[0]) => { if (atToast(e)) e.preventDefault(); else onInteractOutside?.(e); };
+  const focusOut = (e: Parameters<NonNullable<typeof onFocusOutside>>[0]) => { if (atToast(e)) e.preventDefault(); else onFocusOutside?.(e); };
   return (
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay className={cn("scrim", overlayClassName)} />
       <SheetPrimitive.Content data-side={side} className={cn("sheet-panel", className)}
-        onInteractOutside={onInteractOutside} onFocusOutside={onFocusOutside} {...props}>
+        onInteractOutside={outside} onFocusOutside={focusOut} {...props}>
         {children}
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>

@@ -8,7 +8,7 @@ import { calcChoice, calcGroups, ROLLUP_SHOW } from "@/lib/calc";
 import type { Collection, PropDef, View } from "@/lib/types";
 import { Icon } from "./icons";
 import { IconSheet } from "./IconSheet";
-import { Need, useNeed } from "./Need";
+import { Need, refusal, useNeed } from "./Need";
 import { deleteColumn, typeIcon } from "./ColumnMenu";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
@@ -106,7 +106,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const canRetype = !!prop && TYPES.some((t) => t.type === prop.type);
   const optionList = () => options.split(/\n|,/).map((o) => o.trim()).filter(Boolean);
 
-  async function run(body: Record<string, unknown>, done?: string) {
+  async function run(body: Record<string, unknown>, done?: string, at?: string) {
     setBusy(true);
     try {
       const out = await api("column", { collection: col.slug, ...body });
@@ -115,8 +115,10 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
       onOpenChange(false);
       if (done) toast(done);
       return out;
-    } catch (e) { fail(e); setBusy(false); }
+    } catch (e) { fail(e); setBusy(false); if (at) askAbout(at, e); }
   }
+  // HORD-139: a refusal also shows beside the field that caused it, not only in the message at the foot.
+  const askAbout = (at: string, e: unknown) => { const m = refusal(e); if (m) ask(at, m); };
 
   function add(e: FormEvent) {
     e.preventDefault();
@@ -127,11 +129,11 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     const n = name.trim() || autoName(type);
     const at = mode.beside ? { beside: mode.beside, side: mode.side } : {};
     if (type === "relation") return void run({ op: "add", name: n, type, to, both, back_name: back.trim() || undefined, ...at },
-      both ? `Added ${n}, linked both ways with ${toName}.` : `Added ${n}.`);
-    if (type === "rollup") return void run({ op: "add", name: n, type, via, prop: rollProp, calc: rollCalc, ...at }, `Added ${n}.`);
-    if (type === "formula") return void run({ op: "add", name: n, type, formula, ...at, view: view.id }, `Added ${n}.`);
+      both ? `Added ${n}, linked both ways with ${toName}.` : `Added ${n}.`, "col-new-name");
+    if (type === "rollup") return void run({ op: "add", name: n, type, via, prop: rollProp, calc: rollCalc, ...at }, `Added ${n}.`, "col-new-name");
+    if (type === "formula") return void run({ op: "add", name: n, type, formula, ...at, view: view.id }, `Added ${n}.`, "col-formula");
     run({ op: "add", name: n, type, ...(WITH_OPTIONS.includes(type) ? { options: optionList() } : {}),
-      ...(mode.beside ? { beside: mode.beside, side: mode.side } : {}), view: view.id }, `Added ${n}.`);
+      ...(mode.beside ? { beside: mode.beside, side: mode.side } : {}), view: view.id }, `Added ${n}.`, "col-new-name");
   }
 
   function rename(e?: FormEvent) {
@@ -139,13 +141,13 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     if (!prop) return;
     const n = name.trim();
     if (!n || n === prop.name) return;
-    run({ op: "rename", key: prop.key, name: n }, `Renamed to ${n}.`);
+    run({ op: "rename", key: prop.key, name: n }, `Renamed to ${n}.`, "col-name-input");
   }
 
   async function retype(t: string) {
     if (!prop || t === prop.type) { setCheck(null); return; }
     setType(t);
-    const out = await run({ op: "retype", key: prop.key, type: t });
+    const out = await run({ op: "retype", key: prop.key, type: t }, undefined, "edit-type");
     if (out) setCheck({ type: t, keep: out.keep, lose: out.lose });
   }
 
@@ -171,7 +173,8 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
         {mode?.kind === "add" && (
           <form className="sheet-body col-form" onSubmit={add}>
             <label className="field"><span className="k">Name</span>
-              <input id="col-new-name" value={name} autoFocus maxLength={60} onChange={(e) => setName(e.target.value)} placeholder={`e.g. Due date, or leave it as ${autoName(type)}`} /></label>
+              <input id="col-new-name" value={name} autoFocus maxLength={60} {...mark("col-new-name")} onChange={(e) => { setName(e.target.value); clear(); }} placeholder={`e.g. Due date, or leave it as ${autoName(type)}`} /></label>
+            <Need need={need} at="col-new-name" />
             <fieldset className="field"><legend className="k">Type</legend>{typePicker(type, setType, "new-type", [...TYPES, ...LINK_TYPES])}</fieldset>
             {type === "relation" && <>
               <label className="field"><span className="k">Links to</span>
@@ -227,7 +230,8 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
           <div className="sheet-body col-form">
             <form onSubmit={rename}>
               <label className="field"><span className="k">Name</span>
-                <input id="col-name-input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={() => rename()} /></label>
+                <input id="col-name-input" value={name} maxLength={60} {...mark("col-name-input")} onChange={(e) => { setName(e.target.value); clear(); }} onBlur={() => rename()} /></label>
+              <Need need={need} at="col-name-input" />
             </form>
             {/* HORD-53: what the column means, kept on leaving the field. */}
             <label className="field"><span className="k">Description</span>
@@ -235,13 +239,14 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
                 onChange={(e) => setAbout(e.target.value)}
                 onBlur={() => { const t = about.trim(); if (t !== (prop.description ?? "")) run({ op: "describe", key: prop.key, description: t }, t ? `Described ${prop.name}.` : `Cleared ${prop.name}'s description.`); }} /></label>
             <fieldset className="field"><legend className="k">Type</legend>
-              {canRetype ? typePicker(check?.type ?? prop.type, retype, "edit-type") : <p className="w" id="col-auto">{AUTO[prop.type] ?? typeLabel(prop.type)}</p>}
+              {canRetype ? typePicker(check?.type ?? prop.type, (t) => { clear(); retype(t); }, "edit-type") : <p className="w" id="col-auto">{AUTO[prop.type] ?? typeLabel(prop.type)}</p>}
             </fieldset>
+            <Need need={need} at="edit-type" />
             {prop.type === "formula" && <>
               <FormulaField value={formula} onChange={(v) => { setFormula(v); clear(); }} columns={col.schema.filter((p) => p.key !== prop.key)} id="col-formula-edit"
                 need={need} mark={mark} />
               <div className="actions"><Button type="button" id="col-formula-save" disabled={busy || (!!formula.trim() && formula.trim() === (prop.formula ?? ""))}
-                onClick={() => formula.trim() ? run({ op: "formula", key: prop.key, formula }, `${prop.name} works from the new formula.`)
+                onClick={() => formula.trim() ? run({ op: "formula", key: prop.key, formula }, `${prop.name} works from the new formula.`, "col-formula-edit")
                   : ask("col-formula-edit", "The formula is empty. Write one, or press a column below to start.")}>Save formula</Button></div>
             </>}
             {prop.type === "rollup" && linked && (() => {

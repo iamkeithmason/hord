@@ -186,6 +186,8 @@ FAKE = r"""
     calls.push({ action, ...b });
     await new Promise((r) => setTimeout(r, 20));
     if (window.__HORD_FAIL__ === action) { window.__HORD_FAIL__ = null; throw new TypeError("Failed to fetch"); }
+    // HORD-139: a server refusal, in its own words, once.
+    if (window.__HORD_REFUSE__ && window.__HORD_REFUSE__[0] === action) { const m = window.__HORD_REFUSE__[1]; window.__HORD_REFUSE__ = null; throw new Error(m); }
     if (action === "collections") return [col, scratch];
     if (action === "collection") return { ...col, views, template };
     if (action === "outline") return outline();
@@ -1464,6 +1466,24 @@ def run():
             ph = page.evaluate("(() => { const i = document.querySelector('#table-name'); return [i.placeholder, getComputedStyle(i, '::placeholder').color, getComputedStyle(i).color]; })()")
             check(ph[0].startswith("e.g. ") and ph[1] != ph[2], f"{label}: the placeholder reads as a hint ({ph})")
             page.fill("#table-name", "Reading list")
+            # HORD-139: a refusal looks like one (amber, a warning mark, stays) and shows beside the field that caused it too.
+            page.evaluate("window.__HORD_REFUSE__ = ['create_collection', 'Work already has a table called Reading list. Pick another name.']")
+            page.click("#table-make")
+            page.wait_for_selector("#toast.err-toast[role=alert]")
+            page.wait_for_selector("#table-name-need")
+            look = page.evaluate("""(() => { const t = document.querySelector('#toast'), cs = getComputedStyle(t);
+              return { bg: cs.backgroundColor, ink: cs.color, mark: !!t.querySelector('.ic-box use[href*="warning-circle"]'),
+                       beside: document.querySelector('#table-name-need').textContent }; })()""")
+            check(look["mark"] and "Reading list" in look["beside"] and look["bg"] != "rgb(51, 42, 33)",
+                  f"{label}: a refusal is amber with a warning mark, and shows beside the name too ({look})")
+            audit(page, f"{label} refusal")
+            if w in (1280, 390):
+                page.screenshot(path=str(SHOTS / f"refusal-{w}-light.png"))
+                page.emulate_media(color_scheme="dark"); page.wait_for_timeout(100)
+                page.screenshot(path=str(SHOTS / f"refusal-{w}-dark.png"))
+                audit(page, f"{label} refusal dark")
+                page.emulate_media(color_scheme="light")
+            page.click("#toast-close")
             page.click('#new-table .shape-opt:has-text("Tasks")')
             audit(page, f"{label} sheet")
             if w == 1280: page.screenshot(path=str(SHOTS / f"new-table-{w}-light.png"))

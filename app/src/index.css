@@ -1501,3 +1501,14 @@ select:not([multiple]), .prop select, .chip-pop select, .td.ec select, .col-form
 .need .ic { color: var(--pill-amber-line); }
 .col-form .need { margin-top: calc(-1 * var(--sp-6)); }
 [aria-invalid="true"]:is(input, textarea, select) { background-color: var(--pill-amber); }
+
+/* HORD-139 (Keith, 21 Dec): a refusal must not look like a success. The error message sits on the amber tint with ink
+   text and a warning mark in the amber engraving tone (never red ink); it stays until dismissed. */
+.toast.err-toast { background: var(--pill-amber-fill); color: var(--ink); box-shadow: var(--shadow-lift); align-items: flex-start; }
+.toast.err-toast button { align-self: center; }
+/* Over a modal sheet the page stops taking presses; the message still does, and it is as wide as its words allow. */
+.toast { pointer-events: auto; width: max-content; }
+.toast svg { pointer-events: none; }
+.toast.err-toast > .ic-box { color: var(--pill-amber-line); }
+.toast.err-toast button { color: var(--ink); }
+.toast.err-toast button:focus-visible { outline-color: var(--ink); }

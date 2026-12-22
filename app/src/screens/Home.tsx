@@ -10,7 +10,7 @@ import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Rec, Shelf } from "@/lib/types";
 import { mentionsToPlain } from "@/lib/mentions";
 import { Icon, Stone } from "@/components/icons";
-import { Need, useNeed } from "@/components/Need";
+import { Need, refusal, useNeed } from "@/components/Need";
 
 // Each area's gem on its own earth tint, in the order areas were made, is the area's mark (Keith, 10 Dec). On a phone
 // the areas stack as a compact list, each row led by its gem, with its table and page counts (Keith, 10 Dec, 19:51).
@@ -368,7 +368,7 @@ function NewArea() {
       await refreshOutline();
       toast(`Made ${n}.`);
       go(`/a/${out.slug}`);
-    } catch (err) { fail(err); setBusy(false); }
+    } catch (err) { fail(err); setBusy(false); const m = refusal(err); if (m) ask("new-area-name", m); }
   }
   if (!open) return <button type="button" className="area-card new-area" id="new-area" onClick={() => setOpen(true)}><Icon name="plus" />New area</button>;
   return (

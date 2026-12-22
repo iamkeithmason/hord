@@ -8,7 +8,7 @@ import { useNav } from "@/lib/nav";
 import { convert, IMPORT_TYPES, parseCsv, planColumns, retype, tooManyOptions, type ImportColumn, type ImportType } from "@/lib/csv";
 import type { PropDef } from "@/lib/types";
 import { Icon } from "./icons";
-import { Need, useNeed } from "./Need";
+import { Need, refusal, useNeed } from "./Need";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
 
@@ -106,7 +106,7 @@ export function NewTableSheet({ open, onOpenChange, area }: { open: boolean; onO
       onOpenChange(false);
       toast(`Made ${n} in ${area.name}.`);
       go(`/c/${out.slug}`);
-    } catch (err) { fail(err); setBusy(false); }
+    } catch (err) { fail(err); setBusy(false); const m = refusal(err); if (m) ask("table-name", m); }
   }
 
   const label = !busy ? (shape === "csv" && csv ? `Make table with ${plural(csv.rows.length, "row")}` : "Make table")
