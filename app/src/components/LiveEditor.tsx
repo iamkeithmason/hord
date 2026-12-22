@@ -78,6 +78,10 @@ const CHIP = 44; // the chips' height, --tap
 // A phone's tap can blur the text, or drop the selection, before the tap lands: the chips linger this long after.
 const LINGER = 600;
 
+// While reading on a touch screen, one tap on a link follows it; once writing, a tap puts the caret there and Open follows
+// it. false goes back to a caret and Open every time.
+const TAP_OPENS = true;
+
 /** Where a chip stands: under the words. With no room there (the foot of the screen, a phone's keyboard) Open goes above
  *  them; Note stays at the foot, as the phone's own Copy and Paste bar sits above a selection. Out of sight with its words. */
 type Spot = { x: number; top: number; bottom: number };
@@ -192,6 +196,7 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
   const { go } = useNav();
   const keyHook = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const touched = useRef(false);
+  const readingTap = useRef(false); // the press now under way is a finger on a link, in text not being written in
   // Tables shown in place: which box holds which table.
   const [shown, setShown] = useState<{ el: HTMLElement; key: number; s: Shown }[]>([]);
   const nextKey = useRef(0);
@@ -234,10 +239,18 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
         return false;
       },
       handleDOMEvents: {
+        pointerdown: (view, e) => {
+          readingTap.current = TAP_OPENS && e.pointerType === "touch" && !view.hasFocus() && !!(e.target as HTMLElement).closest("a");
+          return false;
+        },
+        // Such a tap leaves the text unfocused, so the keyboard stays down.
+        mousedown: (_view, e) => { if (readingTap.current) e.preventDefault(); return readingTap.current; },
         // Cmd or Ctrl and click follows a link; a plain click puts the caret there.
         click: (_view, e) => {
+          const tapped = readingTap.current;
+          readingTap.current = false;
           const a = (e.target as HTMLElement).closest("a");
-          if (!a || !(e.metaKey || e.ctrlKey)) return false;
+          if (!a || !(tapped || e.metaKey || e.ctrlKey)) return false;
           open(a.getAttribute("href") ?? "", e);
           return true;
         },

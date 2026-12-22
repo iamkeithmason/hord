@@ -3348,8 +3348,18 @@ def run():
             web = f"{ed} a[href*='example.com']"
             page.locator(web).evaluate("(e) => e.scrollIntoView({ block: 'end' })")
             page.wait_for_selector("#link-open", state="detached")
+            # Reading, one tap follows the link and leaves the keyboard down; writing, a tap puts the caret there and offers Open.
+            tap(web)
+            page.wait_for_timeout(500)
+            check(len(opened) == 1 and opened[0].url.startswith("https://example.com/a/long/address"), f"{label}: one tap on a link opens it while reading ({[q.url for q in opened]})")
+            check(page.locator("#link-open").count() == 0 and not page.evaluate("document.activeElement.isContentEditable"), f"{label}: and the text isn't being written in")
+            opened.clear()
+            page.bring_to_front()
+            page.locator(f"{ed} p", has_text="Line 12").tap()
+            check(page.evaluate("document.activeElement.isContentEditable"), f"{label}: a tap on plain words starts writing")
             tap(web)
             page.wait_for_selector("#link-open")
+            check(not opened, f"{label}: while writing, a tap on a link doesn't leave")
             ok, at = beside("#link-open", web)
             check(ok, f"{label}: a tapped link at the foot of the screen shows Open where it can be seen ({at})")
             page.set_viewport_size({"width": 390, "height": 440})
