@@ -573,7 +573,12 @@ AUDIT = r"""() => {
     const [r, g, b] = m.map(Number);
     if (r - Math.max(g, b) > 40) red.push(el.textContent.trim().slice(0, 30));
   }
-  return { overflow: document.documentElement.scrollWidth - innerWidth, small, red };
+  // Anything drawn straight into the page over a modal sheet takes no presses (Keith, 22 Dec: Note, then the @ list, in an
+  // open row on a phone). A sheet under another sheet is meant to be dead, so sheets and their scrims are left out.
+  const dead = [...document.body.children].filter((el) => el.id !== "root" && !el.matches("[role=dialog], .scrim") && vis(el)
+    && !el.querySelector("[role=dialog]")).filter((el) => { const c = [...el.querySelectorAll("a, button, input, [role=menuitem]")];
+      return c.length && c.every((x) => getComputedStyle(x).pointerEvents === "none"); }).map((el) => el.id || el.className);
+  return { overflow: document.documentElement.scrollWidth - innerWidth, small, red, dead };
 }"""
 
 # HORD-131: the foil panel, once drawn: its height, how many tones it holds (a blank canvas has one), and hidden from readers.
@@ -687,6 +692,7 @@ def audit(page, label):
     check(a["overflow"] <= 0, f"{label}: no sideways scroll ({a['overflow']} px over)")
     check(not a["small"], f"{label}: tap targets 44 px on touch, 24 px with a mouse {a['small'][:5]}")
     check(not a["red"], f"{label}: no red text {a['red'][:3]}")
+    check(not a["dead"], f"{label}: whatever floats over the page takes presses {a['dead'][:3]}")
 
 def field_names(page):
     return page.eval_on_selector_all("main .gh h2", "els => els.map(e => e.textContent)")
@@ -3288,6 +3294,74 @@ def run():
                 check(cur() == "Board", f"{label}: a right-click on another tab opens that view and its menu")
                 page.keyboard.press("Escape")
                 page.wait_for_selector("#view-menu", state="detached")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # Keith (22 Dec, Android): links ignored taps on a phone, as Note had. The keyboard opens after the tap and the text
+        # scrolls to clear it, so Open and the @ list must go with their words, and in a row they must sit inside its sheet.
+        # The window shrinking stands in for the keyboard; the taps are real touches, at a point, on whatever is on top there.
+        for where in ("row", "page"):
+            label = f"390 links by touch, {where}"
+            ctx = browser.new_context(viewport={"width": 390, "height": 800}, color_scheme="light", device_scale_factor=2, has_touch=True, is_mobile=True)
+            ctx.add_init_script(fake_js())
+            ctx.route("https://example.com/**", lambda r: r.fulfill(body="ok"))
+            page = ctx.new_page()
+            errors, opened = [], []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("popup", lambda q: opened.append(q))
+            def tap(sel):
+                b = page.locator(sel).first.bounding_box()
+                page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+            def beside(sel, link):
+                c, l = page.locator(sel).first.bounding_box(), page.locator(link).first.bounding_box()
+                gap = max(c["y"] - (l["y"] + l["height"]), l["y"] - (c["y"] + c["height"]))
+                return c["y"] >= 0 and c["y"] + c["height"] <= page.viewport_size["height"] and gap <= 60, [round(c["y"]), round(l["y"]), page.viewport_size["height"]]
+            if where == "row":
+                page.goto(base + "/c/parked-actions")
+                page.locator(".tr.row a.tl", has_text="Chase the plumber").tap()
+                ed = ".row-live .live-body"
+            else:
+                page.goto(base + "/r/" + PAGE1)
+                ed = "#reading.live-body"
+            page.wait_for_selector(ed)
+            page.locator(ed).tap(position={"x": 20, "y": 10})
+            page.keyboard.press("Control+End")
+            for i in range(14):
+                page.keyboard.press("Enter")
+                page.keyboard.type(f"Line {i}")
+            page.keyboard.press("Enter")
+            page.keyboard.type("See https://example.com/a/long/address now")
+            page.keyboard.press("Enter")
+            page.keyboard.type("@bakery")
+            page.wait_for_selector("#assist .assist-item")
+            page.set_viewport_size({"width": 390, "height": 440})
+            page.evaluate("getSelection().focusNode.parentElement.scrollIntoView({ block: 'center' })")
+            page.wait_for_timeout(200)
+            box = page.locator("#assist").bounding_box()
+            check(box["y"] >= 0 and box["y"] + box["height"] <= 440, f"{label}: the @ list stays above the keyboard ({box})")
+            audit(page, f"{label} @ list")
+            title = page.locator("#assist .assist-item .lbl").first.inner_text()
+            tap("#assist .assist-item")
+            page.wait_for_selector(f"{ed} a:has-text('{title}')")
+            check(True, f"{label}: a tapped @ item goes into the text")
+            page.evaluate("document.activeElement.blur()")
+            page.set_viewport_size({"width": 390, "height": 800})
+            web = f"{ed} a[href*='example.com']"
+            page.locator(web).evaluate("(e) => e.scrollIntoView({ block: 'end' })")
+            page.wait_for_selector("#link-open", state="detached")
+            tap(web)
+            page.wait_for_selector("#link-open")
+            ok, at = beside("#link-open", web)
+            check(ok, f"{label}: a tapped link at the foot of the screen shows Open where it can be seen ({at})")
+            page.set_viewport_size({"width": 390, "height": 440})
+            page.locator(web).evaluate("(e) => e.scrollIntoView({ block: 'center' })")
+            page.wait_for_timeout(200)
+            ok, at = beside("#link-open", web)
+            check(ok, f"{label}: Open follows its link when the keyboard opens ({at})")
+            audit(page, f"{label} Open")
+            page.screenshot(path=str(SHOTS / f"link-open-{where}-390.png"))
+            tap("#link-open")
+            page.wait_for_timeout(500)
+            check(len(opened) == 1 and opened[0].url.startswith("https://example.com/a/long/address"), f"{label}: a tap on Open opens the link ({[q.url for q in opened]})")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-144: review notes. On a wide screen each thread stands in the margin level with its passage; narrower, and in
