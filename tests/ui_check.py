@@ -295,11 +295,15 @@ FAKE = r"""
         return { column: def };
       }
       if (b.op === "add") {
+        // HORD-146: a taken name is numbered, and the reply says so.
+        let name = b.name, said; for (let i = 2; schema.some((x) => x.name.toLowerCase() === name.toLowerCase()); i++) name = `${b.name} ${i}`;
+        if (name !== b.name) said = `There was already a column called ${b.name}, so this one is ${name}.`;
+        b = { ...b, name };
         const def = { key: b.name.toLowerCase().replace(/[^a-z0-9]+/g, "_"), name: b.name, type: b.type, ...(b.options ? { options: b.options.map((o) => ({ name: o })) } : {}) };
         const at = b.beside ? schema.findIndex((x) => x.key === b.beside) : -1;
         schema.splice(at < 0 ? schema.length : b.side === "left" ? at : at + 1, 0, def);
         for (const v of views) if (v.config.columns) { const i = v.config.columns.indexOf(b.beside); v.config.columns.splice(i < 0 ? v.config.columns.length : b.side === "left" ? i : i + 1, 0, def.key); }
-        return { column: def };
+        return { ...(said ? { said } : {}), column: def };
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
       if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name }); return { column: p, option: b.name }; }
@@ -465,6 +469,16 @@ FAKE = r"""
           created_at: "%(today)sT12:00:00Z", updated_at: "%(today)sT12:00:00Z", props };
         recs.push(r); return out(r);
       });
+    }
+    // HORD-67: the Kindle import. A book called "Known" is on the shelf; a highlight is new until it has been kept.
+    if (action === "kindle") {
+      const got = (window.__KINDLE__ ??= new Set());
+      return { books: b.books.map((k) => {
+        const refs = k.marks.map((m) => k.asin + m.loc + (m.text || m.note)), fresh = refs.filter((r) => !got.has(r));
+        const known = k.title.startsWith("Known") || got.has(k.asin);
+        if (!b.dry) { refs.forEach((r) => got.add(r)); got.add(k.asin); }
+        return { asin: k.asin, title: k.title, book: known ? { id: "x", title: "Known" } : null, made: !known, added: fresh.length, had: refs.length - fresh.length };
+      }) };
     }
     if (action === "home" || action === "shelf") {
       const where = (p) => areas.find((a) => a.slug === p.area).name;
@@ -1720,6 +1734,82 @@ def run():
                 check(True, f"{label}: a row opens from the agenda")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-67: the Kindle reader, on a made-up notebook page shaped like Amazon's: two pages of books, one book over two
+        # pages of highlights, a note on its own, one highlight held back, a book that won't open, and tokens with odd characters.
+        def kbook(asin, title, author):
+            return f'<div id="{asin}" class="a-row kp-notebook-library-each-book"><img src="https://img.test/{asin}.jpg"><h2 class="kp-notebook-searchable">{title}</h2><p class="kp-notebook-searchable">By: {author}</p></div>'
+        def kmark(loc, text="", note="", head="Yellow highlight | Page: 1,012"):
+            return (f'<div class="a-row a-spacing-base"><input type="hidden" id="kp-annotation-location" value="{loc}"><span id="annotationHighlightHeader">{head}</span>'
+                    f'<div class="a-row"><span id="highlight">{text}</span></div><div><span id="note">{note}</span></div></div>')
+        asked = []
+        def notebook(route):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(route.request.url).query))
+            asked.append(q)
+            if q.get("library") == "list":
+                html = kbook("B03", "Third &amp; last", "C. Writer") + kbook("B04", "Shut book", "D. Writer") if q.get("token") == "ab+/c=" else ""
+            elif q.get("asin") == "B01":
+                html = (kmark(300, "A later line.") if q.get("token") == "n+1=" and q.get("contentLimitState") == "lim=" else
+                        kmark(120, "What is kept is loved.", "Yes.<br>Twice.") + kmark(150, "") + kmark(200, note="Only a note", head="Note | Page: xii")
+                        + '<input class="kp-notebook-annotations-next-page-start" value="n+1="><input class="kp-notebook-content-limit-state" value="lim=">')
+            elif q.get("asin") == "B03": html = "".join(kmark(n, f"Line {n} of the third.") for n in range(1, 251))
+            elif q.get("asin") == "B04": return route.fulfill(status=500, body="no")
+            elif q.get("asin"): html = ""
+            else: html = '<div id="kp-notebook-library">' + kbook("B01", "Known: a subtitle", "A. Writer") + kbook("B02", "No highlights", "B. Writer") + '</div><input class="kp-notebook-library-next-page-start" value="ab%2B%2Fc%3D">'
+            route.fulfill(status=200, content_type="text/html", body=f"<html><body>{html}</body></html>")
+        for w in (1280, 390):
+            label = f"{w} kindle"
+            asked.clear()
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500, accept_downloads=True)
+            ctx.add_init_script(fake_js())
+            ctx.route("https://read.amazon.co.uk/**", notebook)
+            page = ctx.new_page()
+            errors = []
+            ctx.on("weberror", lambda e: errors.append(str(e.error)))
+            page.goto(base + "/kindle")
+            page.wait_for_selector("#kindle-reader[href^='javascript:']")
+            check(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{label}: no sideways scroll")
+            page.screenshot(path=str(SHOTS / f"kindle-start-{w}.png"), full_page=True)
+            code = urllib.parse.unquote(page.get_attribute("#kindle-reader", "href")[len("javascript:"):]).replace("W=250", "W=5")
+            page.goto("https://read.amazon.co.uk/notebook")
+            page.evaluate("code => { (0, eval)(code); }", code)
+            page.wait_for_selector("#hord-reader-send", timeout=30000)
+            said = page.inner_text("#hord-reader-msg")
+            check("253 highlights from 2 books" in said and "1 book would not open" in said, f"{label}: the reader goes through every book ({said})")
+            check(sum(1 for q in asked if q.get("asin") == "B04") == 4, f"{label}: a book that won't open is tried four times, then passed over")
+            page.screenshot(path=str(SHOTS / f"kindle-reader-{w}.png"))
+            with page.expect_download() as dl: page.click("#hord-reader-file")
+            saved = json.loads(Path(dl.value.path()).read_text())
+            first = saved["books"][0]
+            check([m["loc"] for m in first["marks"]] == [120, 200, 300] and first["author"] == "A. Writer" and first["marks"][0] == {"loc": 120, "page": "1012", "colour": "Yellow",
+                  "text": "What is kept is loved.", "note": "Yes.\nTwice."} and first["marks"][1]["page"] == "xii" and saved["held"] == 1 and saved["failed"] == ["Shut book"],
+                  f"{label}: it reads words, notes, pages and places, over every page ({first})")
+            with ctx.expect_page() as pop: page.click("#hord-reader-send")
+            hord = pop.value
+            hord.wait_for_selector("#kindle-go")
+            summed = hord.inner_text("#kindle-sum")
+            check("253 new highlights from 2 books" in summed and "1 book will join" in summed, f"{label}: Hord says what would come in ({summed})")
+            check(all(c["dry"] for c in hord.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'kindle')")), f"{label}: nothing is written before Bring in")
+            check("Handed over" in page.inner_text("#hord-reader-msg"), f"{label}: the reader says it handed over")
+            check(hord.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"{label}: the check has no sideways scroll")
+            hord.screenshot(path=str(SHOTS / f"kindle-check-{w}.png"), full_page=True)
+            hord.click("#kindle-go")
+            hord.wait_for_selector("#kindle-done")
+            check("253 highlights came in. 1 book joined" in hord.inner_text("#kindle-done"), f"{label}: Bring in says what it did ({hord.inner_text('#kindle-done')})")
+            sent = hord.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'kindle' && !c.dry).map((c) => c.books.reduce((n, b) => n + b.marks.length, 0))")
+            check(sum(sent) == 253 and max(sent) <= 200, f"{label}: a long book goes over several calls ({sent})")
+            # The file works too, a wrong file says so, and a message from anywhere but Amazon is ignored.
+            page.goto(base + "/kindle")
+            page.set_input_files("#kindle-file", files=[{"name": "x.json", "mimeType": "application/json", "buffer": b"{}"}])
+            page.wait_for_selector("#kindle-problem")
+            page.evaluate("d => window.postMessage(d, '*')", saved)
+            page.wait_for_timeout(200)
+            check(page.locator("#kindle-check").count() == 0, f"{label}: only Amazon's page may hand highlights over")
+            page.set_input_files("#kindle-file", files=[{"name": "kindle-highlights.json", "mimeType": "application/json", "buffer": json.dumps(saved).encode()}])
+            page.wait_for_selector("#kindle-go")
+            check("Amazon held back the words of 1 highlight" in page.inner_text("#kindle-check") and "Shut book" in page.inner_text("#kindle-check"), f"{label}: what's missing is said")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-70: the Gift wishlist clipper. A bookmarklet reads a shop page in the browser and opens a filled-in New row.
         shop_ld = """<html><head><title>Lantern | Shop</title><link rel="canonical" href="https://shop.test/p/lantern">
           <meta property="og:title" content="Not this name"><meta property="og:image" content="https://shop.test/og.jpg">
@@ -2628,10 +2718,17 @@ def run():
             page.select_option("#col-rel-to", "parked-actions")
             check(page.locator("#col-rel-to-need").count() == 0, f"{label}: the line goes once the field changes")
             check(page.is_checked("#col-rel-both"), f"{label}: a new relation shows both ways unless untucked")
+            box = page.eval_on_selector("#col-rel-both", "e => { const r = e.getBoundingClientRect(), t = e.nextElementSibling.getBoundingClientRect(); return { w: r.width, gap: t.left - r.right, accent: getComputedStyle(e).accentColor, ink: getComputedStyle(document.body).color }; }")
+            check(box["w"] < 24 and 0 <= box["gap"] < 24 and box["accent"] == box["ink"], f"{label}: the both-ways tickbox is ink, text-sized, its label beside it (HORD-142, {box})")
             check(page.input_value("#col-rel-back") == "Blocked by of", f"{label}: the other side's name starts as a real value ({page.input_value('#col-rel-back')!r})")
             page.fill("#col-rel-back", "Blocks")
             page.click("#col-add")
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'add' && c.type === 'relation')")
+            # HORD-142: the sheet stays open after a column is added, cleared, with Name ready for the next one.
+            page.wait_for_function("document.activeElement?.id === 'col-new-name' && document.activeElement.value === ''")
+            check(page.is_checked('#column input[value="text"]'), f"{label}: after Add the sheet stays open, cleared, Name focused")
+            page.click("#col-done")
+            page.wait_for_selector("#column", state="hidden")
             sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'add' && c.type === 'relation').pop()")
             check(sent.get("to") == "parked-actions" and sent.get("both") is True and sent.get("back_name") == "Blocks", f"{label}: the relation asks for both ways ({sent})")
             page.wait_for_selector('button[data-cell="Blocked by for Chase the plumber for a date"]')
@@ -2670,6 +2767,7 @@ def run():
             page.select_option("#col-roll-calc", "earliest")
             page.click("#col-add")
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'add' && c.type === 'rollup')")
+            page.click("#col-done")
             sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'add' && c.type === 'rollup').pop()")
             check(sent.get("via") == "blocked_by" and sent.get("prop") == "due" and sent.get("calc") == "earliest", f"{label}: the rollup asks for its relation, column and calculation ({sent})")
             page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('Chase the plumber') && r.textContent.includes('16 Nov 2026'))")
@@ -2684,6 +2782,7 @@ def run():
             page.locator("#col-formula").type(' + "!"')
             page.click("#col-add")
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'add' && c.type === 'formula')")
+            page.click("#col-done")
             sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'add' && c.type === 'formula').pop()")
             check(sent.get("formula") == 'prop("Project") + "!"', f"{label}: the formula goes as written, the column dropped in ({sent})")
             page.wait_for_function("[...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('Chase the plumber') && r.textContent.includes('Home & family!'))")
@@ -3738,6 +3837,14 @@ def run():
             page.click("#col-add")
             page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Select')")
             check("Select" in heads(), f"{label}: an unnamed select is called Select")
+            # HORD-146: a name that's taken is numbered by the server, and the toast says so. The sheet stayed open (HORD-142).
+            page.wait_for_function("document.activeElement?.id === 'col-new-name' && !document.activeElement.value")
+            page.fill("#col-new-name", "select")
+            page.click("#col-add")
+            page.wait_for_selector("#toast:has-text('There was already a column called select, so this one is select 2.')")
+            check("select 2" in heads(), f"{label}: a taken name is numbered and Hord says so (HORD-146)")
+            page.click("#col-done")
+            page.wait_for_selector("#column", state="hidden")
             # Insert right of Project: a new select column lands beside it.
             page.click('.th button[aria-label="Project, column options"]')
             page.click("#col-right")
@@ -3749,6 +3856,8 @@ def run():
             if w == 1280: page.screenshot(path=str(SHOTS / f"column-new-{w}-light.png"))
             page.click("#col-add")
             page.wait_for_function("[...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Size')")
+            page.click("#col-done")
+            page.wait_for_selector("#column", state="hidden")
             check(heads()[:3] == ["Action", "Project", "Size"], f"{label}: insert right puts the column beside Project ({heads()[:3]})")
             added = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'column' && c.op === 'add').pop()")
             check(added.get("options") == ["Small", "Large"] and added.get("type") == "select", f"{label}: a select column sends its options")
@@ -3758,6 +3867,7 @@ def run():
             page.wait_for_function("![...document.querySelectorAll('.th .colh .lbl')].some((e) => e.textContent === 'Size')")
             check("Size" not in heads(), f"{label}: a column hides in this view")
             page.click("#col-plus")
+            page.click('#column .col-hidden summary')  # HORD-142: hidden columns fold under one line
             page.wait_for_selector('#column [aria-label="Hidden in this view"] button:has-text("Size")')
             check(True, f"{label}: + lists the hidden columns")
             page.click('#column [aria-label="Hidden in this view"] button:has-text("Size")')

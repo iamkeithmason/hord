@@ -32,6 +32,10 @@
       "destination": "/"
     },
     {
+      "source": "/kindle",
+      "destination": "/"
+    },
+    {
       "source": "/bin",
       "destination": "/"
     },

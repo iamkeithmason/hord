@@ -6,7 +6,7 @@ export type ImportType = "text" | "number" | "date" | "select" | "multi_select" 
 export const IMPORT_TYPES: { type: ImportType; label: string }[] = [
   { type: "text", label: "Text" }, { type: "number", label: "Number" }, { type: "date", label: "Date" },
   { type: "select", label: "Select" }, { type: "multi_select", label: "Tags" }, { type: "checkbox", label: "Tickbox" },
-  { type: "url", label: "Link" }, { type: "skip", label: "Leave out" },
+  { type: "url", label: "Web link" }, { type: "skip", label: "Leave out" },
 ];
 const MAX_OPTIONS = 50; // the server's limit for a select or tags column
 
