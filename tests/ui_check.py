@@ -511,6 +511,8 @@ FAKE = r"""
       return { area: b.area, summary: summaries[b.area] ?? "", activity, recent: pages.filter((p) => p.area === b.area)
         .map((p) => ({ id: p.id, title: p.title, kind: "page", icon: p.icon ?? null, where: null, updated_at: p.updated_at })) };
     }
+    // HORD-134: Hord's copy of a picture whose own address fails; only addresses named kept-… have one here.
+    if (action === "picture_copy") return { url: /\/kept-/.test(b.src) ? "/icon-192.png" : null };
     throw new Error("Unknown action " + action);
   } };
 })();
@@ -1356,7 +1358,7 @@ def run():
                     check(page.is_disabled("#image-add"), f"{label}: Add picture waits for an address")
                     page.fill("#image-url", "not a link")
                     check(page.is_disabled("#image-add"), f"{label}: Add picture needs a web address")
-                    page.fill("#image-url", base + "/icon-512.png")
+                    page.fill("#image-url", base + "/kept-lantern.png")  # gone from its site: Hord's copy stands in (HORD-134)
                     page.fill("#image-alt", "The hoard lantern")
                     page.wait_for_function("document.querySelector('#image-pop img.img-peek')?.complete")
                     check(page.get_attribute("#image-pop img.img-peek", "referrerpolicy") == "no-referrer", f"{label}: the form shows the picture before adding it")
@@ -1365,11 +1367,12 @@ def run():
                     page.wait_for_selector("#image-pop", state="detached")
                     page.wait_for_function("document.querySelector('#reading img.md-img[alt=\"The hoard lantern\"]')?.complete")
                     check(page.get_attribute("#reading img.md-img", "referrerpolicy") == "no-referrer", f"{label}: the page shows the picture, asked without a referrer")
+                    page.wait_for_function("(() => { const i = document.querySelector('#reading img.md-img'); return i.src.endsWith('/icon-192.png') && i.naturalWidth > 0; })()")
                     page.locator("#reading").blur()
                     page.wait_for_function("((window.__HORD_CALLS__.filter((c) => c.action === 'update' && 'body' in c).pop() || {}).body || '').includes('lantern')")
-                    pic = f"![The hoard lantern]({base}/icon-512.png)"
+                    pic = f"![The hoard lantern]({base}/kept-lantern.png)"
                     md = last_body()
-                    check(md.startswith("# Heading\n\n" + pic + "\n\n"), f"{label}: the picture goes in at the caret on its own line ({md[:80]!r})")
+                    check(md.startswith("# Heading\n\n" + pic + "\n\n"), f"{label}: the picture goes in at the caret on its own line, under its own address ({md[:80]!r})")
                     # HORD-85: @ links a page or row; / Show a table puts a table in place. The list keeps the caret in the text.
                     page.click("#reading table td:has-text('Framing')")
                     page.keyboard.press("Control+End")
@@ -1872,7 +1875,8 @@ def run():
             check(page.locator("#sheet").count() == 0, f"{label}: a scan with no text says so and opens nothing")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
-        # HORD-22: a gallery view. Rows as masonry cards led by the picture their image column links to; Hord keeps only links.
+        # HORD-22: a gallery view. Rows as masonry cards led by the picture their image column links to. HORD-134: when the
+        # link fails, Hord's copy shows; with no copy, a quiet mark.
         gal_schema = SCHEMA + [{"key": "photo", "name": "Photo", "type": "image"}]
         gal_views = VIEWS + [{"id": "v-gal", "name": "Gallery", "kind": "gallery", "position": 2, "config": {
             "cover": "photo", "filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
@@ -1894,7 +1898,7 @@ def run():
             audit(page, label)
             page.screenshot(path=str(SHOTS / f"text-cards-{w}-light.png"), full_page=True)
             ctx.close()
-        pics = {0: {"photo": base + "/icon-512.png", "pomodoros": 3}, 1: {"photo": base + "/apple-touch-icon.png"}, 2: {"photo": base + "/missing-picture.png"}}
+        pics = {0: {"photo": base + "/icon-512.png", "pomodoros": 3}, 1: {"photo": base + "/apple-touch-icon.png"}, 2: {"photo": base + "/missing-picture.png"}, 3: {"photo": base + "/kept-picture.png"}}
         for w in (1280, 390):
             label = f"{w} gallery"
             ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
@@ -1908,7 +1912,10 @@ def run():
             page.wait_for_function("[...document.querySelectorAll('#gallery img.gpic')].every((i) => i.complete) && document.querySelectorAll('#gallery .pic-broken').length === 1")
             n = page.locator("#gallery .gcard").count()
             check(n == 10, f"{label}: every open row is a card ({n})")
-            check(page.locator("#gallery img.gpic").count() == 2, f"{label}: cards with a picture's link show it")
+            check(page.locator("#gallery img.gpic").count() == 3, f"{label}: cards with a picture's link show it")
+            page.wait_for_function("[...document.querySelectorAll('#gallery img.gpic')].some((i) => i.src.endsWith('/icon-192.png') && i.naturalWidth > 0)")
+            asked = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'picture_copy').map((c) => c.src.split('/').pop()).sort()")
+            check(asked == ["kept-picture.png", "missing-picture.png"], f"{label}: a copy is asked for only when a link fails ({asked})")
             check(page.locator("#gallery .pic-broken").count() == 1, f"{label}: a link that won't load shows a quiet mark")
             check(page.get_attribute("#gallery img.gpic >> nth=0", "referrerpolicy") == "no-referrer", f"{label}: pictures load without a referrer")
             first = page.locator("#gallery .gcard", has_text="Sketch the lantern bracket")

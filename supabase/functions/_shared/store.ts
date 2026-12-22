@@ -7,6 +7,7 @@ import {
 } from "./model.ts";
 import { evalFormula, parseFormula, type Value } from "./formula.ts";
 import { imageForLink, linkAndImageKeys } from "./linkimage.ts";
+import { ALL_PICTURES_BYTES, fetchPicture, keepFile, pictureAddress, pictureId, picturesIn, signedFile } from "./pictures.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 export const APP_URL = Deno.env.get("HORD_APP_URL") ?? "https://hord-keith.vercel.app";
@@ -429,6 +430,7 @@ export async function createRecords(c: Collection, items: any[], who: Actor) {
     await logEvent(who, "create", r.id, c.id);
     await syncBack(c, r.id, {}, x.props);
     fillImageLater(c, r.id, x.props, who);
+    copyPicturesLater(x.body, x.props, c.schema);
     out.push(recordOut((await withLinks([r], c))[0], c));
   }
   return out;
@@ -461,6 +463,9 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
     fields: [...Object.keys(props), ...(patch?.title !== undefined ? ["title"] : []), ...(patch?.body !== undefined || editing ? ["body"] : [])],
     ...(Object.keys(before).length ? { before } : {}),
   });
+  // Pictures are looked at again only when the text or an image column changed.
+  const newText = body !== record.body;
+  if (newText || c?.schema.some((p) => p.type === "image" && props[p.key])) copyPicturesLater(newText ? body : "", props, c?.schema);
   if (!c) return recordOut(r, c);
   await syncBack(c, r.id, record.props ?? {}, props);
   const lk = linkAndImageKeys(c.schema)?.link; // only a new or changed link sends for a picture, not every edit
@@ -469,8 +474,8 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
 }
 
 // A row given a link and no picture gets the shop page's picture (16 Dec 2026), after the answer has gone, so
-// adding a row stays quick and a bookmarklet or clipper only needs to send the link. Only the image's address is
-// kept. A picture someone set is never replaced. Logged as image_fill, outside the MCP write cap and Recent.
+// adding a row stays quick and a bookmarklet or clipper only needs to send the link. The row keeps the image's
+// address, and Hord a copy of the file (HORD-134). A picture someone set is never replaced. Logged as image_fill, outside the MCP write cap and Recent.
 async function fillOne(c: Collection, id: string, who: Actor, overwrite = false) {
   const keys = linkAndImageKeys(c.schema);
   if (!keys) return null;
@@ -482,6 +487,7 @@ async function fillOne(c: Collection, id: string, who: Actor, overwrite = false)
     const done = await sql`update hord.records set props = props || ${sql.json({ [keys.image]: found.image })}
       where id = ${id} and (props->>${keys.image} is null or ${overwrite}) and props->>${keys.link} = ${String(link)} returning id`;
     if (done.length) await logEvent(who, "image_fill", id, c.id, { link, image: found.image });
+    if (done.length) await copyPictures([found.image]).catch(() => null); // the picture is filled whether or not a copy is kept
   }
   return { id, title: row.title as string, link: String(link), ...found };
 }
@@ -489,9 +495,71 @@ async function fillOne(c: Collection, id: string, who: Actor, overwrite = false)
 function fillImageLater(c: Collection, id: string, props: Record<string, unknown>, who: Actor) {
   const keys = linkAndImageKeys(c.schema);
   if (!keys || !props[keys.link] || props[keys.image]) return;
-  const job = fillOne(c, id, who).catch(() => null);
+  later(fillOne(c, id, who));
+}
+
+// Work that carries on after the answer has gone.
+function later(job: Promise<unknown>) {
+  const quiet = job.catch((e) => { console.error(String(e).slice(0, 300)); return null; });
   const rt = (globalThis as any).EdgeRuntime;
-  if (rt?.waitUntil) rt.waitUntil(job);
+  if (rt?.waitUntil) rt.waitUntil(quiet);
+}
+
+// ---------- Copies of pictures (HORD-134) ----------
+// hord.pictures has a line per address: a copy kept, or why not. An address that failed is tried again after a week, when
+// a record holding it is next written, or by copy_pictures with retry.
+async function copyPictures(addresses: string[], retry = false) {
+  const wanted = await Promise.all([...new Set(addresses)].map(async (src) => ({ src, id: await pictureId(src) })));
+  if (!wanted.length) return [];
+  const settled = new Set((await sql`select id from hord.pictures where id = any(${wanted.map((w) => w.id)}::text[])
+    and (bytes is not null or (${!retry} and tried_at > now() - interval '7 days'))`).map((r: any) => r.id));
+  const todo = wanted.filter((w) => !settled.has(w.id));
+  const out: { src: string; bytes: number | null; reason: string | null }[] = [];
+  for (let i = 0; i < todo.length; i += 4) {
+    const [{ used }] = await sql`select coalesce(sum(bytes), 0)::bigint as used from hord.pictures`;
+    if (Number(used) >= ALL_PICTURES_BYTES) { // not written down, so they're tried again once there's room
+      out.push(...todo.slice(i).map((w) => ({ src: w.src, bytes: null, reason: "Hord's 100 MB for pictures is full" })));
+      break;
+    }
+    out.push(...await Promise.all(todo.slice(i, i + 4).map(async ({ src, id }) => {
+      const f = await fetchPicture(src);
+      if ("bytes" in f) await keepFile(id, f);
+      const line = "bytes" in f ? { bytes: f.bytes.byteLength, type: f.type, reason: null } : { bytes: null, type: null, reason: f.reason };
+      await sql`insert into hord.pictures (id, src, type, bytes, reason) values (${id}, ${src}, ${line.type}, ${line.bytes}, ${line.reason})
+        on conflict (id) do update set type = excluded.type, bytes = excluded.bytes, reason = excluded.reason, tried_at = now()
+        where hord.pictures.bytes is null`;
+      return { src, bytes: line.bytes, reason: line.reason };
+    })));
+  }
+  return out;
+}
+
+function copyPicturesLater(body: string, props?: Record<string, unknown> | null, schema?: PropDef[] | null) {
+  const found = picturesIn(body, props, schema);
+  if (found.length) later(copyPictures(found));
+}
+
+// Every picture in Hord without a copy yet, some at a time: the one-off run over what was saved before, and imports.
+export async function copyAllPictures(args: { limit?: number; retry?: boolean }) {
+  const limit = Math.min(Math.max(Number(args.limit ?? 30) || 30, 1), 60);
+  const rows = await sql`select r.props, r.body, c.schema from hord.records r left join hord.collections c on c.id = r.collection_id
+    where r.body ~* '!\\[|<img' or c.schema @> '[{"type": "image"}]'`;
+  const all = [...new Set(rows.flatMap((r: any) => picturesIn(r.body ?? "", r.props, r.schema)))];
+  const known = new Set((await sql`select src from hord.pictures where bytes is not null or ${!args.retry}`).map((r: any) => r.src));
+  const todo = all.filter((src) => !known.has(src));
+  const done = await copyPictures(todo.slice(0, limit), !!args.retry);
+  const [{ kept, bytes }] = await sql`select count(bytes)::int as kept, coalesce(sum(bytes), 0)::bigint as bytes from hord.pictures`;
+  return { copied: done.filter((d) => d.bytes).length, missed: done.filter((d) => !d.bytes), left: Math.max(todo.length - limit, 0),
+    pictures: all.length, kept, bytes: Number(bytes) };
+}
+
+// The app asks for this when a picture's own address fails.
+export async function pictureCopy(src: unknown): Promise<{ url: string | null }> {
+  const address = pictureAddress(src);
+  if (!address) return { url: null };
+  const id = await pictureId(address);
+  const [row] = await sql`select id from hord.pictures where id = ${id} and bytes is not null`;
+  return { url: row ? await signedFile(id) : null };
 }
 
 // The one-off fill for a whole table, and the app's "fill pictures" later: every row with a link and no picture,
@@ -711,6 +779,7 @@ export async function createPage(args: { area?: string; parent?: string; title?:
   const [r] = await sql`insert into hord.records (collection_id, area_id, parent_id, title, body)
     values (null, ${area.id}, ${parent?.id ?? null}, ${title}, ${String(args.body ?? "")}) returning *`;
   await logEvent(who, "create_page", r.id, null, { area: area.id, parent: parent?.id ?? null });
+  copyPicturesLater(r.body);
   return pageOut(r);
 }
 
