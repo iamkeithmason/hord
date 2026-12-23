@@ -148,7 +148,7 @@ FAKE = r"""
     { id: pid(2), area: "work", parent: pid(1), title: "Lesson one: framing the problem", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "Start with the person, not the screen.\n\n[Parked actions](/c/parked-actions)" },
     { id: pid(3), area: "scratch", parent: null, title: "A scratch page", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: "" },
   ];
-  const pageOut = (p) => ({ id: p.id, collection: null, area: p.area, title: p.title, body: p.body, properties: {}, link: "/r/" + p.id, icon: p.icon ?? null,
+  const pageOut = (p) => ({ id: p.id, collection: null, area: p.area, title: p.title, body: p.body, properties: {}, link: "/r/" + p.id, icon: p.icon ?? null, cover: p.cover ?? null,
     pinned: p.pinned, created_at: p.created_at, updated_at: p.updated_at,
     area_name: areas.find((a) => a.slug === p.area).name, area_icon: areas.find((a) => a.slug === p.area).icon,
     parent: p.parent ? { id: p.parent, title: pages.find((x) => x.id === p.parent).title } : null,
@@ -156,6 +156,7 @@ FAKE = r"""
     children: pages.filter((k) => k.parent === p.id).map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: pages.filter((g) => g.parent === k.id).length })),
     linked_from: pages.filter((k) => k.id !== p.id && (k.body ?? "").includes("/r/" + p.id))
       .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) });
+  const photo = (i) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000"><rect width="800" height="1000" fill="hsl(${i * 47} 45%% 45%%)"/><circle cx="400" cy="${200 + i * 20}" r="180" fill="hsl(${i * 47 + 160} 50%% 70%%)"/></svg>`);
   let colPinned = true;
   const movedRows = [];
   const shelfState = {}, summaries = { work: "Lessons, reviews and the roles in play." };
@@ -410,6 +411,17 @@ FAKE = r"""
       if (b.id) { const pg = pages.find((x) => x.id === b.id); pg.icon = b.icon; return { id: b.id, icon: b.icon }; }
       if (b.area) { areas.find((a) => a.slug === b.area).icon = b.icon; return { area: b.area, icon: b.icon }; }
       col.icon = b.icon; return { collection: col.slug, icon: b.icon };
+    }
+    // HORD-131: pictures from Hopper, drawn here; "broken" is one whose address has lapsed.
+    if (action === "cover_pictures") {
+      const all = Array.from({ length: 30 }, (_, i) => ({ id: "10000000-0000-4000-8000-" + String(i).padStart(12, "0"), thumb: photo(i), label: i %% 2 ? "Garden wall " + i : "Blue tiles " + i }))
+        .filter((x) => x.label.toLowerCase().includes((b.q || "").toLowerCase()));
+      return { pictures: all.slice(b.offset, b.offset + 24), ...(all.length > b.offset + 24 ? { next_offset: b.offset + 24 } : {}) };
+    }
+    if (action === "set_cover") {
+      const pg = pages.find((x) => x.id === b.id), i = b.image && Number(b.image.slice(-4));
+      pg.cover = b.image ? { from: "hopper", image: b.image, note: b.image, y: b.y ?? 50, url: i === 3 ? "/no-such-picture.jpg" : photo(i) } : null;
+      return { id: b.id, cover: pg.cover };
     }
     if (action === "move_row") {
       if (!b.confirm) { const r = recs.find((x) => x.id === b.id); return { id: b.id, to: b.to, keep: ["Status"], drop: [{ name: "Project", value: r.props.project ?? "Home" }], dry_run: true }; }
@@ -2015,6 +2027,45 @@ def run():
             page.wait_for_selector("#page-title")
             two = page.evaluate(FOIL)
             check(two and two["tint"] == one["tint"] and two["sum"] != one["sum"], f"{label}: another page in the area shares its glass, lit differently")
+            # A picture from Hopper as the cover: chosen, moved, taken off, and the foil when its address fails.
+            y0 = page.evaluate("document.querySelector('#page-title').getBoundingClientRect().top")
+            page.click("#bar-more"); page.click("#cover-btn")
+            page.wait_for_selector("#cover-grid button.cover-pick")
+            check(page.locator("#cover-grid button").count() == 24 and page.locator(".cover-now").count() == 0, f"{label}: Choose a cover lists Hopper's pictures, 24 at a time")
+            audit(page, f"{label} choosing a cover")
+            page.click("#cover-more"); page.wait_for_function("document.querySelectorAll('#cover-grid button').length === 30")
+            check(page.locator("#cover-more").count() == 0, f"{label}: Show more brings the rest")
+            page.fill("#cover-q", "garden"); page.wait_for_function("document.querySelectorAll('#cover-grid button').length === 15")
+            page.fill("#cover-q", "zebra"); page.wait_for_selector("text=No picture in Hopper matches")
+            page.fill("#cover-q", ""); page.wait_for_selector("#cover-grid button")
+            page.locator("#cover-grid button").nth(1).click()
+            page.wait_for_selector(".foil.photo img.lit", state="attached")
+            got = page.evaluate("""() => { const b = document.querySelector('.foil.photo'), i = b.querySelector('img'), s = getComputedStyle(i);
+              return { h: b.getBoundingClientRect().height, plain: s.filter === 'none' && s.mixBlendMode === 'normal' && !b.querySelector('canvas'), at: s.objectPosition,
+                hidden: b.getAttribute('aria-hidden') === 'true', peek: !!document.querySelector('.cover-peek')?.offsetHeight }; }""")
+            check(got["h"] == 144 and got["plain"] and got["hidden"] and got["at"] == "50% 50%", f"{label}: the picture is the cover, untinted, in the same space ({got})")
+            check(got["peek"] == (w < 500) and page.locator("#cover-sheet").is_visible(), f"{label}: the sheet stays open, with a strip to see the cover where the page is hidden")
+            check(page.locator("#cover-grid button[aria-pressed=true]").count() == 1, f"{label}: the chosen picture is marked")
+            check(page.eval_on_selector("#page-title", "e => e.scrollHeight - e.clientHeight") <= 1, f"{label}: the title takes the lines it needs beside the sheet")
+            page.fill("#cover-y", "20"); page.wait_for_timeout(700)
+            call = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'set_cover').pop()")
+            check(call.get("y") == 20 and page.eval_on_selector(".foil.photo img", "e => getComputedStyle(e).objectPosition") == "50% 20%", f"{label}: the slider moves the picture and keeps it ({call.get('y')})")
+            audit(page, f"{label} cover chosen")
+            page.screenshot(path=str(SHOTS / f"cover-sheet-{w}.png"))
+            page.locator("#cover-grid button").nth(3).click()
+            page.wait_for_selector(".foil:not(.photo) canvas.lit", state="attached")
+            check(True, f"{label}: a picture that won't load leaves the page its foil")
+            page.locator("#cover-grid button").nth(1).click(); page.wait_for_selector(".foil.photo img.lit", state="attached")
+            page.click("#cover-foil"); page.wait_for_selector(".foil:not(.photo) canvas.lit", state="attached")
+            check(page.locator(".cover-now").count() == 0, f"{label}: Use the foil instead takes the picture off")
+            page.click("#toast >> text=Undo"); page.wait_for_selector(".foil.photo img.lit", state="attached")
+            check(True, f"{label}: Undo puts the picture back")
+            page.keyboard.press("Escape"); page.wait_for_selector("#cover-sheet", state="detached")
+            check(abs(page.evaluate("document.querySelector('#page-title').getBoundingClientRect().top") - y0) < 1, f"{label}: the title hasn't moved")
+            page.screenshot(path=str(SHOTS / f"cover-page-{w}.png"))
+            page.emulate_media(media="print")
+            check(page.locator(".foil").is_hidden(), f"{label}: a picture cover isn't printed either")
+            page.emulate_media(media="screen")
             page.goto(base + "/a/lurun")
             page.wait_for_selector("#area-empty")
             three = page.evaluate(FOIL)

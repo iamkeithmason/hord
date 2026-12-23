@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { fetchPicture, pictureAddress, pictureId, picturesIn, pictureType } from "./pictures.ts";
+import { coverY, fetchPicture, pictureAddress, pictureId, picturesIn, pictureType, searchWords } from "./pictures.ts";
 
 Deno.test("a record's pictures: image columns, then the text, each once", () => {
   const schema = [{ key: "image", type: "image" }, { key: "link", type: "url" }];
@@ -39,4 +39,15 @@ Deno.test("a fetch keeps a picture and says why not otherwise", async () => {
     answer("GIF89a tiny"); assertEquals(await fetchPicture("https://a.test/x"), { reason: "the site gave a blank picture" });
     globalThis.fetch = () => Promise.reject(new TypeError("dns")); assertEquals(await fetchPicture("https://a.test/x"), { reason: "the site couldn't be reached" });
   } finally { globalThis.fetch = real; }
+});
+
+Deno.test("a cover sits between the picture's top and foot, and in the middle when nobody says", () => {
+  assertEquals([0, 33.4, 100, -5, 400].map(coverY), [0, 33, 100, 0, 100]);
+  assertEquals([undefined, null, "20", NaN].map(coverY), [50, 50, 50, 50]);
+});
+
+Deno.test("a search matches its words as written", () => {
+  assertEquals(searchWords("  green   tiles "), ["%green%", "%tiles%"]);
+  assertEquals(searchWords("50%_\\"), ["%50\\%\\_\\\\%"]);
+  assertEquals(searchWords(undefined), []);
 });

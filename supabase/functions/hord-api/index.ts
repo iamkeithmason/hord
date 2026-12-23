@@ -12,6 +12,7 @@ import {
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
 import { addNote, listNotes, openNotes, replyNote, resolveNote } from "../_shared/notes.ts";
 import { importKindle } from "../_shared/kindle_import.ts";
+import { coverPictures, setCover, withCoverUrl } from "../_shared/covers.ts";
 import { areaIndex } from "../_shared/areas.ts";
 import { answerShelf, createArea, home, setSummary, setTemplate, shelf } from "../_shared/home.ts";
 
@@ -39,7 +40,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
   fetch: async (b) => {
     const { record, collection } = await fetchRecord(b.id);
-    if (!collection) return { ...(await pageOut(record)), notes: await openNotes(record.id) }; // HORD-144: notes come with the read
+    if (!collection) return { ...(await withCoverUrl(await pageOut(record))), notes: await openNotes(record.id) }; // HORD-144: notes come with the read
     const [linked] = await withLinks([record], collection);
     return { ...recordOut(linked, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at,
       linked_from: await linkedFrom(record.id), notes: await openNotes(record.id) }; // HORD-85: rows list what links to them too
@@ -70,6 +71,9 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   move: async (b) => move(b, APP),
   pin: async (b) => setPinned(b, APP),
   set_icon: async (b) => setIcon(b, APP),
+  // HORD-131: a page's cover, chosen from the pictures in Hopper.
+  cover_pictures: async (b) => coverPictures(b),
+  set_cover: async (b) => setCover(b, APP),
   column: async (b) => editColumn(b, APP),
   create_collection: async (b) => createCollection(b, APP),
   view: async (b) => editView(b, APP),

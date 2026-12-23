@@ -1251,6 +1251,21 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .foil.cover + .topbar { position: relative; z-index: 1; pointer-events: none; }
 .foil.cover + .topbar .bar > * { pointer-events: auto; }
 .foil.cover ~ .page:has(> #page-icon) { margin-top: calc(-1 * (var(--tap) + var(--sp-4))); }
+/* A page's own picture from Hopper, in its own colours: no tint over it (Keith, 22 Dec). */
+.foil.photo img, .cover-peek img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--dur-enter) var(--ease-enter); }
+.foil.photo img.lit, .cover-peek img.lit { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .foil.photo img, .cover-peek img { transition: none; } }
+.cover-now { display: grid; gap: var(--sp-6); justify-items: start; }
+.cover-now .field { width: 100%; }
+.cover-peek { width: 100%; height: var(--cover-h); overflow: hidden; border-radius: var(--r); background: var(--field); }
+.row-panel .cover-peek { display: none; } /* the page beside it shows the cover itself */
+#cover-y { width: 100%; height: var(--tap); margin: 0; accent-color: var(--garnet); }
+.cover-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-4); }
+.cover-pick { display: block; width: 100%; aspect-ratio: 3 / 2; padding: 0; border: 0; overflow: hidden; border-radius: var(--r); background: var(--field); }
+.cover-pick img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-pick[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.cover-pick[aria-busy="true"] img { opacity: .5; }
+@media (hover: hover) and (pointer: fine) { .cover-pick img { transition: opacity var(--dur-state) var(--ease-state); } .cover-pick:hover img { opacity: .85; } }
 /* On a phone an area's ⋯ sits over the foil, so it takes a patch of the ground to be seen on. */
 @media (max-width: 899px) {
   .foil.band { height: calc(var(--band-h) + env(safe-area-inset-top)); }

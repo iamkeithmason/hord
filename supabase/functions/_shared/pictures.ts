@@ -98,3 +98,41 @@ export async function signedFile(id: string): Promise<string | null> {
   const out = await r.json().catch(() => null);
   return r.ok && out?.signedURL ? storage(out.signedURL) : null;
 }
+
+// ---------- Hopper's pictures (HORD-131) ----------
+// Hopper keeps its files in its own private bucket. Hord only reads there: small versions to choose from, and the one
+// file chosen as a page's cover, which is then kept in Hord's bucket.
+const HOPPER = "hopper-images";
+
+// Addresses for many of Hopper's files at once, each working for an hour. A file that has gone is left out.
+export async function signedHopper(paths: string[]): Promise<Map<string, string>> {
+  if (!paths.length) return new Map();
+  const r = await fetch(storage(`/object/sign/${HOPPER}`), {
+    method: "POST", headers: { ...keyHeaders(), "content-type": "application/json" }, body: JSON.stringify({ expiresIn: 3600, paths }),
+  });
+  const out = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(out)) throw new Error(`Storage answered ${r.status} for Hopper's pictures.`);
+  return new Map(out.filter((x: any) => x.path && x.signedURL).map((x: any) => [x.path, storage(x.signedURL)]));
+}
+
+export async function hopperFile(path: string): Promise<Fetched> {
+  const r = await fetch(storage(`/object/${HOPPER}/${path.split("/").map(encodeURIComponent).join("/")}`), {
+    headers: keyHeaders(), signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!r.ok) { await r.body?.cancel(); return { reason: "its file isn't in Hopper any more" }; }
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  if (bytes.byteLength > PICTURE_BYTES) return { reason: "it is over 5 MB" };
+  const type = pictureType(bytes);
+  return type ? { bytes, type } : { reason: "its file isn't a picture Hord can show" };
+}
+
+/** How far down the picture the cover sits, 0 (its top) to 100 (its foot). Anything else means the middle. */
+export function coverY(v: unknown): number {
+  const n = typeof v === "number" ? v : NaN;
+  return Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n))) : 50;
+}
+
+/** The words of a search, as patterns that match them literally. */
+export function searchWords(q: unknown): string[] {
+  return String(q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 6).map((w) => `%${w.slice(0, 40).replace(/[\\%_]/g, "\\$&")}%`);
+}
