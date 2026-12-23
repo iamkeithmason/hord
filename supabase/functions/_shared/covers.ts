@@ -1,6 +1,7 @@
 // Photo covers (HORD-131; Keith, 22 Dec 2026): a page can wear a picture from Hopper, in the picture's own colours. With
 // none it wears its area's foil. Hopper is only read. The chosen file is copied into Hord's bucket, so the cover stays if
 // the note goes. The page keeps {from, image, note, y}; an address to show it is signed on each read, never stored.
+import { colourOf, paletteScore } from "./colours.ts";
 import { HordError } from "./model.ts";
 import { ALL_PICTURES_BYTES, coverY, hopperFile, keepFile, pictureId, searchWords, signedFile, signedHopper } from "./pictures.ts";
 import { type Actor, fetchRecord, logEvent, sql } from "./store.ts";
@@ -12,19 +13,33 @@ const UUID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const fileOf = (c: { image: string }) => pictureId(`hopper:${c.image}`);
 
 /** Pictures to choose from. notes_for_ai leaves out locked and deleted notes; whole-page captures and examples of what
- *  not to do are left out here. Saved pictures come before pictures cut from web pages, newest first. */
+ *  not to do are left out here. Saved pictures come before pictures cut from web pages, newest first. A colour in the
+ *  search finds pictures that hold it, the most of it first, then those whose words mention it. */
 export async function coverPictures(args: { q?: unknown; offset?: unknown }) {
-  const words = searchWords(args.q);
-  if (!words.length) words.push("%");
   const offset = Math.max(0, Math.floor(Number(args.offset ?? 0)) || 0);
-  const rows = await sql`select a.id, a.note_id, a.thumbnail_path, a.caption, n.title, n.summary
-    from hopper.attachments a join hopper.notes_for_ai n on n.id = a.note_id
+  const typed = String(args.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  const colours = [...new Set(typed.map(colourOf).filter((c): c is string => !!c))];
+  const every = (words: string[]) => { const w = searchWords(words.join(" ")); return w.length ? w : ["%"]; };
+  const words = every(typed), rest = every(typed.filter((w) => !colourOf(w)));
+  const from = sql`from hopper.attachments a join hopper.notes_for_ai n on n.id = a.note_id
     where a.mime in ('image/jpeg', 'image/png', 'image/webp') and a.thumbnail_path is not null and a.width >= 500
       and coalesce(a.image_role, 'figure') in ('figure', 'inline')
-      and not coalesce(n.anti_reference, false) and not coalesce(n.archived, false)
-      and concat_ws(' ', n.title, n.summary, n.why_saved, array_to_string(n.aesthetics, ' '), a.caption) ilike all (${words}::text[])
-    order by (n.medium = 'image') desc nulls last, n.created_at desc, a.id
-    limit ${PAGE + 1} offset ${offset}`;
+      and not coalesce(n.anti_reference, false) and not coalesce(n.archived, false)`;
+  const text = sql`concat_ws(' ', n.title, n.summary, n.why_saved, array_to_string(n.aesthetics, ' '), a.caption)`;
+  const order = sql`order by (n.medium = 'image') desc nulls last, n.created_at desc, a.id`;
+  let rows: any[];
+  if (!colours.length) {
+    rows = await sql`select a.id, a.thumbnail_path, a.caption, n.title, n.summary ${from} and ${text} ilike all (${words}::text[])
+      ${order} limit ${PAGE + 1} offset ${offset}`;
+  } else {
+    const all = await sql`select a.id, a.thumbnail_path, left(a.caption, 140) as caption, n.title, left(n.summary, 140) as summary,
+        ${text} ilike all (${words}::text[]) as said, coalesce(n.medium = 'image', false) as saved,
+        coalesce(nullif(a.design_read->'measured'->'palette', '[]'::jsonb), a.design_read->'palette') as palette
+      ${from} and ${text} ilike all (${rest}::text[]) ${order}`;
+    rows = all.map((r: any) => ({ ...r, score: paletteScore(colours, r.palette) })).filter((r: any) => r.score || r.said)
+      .sort((a: any, b: any) => Number(b.score > 0) - Number(a.score > 0) || Number(b.saved) - Number(a.saved) || b.score - a.score)
+      .slice(offset, offset + PAGE + 1);
+  }
   const page = rows.slice(0, PAGE);
   const at = await signedHopper(page.map((r: any) => r.thumbnail_path));
   return {
