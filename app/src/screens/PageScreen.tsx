@@ -19,7 +19,8 @@ import type { Rec } from "@/lib/types";
 import { Icon, PageMark, PinnedIcon, Stone } from "@/components/icons";
 import { IconSheet } from "@/components/IconSheet";
 import { TopBar } from "@/components/TopBar";
-import { Foil } from "@/components/Foil";
+import { PageCover } from "@/components/PageCover";
+import { CoverSheet } from "@/components/CoverSheet";
 import { tintOf } from "@/components/Cuts";
 import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
@@ -72,6 +73,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const [page, setPage] = useState<PageRec>(first);
   const [moving, setMoving] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [covering, setCovering] = useState(false); // HORD-131
   const [showHistory, setHistory] = useState(false); // HORD-113
   const [gen, setGen] = useState(0); // a restored version remounts the title and the text
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: (first as any).offline ? "Offline copy" : "" });
@@ -98,7 +100,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
       } else {
         out = await api<PageRec>("update", { id: s.id, ...patch, ...(patch.title !== undefined ? { title: named(patch.title) } : {}) });
       }
-      s.page = { ...s.page, ...out };
+      s.page = { ...s.page, ...out, cover: s.page.cover }; // writing never changes the cover, and one may just have been chosen
       setPage(s.page);
       if (patch.title !== undefined || !first.id) refreshOutline().catch(() => {});
     },
@@ -116,6 +118,15 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
     grow(titleRef.current);
     if (!state.current.id || isNew) titleRef.current?.focus();
   }, []);
+  // Opening a sheet beside the page narrows it, and a longer title then needs another line.
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    let wide = el.clientWidth;
+    const ro = new ResizeObserver(() => { if (el.clientWidth !== wide) { wide = el.clientWidth; grow(el); } });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [gen]);
   useEffect(() => { if (gen) grow(titleRef.current); }, [gen]); // a restored title sizes its box again
 
   // HORD-116: a long page reopens where it was left, on this device. A link to a heading wins; the caret isn't put back,
@@ -178,7 +189,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
 
   return (
     <>
-      <Foil kind="cover" tint={tint} seed={light} />
+      <PageCover cover={page.cover} tint={tint} seed={light} />
       <TopBar trail={[
         ...(area ? [{ href: `/a/${area.slug}`, label: area.name, icon: area.icon }] : []),
         ...trail.map((t) => ({ href: `/r/${t.id}`, label: t.title, ...((t as any).icon ? { icon: (t as any).icon } : {}) })),
@@ -198,6 +209,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
             <button type="button" className="icon-btn" id="bar-more" aria-label="More for this page"><Icon name="dots-three" /></button>
           </DropdownMenuTrigger></Tip>
           <DropdownMenuContent align="end" id="bar-more-menu">
+            {!offline && <><DropdownMenuItem id="cover-btn" onSelect={() => setCovering(true)}><Icon name="image-square" />Choose a cover</DropdownMenuItem>
+              <DropdownMenuSeparator /></>}
             <DropdownMenuItem id="export-md" onSelect={async () => { await saver.flush(); const p = state.current.page; saveFile(fileName(p.title, "md"), toMarkdown(p.title, p.body, location.origin)); }}>
               <Icon name="file-text" />Download as Markdown</DropdownMenuItem>
             <DropdownMenuItem id="export-pdf" onSelect={async () => { await saver.flush(); setTimeout(() => window.print(), 50); }}>
@@ -212,6 +225,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
       <main id="main" className="page">
         {page.id && <HistorySheet<PageRec> id={page.id} open={showHistory} onOpenChange={setHistory} before={() => saver.flush()}
           onRestored={(out) => { state.current.page = { ...state.current.page, ...out }; setPage(state.current.page); setGen((g) => g + 1); refreshOutline().catch(() => {}); }} />}
+        {page.id && <CoverSheet id={page.id} open={covering} onOpenChange={setCovering} cover={page.cover}
+          onChange={(cover) => { state.current.page = { ...state.current.page, cover }; setPage((p) => ({ ...p, cover })); }} />}
         {page.id && <IconSheet open={picking} onOpenChange={setPicking} target={{ id: page.id }} current={page.icon}
           onPicked={(icon) => setPage((p) => ({ ...p, icon }))} trigger={page.icon
             ? <button type="button" id="page-icon" className="icon-btn page-stone" aria-label="Change icon"><Stone name={page.icon} /></button>

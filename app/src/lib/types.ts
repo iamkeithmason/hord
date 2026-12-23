@@ -36,9 +36,12 @@ export interface Rec {
   clipped?: boolean | string; // a new row filled in elsewhere (HORD-70 shop page, HORD-86 PDF; a string is its note): kept only when Keith says so
   // Pages only
   area?: string | null; parent?: { id: string; title: string } | null; children?: PageRef[]; linked_from?: LinkRef[]; pinned?: boolean; icon?: string | null;
+  cover?: Cover | null; // HORD-131: a picture from Hopper; without one the page wears its area's foil
   summary?: RowSummary | null; // HORD-104: Claude's summary, on tables that have them on
   notes?: NoteThread[]; // HORD-144: open review notes, from the same read
 }
+// y: how far down the picture the cover sits, 0 to 100. url works for a day and comes only with a read or a change of cover.
+export interface Cover { from: "hopper"; image: string; note: string; y: number; url?: string | null }
 /** HORD-104: what a row's text says and what to do with it, written by Claude. stale: the text has changed since. */
 export interface RowSummary { gist: string; next_step?: string | null; hidden?: boolean; written_at: string; stale?: boolean }
 export interface LinkRef { id: string; title: string; icon?: string | null; kind: "page" | "row"; where?: string | null }

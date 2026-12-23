@@ -701,6 +701,7 @@ export async function pageOut(r: any) {
   return {
     ...recordOut({ ...r, area_slug: a?.slug }, null),
     icon: r.icon ?? null,
+    cover: r.cover ?? null, // HORD-131: a picture from Hopper, or null for the area's foil
     area_name: a?.name ?? null, area_icon: a?.icon ?? null,
     parents: trail.map((t: any) => ({ id: t.id, title: t.title, icon: t.icon ?? null })),
     children: children.map((k: any) => ({ id: k.id, title: k.title, icon: k.icon ?? null, children: k.children, updated_at: k.updated_at })),
@@ -791,7 +792,7 @@ export async function createPage(args: { area?: string; parent?: string; title?:
   return pageOut(r);
 }
 
-// A copy of a row (same table, values and text) or of a page (beside it, with its text and icon; the pages inside it
+// A copy of a row (same table, values and text) or of a page (beside it, with its text, icon and cover; the pages inside it
 // stay where they are). The copy keeps the title unless a new one is given, as the app's Duplicate does.
 export async function duplicateRecord(ref: string, title: string | undefined, who: Actor) {
   const { record, collection: c } = await fetchRecord(ref);
@@ -801,8 +802,8 @@ export async function duplicateRecord(ref: string, title: string | undefined, wh
     return made;
   }
   const made: any = await createPage({ title: name, body: record.body ?? "", ...(record.parent_id ? { parent: record.parent_id } : { area: record.area_id }) }, who);
-  if (record.icon) await sql`update hord.records set icon = ${record.icon} where id = ${made.id}`;
-  return { ...made, icon: record.icon ?? null };
+  if (record.icon || record.cover) await sql`update hord.records set icon = ${record.icon ?? null}, cover = ${record.cover ? sql.json(record.cover) : null} where id = ${made.id}`;
+  return { ...made, icon: record.icon ?? null, cover: record.cover ?? null };
 }
 
 // Move a page to another area or inside another page, or a collection into an area (area null: outside every area).
@@ -891,7 +892,7 @@ export { groupOf };
 // inside it, or a table with its views and rows (and any pages inside those rows) is copied whole into hord.bin,
 // then removed, so every read elsewhere stays as it is. Restore puts the copy back with its old ids.
 // hord-mcp never calls these: Claude keeps no delete.
-const REC_COLS = ["id", "collection_id", "title", "props", "body", "created_at", "updated_at", "source_ref", "area_id", "parent_id", "pinned", "num", "icon"];
+const REC_COLS = ["id", "collection_id", "title", "props", "body", "created_at", "updated_at", "source_ref", "area_id", "parent_id", "pinned", "num", "icon", "cover"];
 
 async function withDescendants(tx: any, roots: string[]) {
   return await tx`with recursive t as (
@@ -977,7 +978,7 @@ export async function restoreBin(id: string, who: Actor) {
           (select id from hord.areas where id = x.area_id),
           (select id from hord.records where id = x.parent_id), x.pinned,
           case when exists (select 1 from hord.records o where o.collection_id = x.collection_id and o.num = x.num) then null else x.num end,
-          x.icon
+          x.icon, x.cover
         from jsonb_populate_record(null::hord.records, ${tx.json(r)}) x`;
     }
     await tx`delete from hord.bin where id = ${id}`;
