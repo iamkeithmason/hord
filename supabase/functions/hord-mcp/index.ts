@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // Hord MCP server, version 2.2 (21 Dec 2026: what Notion's connector could do and Hord's couldn't: edits inside a body,
 // batch updates, history and restore, duplicate, rows moved between tables, saved views, scoped search, options grown from
-// a write; 2.1, 9 Dec: areas and standalone pages). 2.3 adds review notes (HORD-144); 2.4 shapes tables (HORD-143). Nineteen tools over MCP Streamable
+// a write; 2.1, 9 Dec: areas and standalone pages). 2.3 adds review notes (HORD-144); 2.4 shapes tables (HORD-143); 2.5 shows a row's summary and starts one when a save brings new text (HORD-104). Nineteen tools over MCP Streamable
 // HTTP, stateless, JSON responses only.
 // Tool names follow the Notion tools Keith's skills already call, so moving them is mostly a change of connector.
 // No delete tool: rows end as Done or Dropped. Writes are capped at 300 an hour. Every call is logged in hord.events.
@@ -14,6 +14,7 @@ import {
   withLinks, logUsage, checkWriteCap, type UsageLine,
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow, NEW_COLUMN_TYPES } from "../_shared/columns.ts";
+import { summaryOf } from "../_shared/summaries.ts";
 import { addNote, openNotes, replyNote, resolveNote } from "../_shared/notes.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -380,6 +381,7 @@ const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
       return {
         ...recordOut(linked, collection),
         notes: await openNotes(record.id),
+        summary: await summaryOf(record.id),
         linked_from: await linkedFrom(record.id),
         created_at: new Date(record.created_at).toISOString(),
         updated_at: new Date(record.updated_at).toISOString(),
@@ -592,7 +594,7 @@ async function handle(msg: any, client = "unknown") {
       return ok({
         protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "hord", title: "Hord", version: "2.4.0" },
+        serverInfo: { name: "hord", title: "Hord", version: "2.5.0" },
         instructions: INSTRUCTIONS,
       });
     case "ping":

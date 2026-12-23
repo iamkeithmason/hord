@@ -159,7 +159,9 @@ FAKE = r"""
   let colPinned = true;
   const movedRows = [];
   const shelfState = {}, summaries = { work: "Lessons, reviews and the roles in play." };
-  let template = "";
+  let template = "", summariesOn = false;
+  // HORD-104: Claude's summary of one row, shown only while the table has summaries on.
+  const rowSummary = { gist: "The bracket needs two fixings and a drip edge, and brass will outlast steel by the sea.", next_step: "Measure the porch post before ordering.", hidden: false, written_at: "2026-12-08T07:00:00Z", stale: true };
   const outline = () => ({
     areas: areas.map((a) => ({ ...a, collections: a.made ?? [], pages: pages.filter((p) => p.area === a.slug && !p.parent)
       .map((p) => ({ id: p.id, title: p.title, children: pages.filter((k) => k.parent === p.id).length })) })),
@@ -189,13 +191,15 @@ FAKE = r"""
     // HORD-139: a server refusal, in its own words, once.
     if (window.__HORD_REFUSE__ && window.__HORD_REFUSE__[0] === action) { const m = window.__HORD_REFUSE__[1]; window.__HORD_REFUSE__ = null; throw new Error(m); }
     if (action === "collections") return [col, scratch];
-    if (action === "collection") return { ...col, views, template };
+    if (action === "collection") return { ...col, views, template, summaries: summariesOn };
     if (action === "outline") return outline();
+    if (action === "summaries") { summariesOn = b.on; return { collection: b.collection, summaries: b.on, long_rows: 3, ready: true }; }
+    if (action === "hide_summary") { rowSummary.hidden = b.hidden !== false; return { id: b.id, summary: { ...rowSummary } }; }
     if (action === "link_facts") return { image: "https://img.test/lantern.jpg", price: 24.5 };
     if (action === "fetch") {
       const pg = pages.find((x) => x.id === b.id); if (pg) return { ...pageOut(pg), notes: threadsOf(pg.id, pg.body) };
       const r = recs.find((x) => x.id === b.id); if (!r) throw new Error("Record not found.");
-      return { ...out(r), pinned: !!r.pinned, notes: threadsOf(r.id, r.body), linked_from: pages.filter((k) => (k.body ?? "").includes("/r/" + r.id))
+      return { ...out(r), pinned: !!r.pinned, notes: threadsOf(r.id, r.body), summary: summariesOn && r.id === recs[0].id ? { ...rowSummary } : null, linked_from: pages.filter((k) => (k.body ?? "").includes("/r/" + r.id))
         .map((k) => ({ id: k.id, title: k.title, icon: k.icon ?? null, kind: "page", where: areas.find((a) => a.slug === k.area).name })) }; }
     if (action === "discard") { const i = recs.findIndex((x) => x.id === b.id); if (i >= 0) recs.splice(i, 1); return { deleted: b.id }; }
     // HORD-68: delete moves a row, a page (with the pages inside it) or a table to the bin; restore brings it back.
@@ -3299,6 +3303,51 @@ def run():
             audit(page, f"{label} infobox")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
+        # HORD-104: summaries are off until Keith turns them on for a table; then a row shows Claude's above its text.
+        for w, scheme in ((1280, "light"), (390, "light"), (390, "dark")):
+            label = f"{w} {scheme} summaries"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme=scheme,
+                                      device_scale_factor=2, has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            row = page.locator(".tr.row a.tl", has_text="Sketch the lantern")
+            page.goto(base + "/c/parked-actions")
+            row.click()
+            page.wait_for_selector("#sheet .row-rule")
+            check(page.locator("#summary, #summary-show").count() == 0, f"{label}: a table starts with no summaries")
+            page.click("#sheet-close"); page.wait_for_selector("#sheet", state="hidden")
+            page.click("#bar-more")
+            check("Summarise long rows" in page.inner_text("#summaries-btn"), f"{label}: the table's menu offers them")
+            page.click("#summaries-btn")
+            page.wait_for_selector(".toast")
+            check("3 rows" in page.inner_text(".toast"), f"{label}: turning them on says how many rows it covers")
+            row.click()
+            page.wait_for_selector("#summary")
+            box = page.inner_text("#summary")
+            check("two fixings" in box and "Measure the porch post" in box, f"{label}: the summary and what to do with it both show")
+            check("Claude, 8 Dec 2026" in box and "changed since" in box, f"{label}: it says who wrote it, when, and that the text has moved on")
+            s, b = page.locator("#summary").bounding_box(), page.locator(".row-live").bounding_box()
+            check(s["y"] + s["height"] <= b["y"], f"{label}: it sits above the text")
+            page.wait_for_timeout(400)
+            page.locator("#summary").scroll_into_view_if_needed()
+            page.screenshot(path=str(SHOTS / f"summary-{w}-{scheme}.png"))
+            audit(page, label)
+            page.click("#summary-hide")
+            page.wait_for_selector("#summary-show")
+            check(page.locator("#summary").count() == 0, f"{label}: Hide folds it away")
+            audit(page, f"{label} hidden")
+            page.click("#summary-show"); page.wait_for_selector("#summary")
+            page.click("#sheet-close"); page.wait_for_selector("#sheet", state="hidden")
+            page.click("#bar-more")
+            check("Turn summaries off" in page.inner_text("#summaries-btn"), f"{label}: the menu turns them off again")
+            page.click("#summaries-btn")
+            row.click()
+            page.wait_for_selector("#sheet .row-rule")
+            check(page.locator("#summary, #summary-show").count() == 0, f"{label}: off, the row is as it was")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         # HORD-52: the open view's tab opens its menu: rename, duplicate, copy link, remove (with Undo).
         for w in (1280, 390):
             label = f"{w} view menu"
@@ -3583,8 +3632,14 @@ def run():
             # A table asks first, beside its button.
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
+            # On a busy machine the closing menu gives its focus back late. Held back 60 ms here, it must not close the question.
+            page.evaluate("""() => { const st = window.setTimeout; window.__st = st;
+              window.setTimeout = (f, t, ...a) => st(f, !t && !String(f).includes("(!0)") ? 60 : t, ...a); }""")
             page.click("#bar-more"); page.click("#table-bin")
             page.wait_for_selector("#table-bin-ask")
+            page.wait_for_timeout(300)
+            check(page.locator("#table-bin-ask").count() == 1, f"{label}: the question stays when the menu's focus comes back late")
+            page.evaluate("window.setTimeout = window.__st")
             ask, btn = page.locator("#table-bin-ask").bounding_box(), page.locator("#bar-more").bounding_box()
             check("Move Parked actions to the bin" in page.inner_text("#table-bin-ask") and abs(ask["y"] - (btn["y"] + btn["height"])) < 16,
                   f"{label}: a table asks first, beside its button")

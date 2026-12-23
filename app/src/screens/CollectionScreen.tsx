@@ -131,6 +131,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const home = summary?.area ? areaOf(outline, summary.area) : null;
   const tint = tintOf(useAreaSlugs(), home?.slug);
   const [binAsk, setBinAsk] = useState(false);
+  const binNext = useRef(false);
   async function tableToBin() {
     if (!col) return;
     const name = col.name, slug = col.slug, back = home ? `/a/${home.slug}` : "/";
@@ -152,6 +153,22 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     } catch (e) { fail(e, togglePin); }
   }
   const [col, setCol] = useState<Collection | null>(null);
+  // HORD-104: Claude's summaries, on or off for this table. Off keeps the ones already written.
+  async function toggleSummaries() {
+    const on = !col?.summaries;
+    const put = async (to: boolean) => {
+      const out = await api<{ summaries: boolean; long_rows: number; ready: boolean }>("summaries", { collection: slug, on: to });
+      setCol((c) => (c && c.slug === slug ? { ...c, summaries: out.summaries } : c));
+      return out;
+    };
+    try {
+      const { long_rows: n, ready } = await put(on);
+      toast(!on ? "Summaries are off here. The ones already written are kept."
+        : !ready ? "Summaries are on, but Hord has no Claude API key yet, so none will be written."
+        : n ? `Hord is summarising the ${n === 1 ? "one row" : `${n} rows`} here with a page or more of text.`
+        : "Summaries are on. Hord writes one when a row has a page or more of text.", { undo: () => put(!on) });
+    } catch (e) { fail(e, toggleSummaries); }
+  }
   const [missing, setMissing] = useState(false);
   const [templating, setTemplating] = useState(false);
   const pdfIn = useRef<HTMLInputElement>(null); // HORD-86: a row from a PDF's text
@@ -807,10 +824,15 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             <Tip label="More"><PopoverAnchor asChild><DropdownMenuTrigger asChild>
               <button type="button" className="icon-btn" id="bar-more" aria-label="More for this table"><Icon name="dots-three" /></button>
             </DropdownMenuTrigger></PopoverAnchor></Tip>
-            <DropdownMenuContent align="end" id="bar-more-menu">
+            {/* The bin's question opens once the menu has closed, in place of the focus going back to the button: focus
+                landing there after the question opened would count as a click away, and close it. */}
+            <DropdownMenuContent align="end" id="bar-more-menu" onCloseAutoFocus={(e) => {
+              if (binNext.current) { binNext.current = false; e.preventDefault(); setBinAsk(true); }
+            }}>
               <DropdownMenuItem id="move-btn" onSelect={() => setMoving(true)}><Icon name="arrows-out-cardinal" />Move to an area</DropdownMenuItem>
+              <DropdownMenuItem id="summaries-btn" onSelect={toggleSummaries}><Icon name="text-align-left" />{col.summaries ? "Turn summaries off" : "Summarise long rows"}</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem id="table-bin" onSelect={() => setTimeout(() => setBinAsk(true), 0)}><Icon name="trash" />Move to bin…</DropdownMenuItem>
+              <DropdownMenuItem id="table-bin" onSelect={() => { binNext.current = true; }}><Icon name="trash" />Move to bin…</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <PopoverContent align="end" className="bin-ask" id="table-bin-ask" aria-label="Move this table to the bin?">

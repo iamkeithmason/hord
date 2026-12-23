@@ -412,6 +412,12 @@ function cleanTitle(t: unknown) {
   return s;
 }
 
+// What to do once a row's text is saved (summaries.ts listens), so the store needn't know about it. It runs after the
+// answer has gone and never fails the save.
+type TextSaved = (c: Collection, id: string, body: string, made: boolean) => void;
+let textSaved: TextSaved = () => {};
+export function onText(fn: TextSaved) { textSaved = fn; }
+
 export async function createRecords(c: Collection, items: any[], who: Actor) {
   if (!Array.isArray(items) || !items.length) throw new HordError("records must be a list of at least one record.");
   if (items.length > 20) throw new HordError("Create at most 20 records a call.");
@@ -430,6 +436,7 @@ export async function createRecords(c: Collection, items: any[], who: Actor) {
     await logEvent(who, "create", r.id, c.id);
     await syncBack(c, r.id, {}, x.props);
     fillImageLater(c, r.id, x.props, who);
+    textSaved(c, r.id, r.body ?? "", true);
     copyPicturesLater(x.body, x.props, c.schema);
     out.push(recordOut((await withLinks([r], c))[0], c));
   }
@@ -470,6 +477,7 @@ export async function updateRecord(ref: string, patch: any, who: Actor) {
   await syncBack(c, r.id, record.props ?? {}, props);
   const lk = linkAndImageKeys(c.schema)?.link; // only a new or changed link sends for a picture, not every edit
   if (lk && props[lk] !== undefined && props[lk] !== record.props?.[lk]) fillImageLater(c, r.id, r.props ?? {}, who);
+  if (r.body !== record.body) textSaved(c, r.id, r.body ?? "", false);
   return recordOut((await withLinks([r], c))[0], c);
 }
 
@@ -918,7 +926,7 @@ export async function binCollection(ref: string, who: Actor) {
     where c.id <> ${c.id} and p->>'type' = 'relation' and p->>'to' = ${c.id} limit 1`;
   if (link) throw new HordError(`${link.name} links to this table through its "${link.col}" column. Remove that column first.`);
   const out = await sql.begin(async (tx: any) => {
-    const [col] = await tx`select id, slug, name, description, schema, created_at, updated_at, icon, area_id, pinned, template from hord.collections where id = ${c.id}`;
+    const [col] = await tx`select id, slug, name, description, schema, created_at, updated_at, icon, area_id, pinned, template, summaries from hord.collections where id = ${c.id}`;
     const views = await tx`select id, collection_id, name, kind, config, position from hord.views where collection_id = ${c.id}`;
     const roots = (await tx`select id from hord.records where collection_id = ${c.id}`).map((r: any) => r.id);
     const rows = roots.length ? await withDescendants(tx, roots) : [];
@@ -951,9 +959,9 @@ export async function restoreBin(id: string, who: Actor) {
       const col = p.collection;
       const [clash] = await tx`select 1 from hord.collections where slug = ${col.slug}`;
       const slug = clash ? `${col.slug}-${String(Date.now()).slice(-4)}` : col.slug;
-      await tx`insert into hord.collections (id, slug, name, description, schema, created_at, updated_at, icon, area_id, pinned, template)
+      await tx`insert into hord.collections (id, slug, name, description, schema, created_at, updated_at, icon, area_id, pinned, template, summaries)
         select x.id, ${slug}, x.name, x.description, x.schema, x.created_at, x.updated_at, x.icon,
-          (select id from hord.areas where id = x.area_id), x.pinned, x.template
+          (select id from hord.areas where id = x.area_id), x.pinned, x.template, coalesce(x.summaries, false)
         from jsonb_populate_record(null::hord.collections, ${tx.json(col)}) x`;
       if (p.views?.length) await tx`insert into hord.views (id, collection_id, name, kind, config, position)
         select x.id, x.collection_id, x.name, x.kind, x.config, x.position from jsonb_populate_recordset(null::hord.views, ${tx.json(p.views)}) x`;
