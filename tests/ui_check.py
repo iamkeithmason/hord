@@ -3632,8 +3632,14 @@ def run():
             # A table asks first, beside its button.
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
+            # On a busy machine the closing menu gives its focus back late. Held back 60 ms here, it must not close the question.
+            page.evaluate("""() => { const st = window.setTimeout; window.__st = st;
+              window.setTimeout = (f, t, ...a) => st(f, !t && !String(f).includes("(!0)") ? 60 : t, ...a); }""")
             page.click("#bar-more"); page.click("#table-bin")
             page.wait_for_selector("#table-bin-ask")
+            page.wait_for_timeout(300)
+            check(page.locator("#table-bin-ask").count() == 1, f"{label}: the question stays when the menu's focus comes back late")
+            page.evaluate("window.setTimeout = window.__st")
             ask, btn = page.locator("#table-bin-ask").bounding_box(), page.locator("#bar-more").bounding_box()
             check("Move Parked actions to the bin" in page.inner_text("#table-bin-ask") and abs(ask["y"] - (btn["y"] + btn["height"])) < 16,
                   f"{label}: a table asks first, beside its button")

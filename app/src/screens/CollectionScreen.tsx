@@ -131,6 +131,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const home = summary?.area ? areaOf(outline, summary.area) : null;
   const tint = tintOf(useAreaSlugs(), home?.slug);
   const [binAsk, setBinAsk] = useState(false);
+  const binNext = useRef(false);
   async function tableToBin() {
     if (!col) return;
     const name = col.name, slug = col.slug, back = home ? `/a/${home.slug}` : "/";
@@ -823,11 +824,15 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             <Tip label="More"><PopoverAnchor asChild><DropdownMenuTrigger asChild>
               <button type="button" className="icon-btn" id="bar-more" aria-label="More for this table"><Icon name="dots-three" /></button>
             </DropdownMenuTrigger></PopoverAnchor></Tip>
-            <DropdownMenuContent align="end" id="bar-more-menu">
+            {/* The bin's question opens once the menu has closed, in place of the focus going back to the button: focus
+                landing there after the question opened would count as a click away, and close it. */}
+            <DropdownMenuContent align="end" id="bar-more-menu" onCloseAutoFocus={(e) => {
+              if (binNext.current) { binNext.current = false; e.preventDefault(); setBinAsk(true); }
+            }}>
               <DropdownMenuItem id="move-btn" onSelect={() => setMoving(true)}><Icon name="arrows-out-cardinal" />Move to an area</DropdownMenuItem>
               <DropdownMenuItem id="summaries-btn" onSelect={toggleSummaries}><Icon name="text-align-left" />{col.summaries ? "Turn summaries off" : "Summarise long rows"}</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem id="table-bin" onSelect={() => setTimeout(() => setBinAsk(true), 0)}><Icon name="trash" />Move to bin…</DropdownMenuItem>
+              <DropdownMenuItem id="table-bin" onSelect={() => { binNext.current = true; }}><Icon name="trash" />Move to bin…</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <PopoverContent align="end" className="bin-ask" id="table-bin-ask" aria-label="Move this table to the bin?">
