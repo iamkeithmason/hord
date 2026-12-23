@@ -1,6 +1,7 @@
 // Choose a page's cover from the pictures in Hopper (HORD-131; Keith, 22 Dec 2026: "images from hopper", in their own
 // colours). On a computer it opens in the side column, so the page itself shows each choice; on a phone, where the sheet
-// covers the page, a strip at the top shows it. The sheet stays open to try another. The foil is always one press away.
+// covers the page, a strip at the top shows it. Each choice is saved as it's
+// made and the sheet stays open to try another, so it says so and has a Done button (Keith, 23 Dec: "not sure how to submit"). The foil is always one press away.
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -80,6 +81,7 @@ export function CoverSheet({ id, open, onOpenChange, cover, onChange }: {
         <div className="sheet-bar">
           <SheetClose className="icon-btn" aria-label="Close"><Icon name="x" /></SheetClose>
           <SheetTitle className="crumb">Choose a cover</SheetTitle>
+          <SheetClose className="primary" id="cover-done">Done</SheetClose>
         </div>
         <div className="sheet-body col-form">
           {cover && (
@@ -90,7 +92,8 @@ export function CoverSheet({ id, open, onOpenChange, cover, onChange }: {
               <button type="button" className="word-btn" id="cover-foil" disabled={!!busy} onClick={() => choose(null)}>Use the foil instead</button>
             </div>
           )}
-          <input id="cover-q" type="search" className="field" placeholder="Search Hopper, e.g. garden or tiles" aria-label="Search Hopper's pictures"
+          <p className="w" id="cover-how">Choose a picture and it's saved straight away.</p>
+          <input id="cover-q" type="search" placeholder="Search by word or colour, e.g. yellow" aria-label="Search Hopper's pictures"
             value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
           {found && !found.pictures.length ? <p className="empty" role="status">{found.q ? `No picture in Hopper matches "${found.q}".` : "No pictures in Hopper yet."}</p>
             : !found && lost ? <p className="empty">Hopper's pictures didn't load. <button type="button" className="quiet" onClick={() => look(q.trim())}>Try again</button></p>

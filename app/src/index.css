@@ -1266,7 +1266,13 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .cover-now .field { width: 100%; }
 .cover-peek { width: 100%; height: var(--cover-h); overflow: hidden; border-radius: var(--r); background: var(--field); }
 .row-panel .cover-peek { display: none; } /* the page beside it shows the cover itself */
-#cover-y { width: 100%; height: var(--tap); margin: 0; accent-color: var(--garnet); }
+#cover-sheet .sheet-bar .primary { margin-left: auto; }
+/* The browser's own slider draws a white track in dark mode, so this one is drawn: a thin line and a garnet to hold. */
+#cover-y { appearance: none; width: 100%; height: var(--tap); margin: 0; padding: 0; border: 0; border-radius: var(--r-xs); background: none; }
+#cover-y::-webkit-slider-runnable-track { height: var(--sp-1); border-radius: var(--sp-1); background: var(--field-line); }
+#cover-y::-moz-range-track { height: var(--sp-1); border-radius: var(--sp-1); background: var(--field-line); }
+#cover-y::-webkit-slider-thumb { appearance: none; width: var(--sp-12); height: var(--sp-12); margin-top: calc(var(--sp-1) / 2 - var(--sp-12) / 2); border: 0; border-radius: 50%; background: var(--garnet); }
+#cover-y::-moz-range-thumb { width: var(--sp-12); height: var(--sp-12); border: 0; border-radius: 50%; background: var(--garnet); }
 .cover-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--sp-4); }
 .cover-pick { display: block; width: 100%; aspect-ratio: 3 / 2; padding: 0; border: 0; overflow: hidden; border-radius: var(--r); background: var(--field); }
 .cover-pick img { display: block; width: 100%; height: 100%; object-fit: cover; }
