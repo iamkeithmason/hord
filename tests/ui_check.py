@@ -2246,7 +2246,8 @@ def run():
             page.wait_for_selector("main .td.editing", state="detached")
             write("Waiting on", "Ask (https://example.com/a_(b)). Or [the plumber](/r/" + rid(9) + ")")
             write("Resume note", "Read https://example.com/one, then https://example.com/two.")
-            page.wait_for_function("document.querySelectorAll('main .cell-link').length === 5")
+            # Wait for the last write's own link: the row already shows five links before that write lands.
+            page.wait_for_selector("main .cell-link[href='https://example.com/two']")
             hrefs = page.eval_on_selector_all("main .cell-link", "els => els.map((e) => e.getAttribute('href'))")
             check(hrefs[1:] == ["https://example.com/a_(b)", "/r/" + rid(9), "https://example.com/one", "https://example.com/two"], f"{label}: a text cell's links are found, without the sentence's punctuation ({hrefs[1:]})")
             cell("Waiting on").scroll_into_view_if_needed()
