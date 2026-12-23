@@ -3,10 +3,11 @@
 //   - Authorization: Bearer <static token>: Claude Code's MCP token (Vault 'hord_mcp_token'). hord-mcp only.
 //   - Authorization: Bearer <Supabase Auth access token>: the app's session or an OAuth token issued through
 //     Hopper's consent page. Valid only when it belongs to the owner's email.
+import { publishableKey } from "./keys.ts";
 import { sql } from "./store.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
-const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
+const KEY = publishableKey(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS"));
 
 export type Caller = "invoke" | "token" | "owner";
 
@@ -32,7 +33,7 @@ export async function caller(req: Request, opts: { staticToken: boolean }): Prom
   const hash = await sha256(token);
   if (opts.staticToken && hash === (await setting("mcp_token_sha256"))) return "token";
   if ((checked.get(hash) ?? 0) > Date.now()) return "owner";
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { authorization: `Bearer ${token}`, apikey: ANON } });
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { authorization: `Bearer ${token}`, apikey: KEY } });
   if (!r.ok) return null;
   const user = await r.json();
   const owner = await setting("owner_email");
