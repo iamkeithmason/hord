@@ -7,6 +7,7 @@ import { useApp } from "@/lib/app";
 import { useNav } from "@/lib/nav";
 import { Icon } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { EmptyWords } from "@/components/EmptyWords";
 
 interface BinItem { id: string; kind: "row" | "page" | "table"; title: string; deleted_at: string; area?: string | null; area_name?: string | null; table_name?: string | null; count: number }
 
@@ -47,7 +48,7 @@ export function BinScreen() {
       <main id="main" className="bin">
         <p className="bin-note">Deleted rows, pages and tables wait here until you restore them.</p>
         {items === null ? <p className="loading">Fetching…</p>
-          : !items.length ? <p className="empty" id="bin-empty">The bin is empty.</p>
+          : !items.length ? <EmptyWords id="bin-empty" say="The bin is empty" />
             : <ul className="bin-list" id="bin-list">{items.map((b) => (
               <li key={b.id} className="bin-item">
                 <Icon name={ICON[b.kind]} />

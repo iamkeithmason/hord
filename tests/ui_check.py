@@ -568,7 +568,7 @@ AUDIT = r"""() => {
   // Links inside a sentence of page or long-property text are exempt, as WCAG 2.5.8 allows; every other control is 44 px on touch.
   // With a mouse on a computer, rows are denser (as in Notion): there the floor is WCAG 2.5.8's 24 px.
   const floor = matchMedia("(min-width: 900px) and (pointer: fine)").matches ? 24 : 43.5;
-  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading, .long-v"))
+  const small = [...document.querySelectorAll("a, button, select, input, textarea")].filter(vis).filter((el) => !el.closest(".reading, .long-v, .td.wrap .cv"))
     .filter((el) => el.getBoundingClientRect().height < floor).map((el) => (el.id || el.className || el.tagName) + ":" + Math.round(el.getBoundingClientRect().height));
   const red = [];
   for (const el of document.querySelectorAll("body *")) {
@@ -577,7 +577,24 @@ AUDIT = r"""() => {
     const [r, g, b] = m.map(Number);
     if (r - Math.max(g, b) > 40) red.push(el.textContent.trim().slice(0, 30));
   }
-  return { overflow: document.documentElement.scrollWidth - innerWidth, small, red };
+  // Anything drawn straight into the page over a modal sheet takes no presses (Keith, 22 Dec: Note, then the @ list, in an
+  // open row on a phone). A sheet under another sheet is meant to be dead, so sheets and their scrims are left out.
+  const dead = [...document.body.children].filter((el) => el.id !== "root" && !el.matches("[role=dialog], .scrim") && vis(el)
+    && !el.querySelector("[role=dialog]")).filter((el) => { const c = [...el.querySelectorAll("a, button, input, [role=menuitem]")];
+      return c.length && c.every((x) => getComputedStyle(x).pointerEvents === "none"); }).map((el) => el.id || el.className);
+  return { overflow: document.documentElement.scrollWidth - innerWidth, small, red, dead };
+}"""
+
+# HORD-131: the foil panel, once drawn: its height, how many tones it holds (a blank canvas has one), and hidden from readers.
+FOIL = r"""async () => {
+  const b = document.querySelector(".foil"); if (!b) return null;
+  const c = b.querySelector("canvas");
+  for (let i = 0; i < 100 && !c.classList.contains("lit"); i++) await new Promise((r) => setTimeout(r, 50));
+  const d = c.width ? c.getContext("2d").getImageData(0, 0, Math.min(200, c.width), Math.min(80, c.height)).data : [], tones = new Set();
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) { tones.add(d[i] >> 3 << 10 | d[i + 1] >> 3 << 5 | d[i + 2] >> 3); sum = (sum * 31 + d[i] * 7 + d[i + 1] * 3 + d[i + 2]) % 1000003; }
+  return { h: Math.round(b.getBoundingClientRect().height), w: Math.round(b.getBoundingClientRect().width), lit: c.classList.contains("lit"),
+    tones: tones.size, tint: b.dataset.tint, hidden: b.getAttribute("aria-hidden") === "true", sum };
 }"""
 
 # Icon alignment (Keith, 19 Dec: a table's stone sat low beside its serif title). Every square icon set beside text (in its own
@@ -679,6 +696,7 @@ def audit(page, label):
     check(a["overflow"] <= 0, f"{label}: no sideways scroll ({a['overflow']} px over)")
     check(not a["small"], f"{label}: tap targets 44 px on touch, 24 px with a mouse {a['small'][:5]}")
     check(not a["red"], f"{label}: no red text {a['red'][:3]}")
+    check(not a["dead"], f"{label}: whatever floats over the page takes presses {a['dead'][:3]}")
 
 def field_names(page):
     return page.eval_on_selector_all("main .gh h2", "els => els.map(e => e.textContent)")
@@ -1082,7 +1100,10 @@ def run():
                 hs = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('#parked .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#parked .item-card .tt')).fontSize)]")
                 check(hs[0] > hs[1], f"{label}: a shelf's heading outranks its cards' titles ({hs})")
                 rh = page.evaluate("[parseFloat(getComputedStyle(document.querySelector('section.recent .shelf-h h2')).fontSize), parseFloat(getComputedStyle(document.querySelector('#recent .rc-t')).fontSize)]")
-                check(rh[0] >= rh[1], f"{label}: Recent's card titles sit no larger than its heading ({rh})")
+                # HORD-131 (Keith, 22 Dec: "I'd go with large words") replaces his 19 Dec rule that these sit level with the heading.
+                check(rh[1] > rh[0], f"{label}: Recent's titles are the picture on their cards, larger than its heading ({rh})")
+                cut = page.eval_on_selector_all("#recent .words", "els => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)")
+                check(not cut, f"{label}: no large word is cut off by its card {cut}")
                 if w < 900:
                     sb = page.evaluate("[getComputedStyle(document.querySelector('.home .searchbox input')).backgroundColor, (() => { const t = document.createElement('i'); t.style.background = 'var(--ground)'; document.body.append(t); const c = getComputedStyle(t).backgroundColor; t.remove(); return c; })(), getComputedStyle(document.querySelector('.home .searchbox'), '::before').backgroundImage]")
                     check(sb[0] != sb[1] and "gradient" in sb[2], f"{label}: the floating search stands apart from the ground, with a fade behind it ({sb[:2]})")
@@ -1303,6 +1324,10 @@ def run():
                     gw = page.eval_on_selector_all(".area.idx > .idx-col", "els => els.map((e) => Math.round(e.getBoundingClientRect().width))")
                     check(len(gw) == 2 and abs((gw[1] + 24) / (gw[0] + 24) - 2) < 0.05, f"{label}: the area sits on the 12-column grid, 4 and 8 (HORD-132: {gw})")
                 order = page.eval_on_selector_all(".area.idx section.panel", "els => els.map((e) => [e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().left)])")
+                foil = page.evaluate(FOIL)
+                check(foil and foil["lit"] and foil["h"] == 84 and foil["tones"] > 20 and foil["hidden"] and page.locator("h1 .title-tile.cut").count() == 1,
+                      f"{label}: the area opens on a band of its foil, and keeps its own gem (HORD-131: {foil})")
+                check(page.locator("#area-empty").count() == 0, f"{label}: an area with pages has no empty note")
                 first = sorted(order, key=lambda x: (x[2], x[1]))[0][0] if w >= 900 else sorted(order, key=lambda x: x[1])[0][0]
                 check(first == "Tables", f"{label}: tables lead the area, Activity after (HORD-129: {order})")
                 if scheme == "light":
@@ -1974,7 +1999,32 @@ def run():
         gal_schema = SCHEMA + [{"key": "photo", "name": "Photo", "type": "image"}]
         gal_views = VIEWS + [{"id": "v-gal", "name": "Gallery", "kind": "gallery", "position": 2, "config": {
             "cover": "photo", "filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
-        # HORD-124 (Keith, 21 Dec): a gallery on a table with no picture column draws text cards, the title at a reading size.
+        # HORD-124 (Keith, 21 Dec): a gallery on a table with no picture column draws text cards. HORD-131 (22 Dec): the words fill them.
+        for w in (1280, 390):
+            label = f"{w} foil"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light", has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            page.goto(base + "/r/" + PAGE1)
+            page.wait_for_selector("#page-title")
+            one = page.evaluate(FOIL)
+            check(one and one["lit"] and one["h"] == 144 and one["tones"] > 20 and one["hidden"], f"{label}: a page opens on its area's foil ({one})")
+            gap = page.evaluate("(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); return [b('#page-icon').top >= b('.foil').bottom, b('#page-icon').right < b('#bar-more').left, Math.round(b('#page-title').top - b('.foil').bottom)]; })()")
+            check(gap[0] and gap[1] and gap[2] <= 70, f"{label}: the page's icon and tools share one row, and its title follows ({gap})")
+            page.click("#bar-more"); page.wait_for_selector("#bar-more-menu"); page.keyboard.press("Escape")
+            page.emulate_media(media="print")
+            check(page.locator(".foil").is_hidden(), f"{label}: the foil isn't printed")
+            page.emulate_media(media="screen")
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000002")
+            page.wait_for_selector("#page-title")
+            two = page.evaluate(FOIL)
+            check(two and two["tint"] == one["tint"] and two["sum"] != one["sum"], f"{label}: another page in the area shares its glass, lit differently")
+            page.goto(base + "/a/lurun")
+            page.wait_for_selector("#area-empty")
+            three = page.evaluate(FOIL)
+            check(three["tint"] != one["tint"] and "Room to begin" in page.locator("#area-empty").inner_text(), f"{label}: an empty area says so in large words, under its own foil")
+            audit(page, f"{label} empty area")
+            ctx.close()
         txt_views = VIEWS + [{"id": "v-txt", "name": "Cards", "kind": "gallery", "position": 2, "config": {"filter": [{"key": "status", "op": "group_is_not", "value": "complete"}]}}]
         for w in (1280, 390):
             label = f"{w} text cards"
@@ -1986,7 +2036,7 @@ def run():
             page.wait_for_selector("#gallery.text-cards .gcard")
             fs = page.eval_on_selector("#gallery .gcard .t", "e => [getComputedStyle(e).fontSize, getComputedStyle(e).fontFamily]")
             xs = sorted({round(b["x"]) for b in page.eval_on_selector_all("#gallery .gcard", "(els) => els.map((e) => e.getBoundingClientRect().toJSON())")})
-            check(fs[0] == "19px" and "Newsreader" in fs[1] and page.locator("#gallery img.gpic").count() == 0, f"{label}: no picture column gives text cards at a reading size ({fs})")
+            check(float(fs[0][:-2]) >= 22 and "Newsreader" in fs[1] and page.locator("#gallery img.gpic").count() == 0, f"{label}: no picture column gives text cards, their words large ({fs})")
             check((len(xs) == 3) if w > 500 else (len(xs) == 1), f"{label}: text cards sit in {'three columns' if w > 500 else 'one column'} ({len(xs)})")
             check(page.locator("#gallery-no-cover").count() == 0, f"{label}: no nudge to add a picture")
             audit(page, label)
@@ -2102,29 +2152,82 @@ def run():
                 check(True, f"{label}: Undo brings the card back")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
-        # HORD-73: a link cell opens its address in a new tab from an icon; pressing the cell still edits it.
+        # Keith (22 Dec): links open straight from the table, in a link column and in a text cell; a press beside them, or on
+        # the pencil, edits the cell, and the title still opens the row. (Was HORD-73's icon beside a link column's value.)
         for w in (1280, 390):
             label = f"{w} link cells"
             ctx = browser.new_context(viewport={"width": w, "height": 900}, color_scheme="light", **({"has_touch": True, "is_mobile": True} if w < 900 else {}))
-            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "columns": ["title", "notion_link", "status"]}}]))
+            ctx.add_init_script(fake_js(views=[{**VIEWS[0], "config": {**VIEWS[0]["config"], "columns": ["title", "notion_link", "waiting_on", "resume_note", "status"], "wrap": ["resume_note"]}}]))
+            ctx.route("https://*.com/**", lambda r: r.fulfill(body="ok"))
             page = ctx.new_page()
-            errors = []
+            errors, opened = [], []
             page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("popup", lambda q: opened.append(q))
+            def press(x, y):
+                (page.mouse.click if w >= 900 else page.touchscreen.tap)(x, y)
+            def middle(loc):
+                press(*loc.evaluate("(e) => { const r = e.getClientRects()[0]; return [r.x + r.width / 2, r.y + r.height / 2]; }")) # its first line: a wrapped link has several
+            def cell(name): return page.locator(f"main .td:has(> [data-cell^='{name} for Rewrite the onboarding'])")
+            def write(name, text):
+                page.locator(f"main [data-cell^='{name} for Rewrite the onboarding']").evaluate("(e) => e.click()")
+                page.locator("main .td.editing input").fill(text)
+                page.keyboard.press("Enter")
             page.goto(base + "/c/parked-actions")
             page.wait_for_selector("main .tr.row")
-            a = page.locator("main .tr.row", has_text="Rewrite the onboarding").locator(".cell-open")
-            check(a.count() == 1 and a.get_attribute("target") == "_blank" and "noopener" in (a.get_attribute("rel") or "")
-                  and a.get_attribute("href", timeout=2000).startswith("https://app.notion.com/"), f"{label}: a link cell carries an open-in-a-new-tab link")
-            check(page.locator("main .tr.row", has_text="Sketch the lantern").locator(".cell-open").count() == 0, f"{label}: an empty link cell has no icon")
+            a = cell("Notion link").locator("a.cell-link")
+            check(a.count() == 1 and a.inner_text() == "app.notion.com" and a.get_attribute("target") == "_blank" and "noopener" in (a.get_attribute("rel") or ""),
+                  f"{label}: a link column's value is the link itself")
+            check(page.locator("main .tr.row", has_text="Sketch the lantern").locator(".cell-link").count() == 0, f"{label}: an empty link cell has none")
+            a.scroll_into_view_if_needed()
+            middle(a)
+            page.wait_for_timeout(400)
+            check(len(opened) == 1 and opened[0].url.startswith("https://app.notion.com/") and page.locator("main .td.editing").count() == 0, f"{label}: a press on it opens the address, not the editor ({[q.url for q in opened]})")
+            page.bring_to_front()
+            b = cell("Notion link").bounding_box()
+            press(b["x"] + b["width"] - 14, b["y"] + b["height"] / 2)
+            page.wait_for_selector("main .td.editing input")
+            check(len(opened) == 1, f"{label}: a press on the pencil edits the cell")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("main .td.editing", state="detached")
+            # A cell opened before the last one's focus has come back stays open (a slow frame, as on a busy phone).
+            page.evaluate("(() => { const r = requestAnimationFrame; window.requestAnimationFrame = (f) => { window.requestAnimationFrame = r; return setTimeout(() => r(f), 150); }; })()")
+            page.evaluate("""() => { const c = (n) => document.querySelector(`main [data-cell^='${n} for Rewrite the onboarding']`); c('Waiting on').click();
+              setTimeout(() => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); setTimeout(() => c('Resume note').click(), 30); }, 100); }""")
+            page.wait_for_timeout(600)
+            check(page.locator("main .td.editing input").count() == 1, f"{label}: a cell opened straight after another stays open")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("main .td.editing", state="detached")
+            write("Waiting on", "Ask (https://example.com/a_(b)). Or [the plumber](/r/" + rid(9) + ")")
+            write("Resume note", "Read https://example.com/one, then https://example.com/two.")
+            page.wait_for_function("document.querySelectorAll('main .cell-link').length === 5")
+            hrefs = page.eval_on_selector_all("main .cell-link", "els => els.map((e) => e.getAttribute('href'))")
+            check(hrefs[1:] == ["https://example.com/a_(b)", "/r/" + rid(9), "https://example.com/one", "https://example.com/two"], f"{label}: a text cell's links are found, without the sentence's punctuation ({hrefs[1:]})")
+            cell("Waiting on").scroll_into_view_if_needed()
+            b = cell("Waiting on").bounding_box()
+            press(b["x"] + 14, b["y"] + b["height"] / 2)
+            page.wait_for_selector("main .td.editing input")
+            check(len(opened) == 1, f"{label}: a press on the words beside a link edits the cell")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("main .td.editing", state="detached")
+            two = page.locator("main .cell-link[href$='/two']")
+            two.scroll_into_view_if_needed()
+            middle(two)
+            page.wait_for_timeout(400)
+            check(len(opened) == 2 and opened[1].url.endswith("/two"), f"{label}: a link in a wrapped text cell opens ({[q.url for q in opened]})")
+            page.bring_to_front()
             if w >= 900:
-                check(a.evaluate("e => getComputedStyle(e).opacity") == "0", f"{label}: with a mouse the icon waits for the row's hover")
+                page.mouse.move(5, 5)
+                page.wait_for_function("getComputedStyle(document.querySelector('main .linked > button .ic')).opacity === '0'")
                 page.locator("main .tr.row", has_text="Rewrite the onboarding").hover()
-                page.wait_for_function("getComputedStyle(document.querySelector('main .cell-open')).opacity === '1'")
-                check(True, f"{label}: hovering the row shows the icon")
-                page.screenshot(path=str(SHOTS / f"link-cell-{w}.png"))
+                page.wait_for_function("getComputedStyle(document.querySelector('main .linked > button .ic')).opacity === '1'")
+                check(True, f"{label}: with a mouse the pencil waits for the row's hover")
             else:
-                check(a.evaluate("e => getComputedStyle(e).opacity") == "1", f"{label}: on touch the icon always shows")
+                check(page.evaluate("getComputedStyle(document.querySelector('main .linked > button .ic')).opacity") == "1", f"{label}: on touch the pencil always shows")
+            page.screenshot(path=str(SHOTS / f"link-cell-{w}.png"))
             audit(page, label)
+            page.locator("main .cell-link[href^='/r/']").evaluate("(e) => e.click()")
+            page.wait_for_url("**/r/" + rid(9))
+            check(len(opened) == 2, f"{label}: a link to a row opens it here, not in a new tab")
             check(not errors, f"{label}: no script errors {errors}")
             ctx.close()
 
@@ -3293,6 +3396,84 @@ def run():
                 check(cur() == "Board", f"{label}: a right-click on another tab opens that view and its menu")
                 page.keyboard.press("Escape")
                 page.wait_for_selector("#view-menu", state="detached")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # Keith (22 Dec, Android): links ignored taps on a phone, as Note had. The keyboard opens after the tap and the text
+        # scrolls to clear it, so Open and the @ list must go with their words, and in a row they must sit inside its sheet.
+        # The window shrinking stands in for the keyboard; the taps are real touches, at a point, on whatever is on top there.
+        for where in ("row", "page"):
+            label = f"390 links by touch, {where}"
+            ctx = browser.new_context(viewport={"width": 390, "height": 800}, color_scheme="light", device_scale_factor=2, has_touch=True, is_mobile=True)
+            ctx.add_init_script(fake_js())
+            ctx.route("https://example.com/**", lambda r: r.fulfill(body="ok"))
+            page = ctx.new_page()
+            errors, opened = [], []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("popup", lambda q: opened.append(q))
+            def tap(sel):
+                b = page.locator(sel).first.bounding_box()
+                page.touchscreen.tap(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+            def beside(sel, link):
+                c, l = page.locator(sel).first.bounding_box(), page.locator(link).first.bounding_box()
+                gap = max(c["y"] - (l["y"] + l["height"]), l["y"] - (c["y"] + c["height"]))
+                return c["y"] >= 0 and c["y"] + c["height"] <= page.viewport_size["height"] and gap <= 60, [round(c["y"]), round(l["y"]), page.viewport_size["height"]]
+            if where == "row":
+                page.goto(base + "/c/parked-actions")
+                page.locator(".tr.row a.tl", has_text="Chase the plumber").tap()
+                ed = ".row-live .live-body"
+            else:
+                page.goto(base + "/r/" + PAGE1)
+                ed = "#reading.live-body"
+            page.wait_for_selector(ed)
+            page.locator(ed).tap(position={"x": 20, "y": 10})
+            page.keyboard.press("Control+End")
+            for i in range(14):
+                page.keyboard.press("Enter")
+                page.keyboard.type(f"Line {i}")
+            page.keyboard.press("Enter")
+            page.keyboard.type("See https://example.com/a/long/address now")
+            page.keyboard.press("Enter")
+            page.keyboard.type("@bakery")
+            page.wait_for_selector("#assist .assist-item")
+            page.set_viewport_size({"width": 390, "height": 440})
+            page.evaluate("getSelection().focusNode.parentElement.scrollIntoView({ block: 'center' })")
+            page.wait_for_timeout(200)
+            box = page.locator("#assist").bounding_box()
+            check(box["y"] >= 0 and box["y"] + box["height"] <= 440, f"{label}: the @ list stays above the keyboard ({box})")
+            audit(page, f"{label} @ list")
+            title = page.locator("#assist .assist-item .lbl").first.inner_text()
+            tap("#assist .assist-item")
+            page.wait_for_selector(f"{ed} a:has-text('{title}')")
+            check(True, f"{label}: a tapped @ item goes into the text")
+            page.evaluate("document.activeElement.blur()")
+            page.set_viewport_size({"width": 390, "height": 800})
+            web = f"{ed} a[href*='example.com']"
+            page.locator(web).evaluate("(e) => e.scrollIntoView({ block: 'end' })")
+            page.wait_for_selector("#link-open", state="detached")
+            # Reading, one tap follows the link and leaves the keyboard down; writing, a tap puts the caret there and offers Open.
+            tap(web)
+            page.wait_for_timeout(500)
+            check(len(opened) == 1 and opened[0].url.startswith("https://example.com/a/long/address"), f"{label}: one tap on a link opens it while reading ({[q.url for q in opened]})")
+            check(page.locator("#link-open").count() == 0 and not page.evaluate("document.activeElement.isContentEditable"), f"{label}: and the text isn't being written in")
+            opened.clear()
+            page.bring_to_front()
+            page.locator(f"{ed} p", has_text="Line 12").tap()
+            check(page.evaluate("document.activeElement.isContentEditable"), f"{label}: a tap on plain words starts writing")
+            tap(web)
+            page.wait_for_selector("#link-open")
+            check(not opened, f"{label}: while writing, a tap on a link doesn't leave")
+            ok, at = beside("#link-open", web)
+            check(ok, f"{label}: a tapped link at the foot of the screen shows Open where it can be seen ({at})")
+            page.set_viewport_size({"width": 390, "height": 440})
+            page.locator(web).evaluate("(e) => e.scrollIntoView({ block: 'center' })")
+            page.wait_for_timeout(200)
+            ok, at = beside("#link-open", web)
+            check(ok, f"{label}: Open follows its link when the keyboard opens ({at})")
+            audit(page, f"{label} Open")
+            page.screenshot(path=str(SHOTS / f"link-open-{where}-390.png"))
+            tap("#link-open")
+            page.wait_for_timeout(500)
+            check(len(opened) == 1 and opened[0].url.startswith("https://example.com/a/long/address"), f"{label}: a tap on Open opens the link ({[q.url for q in opened]})")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-144: review notes. On a wide screen each thread stands in the margin level with its passage; narrower, and in

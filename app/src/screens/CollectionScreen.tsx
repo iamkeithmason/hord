@@ -2,7 +2,7 @@
 import { chipCount } from "@/lib/filters";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, local } from "@/lib/api";
-import { areaOf, collectionOf, useApp } from "@/lib/app";
+import { areaOf, collectionOf, useApp, useAreaSlugs } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
 import { gridKeys, roveGrid } from "@/lib/grid";
 import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
@@ -15,6 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { IconSheet } from "@/components/IconSheet";
 import { MoveSheet } from "@/components/MoveSheet";
 import { ColumnSheet, type ColumnTarget } from "@/components/ColumnSheet";
+import { CellLinks, linkParts } from "@/components/CellLinks";
 import { EDITABLE, EditCell } from "@/components/EditCell";
 import { isMissing, Missing } from "@/screens/Missing";
 import { TemplateSheet } from "@/components/TemplateSheet";
@@ -26,6 +27,8 @@ import { MoveRowSheet } from "@/components/MoveRowSheet";
 import { CalcCell } from "@/components/CalcCell";
 import { CalendarView } from "@/components/CalendarView";
 import { GalleryView, Picture } from "@/components/GalleryView";
+import { EmptyWords } from "@/components/EmptyWords";
+import { tintOf } from "@/components/Cuts";
 import { ColumnMenu } from "@/components/ColumnMenu";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { CellPeek } from "@/components/CellPeek";
@@ -126,6 +129,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const editColumn = (t: ColumnTarget) => { setColTarget(t); setColOpen(true); };
   const summary = collectionOf(outline, slug);
   const home = summary?.area ? areaOf(outline, summary.area) : null;
+  const tint = tintOf(useAreaSlugs(), home?.slug);
   const [binAsk, setBinAsk] = useState(false);
   async function tableToBin() {
     if (!col) return;
@@ -609,13 +613,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const s = wrapped.includes(p.key) ? { ...s0, cls: `${s0.cls} wrap` } : s0; // HORD-55
     if (EDITABLE.includes(p.type)) {
       const v = valueOf(rec, p);
-      // A link opens in a new tab from its own icon; pressing the cell still edits it (HORD-73).
-      const after = (p.type === "url" || p.type === "image") && typeof v === "string" && /^https?:\/\//i.test(v)
+      // Links open from their own words; the rest of the cell edits it. A picture's address opens from an icon (HORD-73).
+      const parts = typeof v !== "string" ? null : p.type === "text" ? linkParts(v) : p.type === "url" && /^https?:\/\//i.test(v) ? [{ text: cellText(rec, p).text, href: v }] : null;
+      const after = p.type === "image" && typeof v === "string" && /^https?:\/\//i.test(v)
         ? <a className="cell-open" href={v} target="_blank" rel="noopener noreferrer" aria-label={`Open ${p.name} for ${rec.title} in a new tab`}><Icon name="arrow-square-out" /></a>
         : undefined;
-      return <EditCell key={p.key} p={p} col={col} value={v} after={after} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
+      return <EditCell key={p.key} p={p} col={col} value={v} after={after} linked={!!parts} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
         onSave={async (v) => { await saveCell(rec, p, v); }} onCreate={(name, picked) => createOption(rec, p, name, picked)}
-        onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{s.node}</span></EditCell>;
+        onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{parts ? <CellLinks parts={parts} /> : s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
   };
@@ -839,12 +844,12 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <p className="loading">Fetching…</p> : <>
-          {!rows.length && !closedTotal && view.kind !== "calendar" && <p className="empty">Nothing kept here yet.</p>}
+          {!rows.length && !closedTotal && view.kind !== "calendar" && <EmptyWords id="table-empty" say="Nothing kept here yet" tint={tint} />}
           {found !== null && <p className="find-n" role="status">{found ? `${found} ${found === 1 ? "row matches" : "rows match"} “${find!.trim()}”` : `Nothing here matches “${find!.trim()}”.`}</p>}
           {view.kind === "calendar"
             ? <CalendarView col={col} view={view} rows={seen(rows)!} wide={wide} openId={openId} onOpen={open} onMove={moveDay} onAdd={addOnDay} />
             : view.kind === "gallery"
-              ? <GalleryView col={col} view={view} rows={seen(rows)!} openId={openId}
+              ? <GalleryView tint={tint} col={col} view={view} rows={seen(rows)!} openId={openId}
                 groups={heads ? gs : undefined} head={(g) => groupHead(g, true, false)} folded={folded} onOpen={open} meta={(r) => cardParts(r, ["select", "status", "number", "date", "multi_select"]).slice(0, 3)} />
               : view.kind === "board" ? board : table}
           {closedTotal > 0 && view.kind !== "calendar" && (

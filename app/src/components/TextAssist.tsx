@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
+import { floatHost, onMoved, viewBottom } from "@/lib/float";
 import { insertAtCaret } from "@/lib/paste";
 import type { Hit } from "@/lib/types";
 import { Icon, PageMark, Stone } from "./icons";
@@ -50,6 +51,7 @@ function put(t: HTMLTextAreaElement, from: number, text: string, select?: [numbe
 export type Target = {
   ask(): Ask | null;
   xy(from: number): { x: number; y: number; top: number };
+  host(): HTMLElement; // where the list is drawn
   listen(h: { look: () => void; keys: (e: KeyboardEvent) => void; away: () => void }): () => void;
   link(a: Ask, title: string, href: string): void;
   block(a: Ask, id: string): void;
@@ -61,6 +63,7 @@ function boxTarget(t: HTMLTextAreaElement): Target {
   return {
     ask: () => (t.selectionStart === t.selectionEnd ? asking(t.value, t.selectionStart) : null),
     xy: (from) => caretXY(t, from),
+    host: () => floatHost(t),
     listen({ look, keys, away }) {
       t.addEventListener("input", look); t.addEventListener("click", look); t.addEventListener("keyup", look);
       t.addEventListener("keydown", keys); t.addEventListener("blur", away);
@@ -94,6 +97,8 @@ export function TextAssist({ box, self, embeds }: { box: RefObject<HTMLTextAreaE
   useEffect(() => { setTarget(box.current ? boxTarget(box.current) : null); }, [box]);
   return <Assist target={target} self={self} embeds={embeds} />;
 }
+
+const LIST_MAX = 320; // the list's full height, as .assist sets it
 
 export function Assist({ target, self, embeds }: { target: Target | null; self?: string | null; embeds?: boolean }) {
   const { outline } = useApp();
@@ -139,7 +144,9 @@ export function Assist({ target, self, embeds }: { target: Target | null; self?:
     };
     const away = () => { blurred = true; close(300); };
     const off = t.listen({ look, keys, away });
-    return () => { clearTimeout(hide); off(); };
+    // The list goes with its words when they scroll or the keyboard opens, but holds still once a tap has blurred the text.
+    const still = onMoved(() => { const a = shown.current && !blurred ? t.ask() : null; if (a) setAt(t.xy(a.from)); });
+    return () => { clearTimeout(hide); off(); still(); };
   }, [target]);
   const onRef = useRef(0); onRef.current = on;
   useEffect(() => setOn(0), [ask?.kind, ask?.query, embedding]);
@@ -194,8 +201,11 @@ export function Assist({ target, self, embeds }: { target: Target | null; self?:
   shown.current = open;
   if (!open) return null;
   // Below the caret's line, or above it when the screen runs out (a phone's keyboard, the foot of a long page).
-  const room = innerHeight - at.y > 8 * 40 || at.top < innerHeight - at.y;
-  const place = room ? { top: at.y + 8 } : { bottom: innerHeight - at.top + 8 };
+  const foot = viewBottom();
+  const below = foot - at.y - 16, over = at.top - 16;
+  const room = below > LIST_MAX || over < below;
+  const place = { ...(room ? { top: at.y + 8 } : { bottom: innerHeight - at.top + 8 }), maxHeight: Math.min(LIST_MAX, Math.max(room ? below : over, 0)),
+    visibility: at.y < 0 || at.top > foot ? "hidden" as const : undefined };
   return createPortal(
     <div className="assist" id="assist" role="listbox" aria-label={ask!.kind === "@" ? "Link a page or row" : "Add a block"}
       style={{ left: Math.max(8, Math.min(at.x, innerWidth - 288)), ...place }} onMouseDown={(e) => e.preventDefault()} onPointerDown={(e) => e.preventDefault()}>
@@ -206,5 +216,5 @@ export function Assist({ target, self, embeds }: { target: Target | null; self?:
         </button>
       ))}
       {note && <p className="assist-note">{note}</p>}
-    </div>, document.body);
+    </div>, t!.host());
 }
