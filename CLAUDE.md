@@ -11,12 +11,12 @@ Read `README.md` for the layout and `CONCEPT.md` for what Hord is and how it sho
 - Commit and push before deploying a function or the app; never deploy from uncommitted work. Before redeploying a function, check the live version matches the repo.
 - Both edge functions deploy with JWT verification off (they check tokens themselves in `_shared/auth.ts`).
 - Tests that write go to the `scratch` collection only, never to real collections.
-- No delete through MCP. No new paid services. Hord makes no model calls in v1.
+- No delete through MCP. No new paid services and no model calls, with one exception Keith chose (22 Dec 2026, HORD-104): row summaries, written through the Claude API by `_shared/summarise.ts` on the tables he turns them on for. The key is the edge function secret `HORD_ANTHROPIC_API_KEY`, which Keith sets himself; calls are capped at 100 a day and logged in `hord.summary_calls`.
 - Design changes that are ambiguous: talk them back and confirm before building. The concept's rules hold: gold is spent, not spread; garnet fills (stones, the + button, every primary button) but never writes; option pills in earth tints, never blue; a warm near-white ground (#fbfaf6), never cream.
 
 ## Checks
 
-- `deno test supabase/functions/_shared/` (validation, date words, filters, sorts)
+- `deno test --allow-env supabase/functions/_shared/` (validation, date words, filters, sorts, and the Claude API call against a stand-in; the SDK reads its settings from the environment, hence the flag)
 - `deno check supabase/functions/hord-mcp/index.ts supabase/functions/hord-api/index.ts`
 - `HORD_MCP_TOKEN=... python3 tests/mcp_check.py` (live, scratch only)
 - `bash tests/auth_check.sh` (live refusals)

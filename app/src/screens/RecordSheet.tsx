@@ -25,6 +25,7 @@ import { Md } from "@/components/Md";
 import { ImageInsert } from "@/components/ImageInsert";
 import { HistorySheet } from "@/components/HistorySheet";
 import { NotesList, useNotes } from "@/components/Notes";
+import { SummaryBox } from "@/components/SummaryBox";
 import { Tip } from "@/components/ui/tooltip";
 
 // The row's text is written in place, with the editor pages use. It loads with the first row or page opened.
@@ -322,6 +323,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       )}
       {times.length > 0 && <p className="row-times" id="row-times">{times.join(" · ")}</p>}
       <hr className="row-rule" />
+      {rec.id && first.summary && <SummaryBox id={rec.id} first={first.summary} />}
       <div className="row-split">
       {boxed.length > 0 && <aside className="infobox" id="infobox" aria-label="Key facts">
         {boxed.filter((p) => p.type === "image" || p.type === "url").map((p) => {

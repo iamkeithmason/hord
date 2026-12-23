@@ -11,6 +11,7 @@ import {
 } from "../_shared/store.ts";
 import { createCollection, editColumn, editView, moveRow } from "../_shared/columns.ts";
 import { addNote, listNotes, openNotes, replyNote, resolveNote } from "../_shared/notes.ts";
+import { catchUp, hideSummary, setSummaries, summaryOf } from "../_shared/summaries.ts";
 import { importKindle } from "../_shared/kindle_import.ts";
 import { coverPictures, setCover, withCoverUrl } from "../_shared/covers.ts";
 import { areaIndex } from "../_shared/areas.ts";
@@ -33,8 +34,9 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   collections: async () => listCollections(),
   collection: async (b) => {
     const c = await getCollection(b.collection);
-    const [t] = await sql`select template from hord.collections where id = ${c.id}`;
-    return { ...c, template: t?.template ?? "", views: await getViews(c.id) };
+    const [t] = await sql`select * from hord.collections where id = ${c.id}`;
+    if (t?.summaries) catchUp(c.id); // HORD-104: any long row still waiting for its summary
+    return { ...c, template: t?.template ?? "", summaries: !!t?.summaries, views: await getViews(c.id) };
   },
   query: async (b) => queryRecords(await getCollection(b.collection), b),
   search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
@@ -43,7 +45,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     if (!collection) return { ...(await withCoverUrl(await pageOut(record))), notes: await openNotes(record.id) }; // HORD-144: notes come with the read
     const [linked] = await withLinks([record], collection);
     return { ...recordOut(linked, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at,
-      linked_from: await linkedFrom(record.id), notes: await openNotes(record.id) }; // HORD-85: rows list what links to them too
+      linked_from: await linkedFrom(record.id), notes: await openNotes(record.id), summary: await summaryOf(record.id) }; // HORD-85: rows list what links to them too
   },
   // HORD-115: what names a page or row without linking it, asked for once the page is showing.
   mentions: async (b) => { const { record } = await fetchRecord(b.id); return { rows: await mentionedIn(record.id, record.title) }; },
@@ -59,6 +61,9 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   add_note: async (b) => addNote(b, APP),
   reply_note: async (b) => replyNote(b, APP),
   resolve_note: async (b) => resolveNote(b, APP),
+  // HORD-104: which tables have summaries, and putting one row's away.
+  summaries: async (b) => setSummaries(b, APP),
+  hide_summary: async (b) => hideSummary(b, APP),
   outline: async () => outline(),
   area: async (b) => areaIndex(b),
   home: async () => home(),
