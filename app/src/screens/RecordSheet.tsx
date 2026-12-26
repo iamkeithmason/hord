@@ -5,7 +5,7 @@
 // full-width block and turns into a growing box while edited; the body sits under a hairline in the reading face,
 // written where it's read with the pages' editor (Keith, 16 Dec): / blocks, @ links, pictures, tables, to-dos.
 import { pasteRich } from "../lib/paste";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { caretAnchor, restoreAnchor, type Anchor } from "@/lib/anchor";
 import { api, local, SignedOut } from "@/lib/api";
 import { useApp } from "@/lib/app";
@@ -28,8 +28,7 @@ import { NotesList, useNotes } from "@/components/Notes";
 import { SummaryBox } from "@/components/SummaryBox";
 import { Tip } from "@/components/ui/tooltip";
 
-// The row's text is written in place, with the editor pages use. It loads with the first row or page opened.
-const LiveEditor = lazy(() => import("@/components/LiveEditor"));
+import { Editor } from "@/components/Editor";
 import { DayPicker, OptionList } from "@/components/Pickers";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
@@ -56,14 +55,20 @@ function currentView(col: Collection) {
   return col.views.find((v) => v.id === saved) ?? col.views[0];
 }
 
-export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
-  rec: Rec; col: Collection; onClose: (kept: boolean, slug: string, id: string | null) => void; onSignedOut: () => void;
+export function RecordSheet({ rec: first, col, onClose, onLeft, onSignedOut, onCol }: {
+  rec: Rec; col: Collection; onClose: (slug: string) => void; onSignedOut: () => void;
   onCol: (c: Collection) => void;
+  onLeft: (changed: boolean) => void; // gone from the screen, however it went; changed: the table's rows need another read
 }) {
-  const { toast, fail } = useApp();
+  const { toast, fail, refresh } = useApp();
   const { go } = useNav();
   const wide = useWide();
   const mode = rowMode(col, wide);
+  // A change can take the row out of its view's filter, or to another place in it (Keith, 26 Dec: after a swipe back the
+  // list still showed it). Over the table, the rows are read again as soon as the change is kept, so the list is already
+  // right when the row goes. Beside it, they wait until the row closes, so nothing jumps under the pointer.
+  const over = useRef(false); over.current = mode !== "panel";
+  const changed = useRef(false);
   const [rec, setRec] = useState(first);
   const notes = useNotes(rec.id, rec.notes); // HORD-144: review notes under the text
   const [savedText, setSaved] = useState<{ text: string; err?: boolean }>({ text: "" });
@@ -90,6 +95,8 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       } else {
         s.rec = await api<Rec>("update", { id: s.id, ...patch, ...(patch.title !== undefined ? { title: named(patch.title) } : {}) });
         rowChanged(s.rec);
+        changed.current = true;
+        if (over.current && (patch.properties || patch.title !== undefined)) { changed.current = false; refresh(); }
       }
       // Worked-out values (a product, a short id) change on the server: show the new ones.
       for (const p of col.schema) if (p.type === "product" || p.type === "unique_id") {
@@ -113,12 +120,15 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     document.addEventListener("visibilitychange", away);
     return () => { ro.disconnect(); document.removeEventListener("visibilitychange", away); };
   }, [rec, mode]);
-  useEffect(() => () => { saver.flush(); }, []); // leaving by the back button, or for the next row, still keeps the last change
+  // Leaving by the back button, or for the next row, still keeps the last change, and tells the table.
+  const left = useRef(onLeft); left.current = onLeft;
+  useEffect(() => () => { saver.flush().then(() => left.current(changed.current)); }, []);
 
   // Up and down the table's rows, in the order it shows them.
   const [ids, setIds] = useState(() => rowOrder(col.slug));
   useEffect(() => {
-    const on = () => setIds(rowOrder(col.slug));
+    // A row its own change took out of the view keeps its place here, so the arrows still lead on from it.
+    const on = () => { const now = rowOrder(col.slug); setIds((was) => (rec.id && was.includes(rec.id) && !now.includes(rec.id) ? was : now)); };
     addEventListener("hord:rows", on); return () => removeEventListener("hord:rows", on);
   }, [col.slug]);
   const at = rec.id ? ids.indexOf(rec.id) : -1;
@@ -156,7 +166,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     if (!state.current.id && saver.patch && !wrote(saver.patch)) saver.drop(); // a new record with nothing in it is simply dropped
     await saver.flush();
     if (saver.patch && !confirm("This change hasn't been kept yet. Close anyway?")) return;
-    onClose(saver.kept, col.slug, state.current.id);
+    onClose(col.slug);
   }
 
   // HORD-68 from the open row (Keith, 16 Dec): the row goes to the bin at once and closes; Undo or the bin brings it back.
@@ -168,7 +178,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       const was = { ...state.current.rec, collection: col.slug };
       const out: any = await api("delete", { id });
       rowChanged(was, true);
-      onClose(true, col.slug, null);
+      onClose(col.slug);
       toast(`Moved ${was.title || "the row"} to the bin.`, { undo: async () => { await api("restore", { bin: out.binned }); rowChanged(was, true); } });
     };
     try { await run(); } catch (e) { fail(e, run); }
@@ -182,7 +192,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
     const id = state.current.id;
     // Closing a row can be taken back from the toast (HORD-36).
     toast(message, shut && id ? { undo: () => api("update", { id, properties: { [sp.name]: was } }) } : undefined);
-    if (shut) onClose(true, col.slug, state.current.id);
+    if (shut) onClose(col.slug);
     else setRec({ ...state.current.rec });
   }
 
@@ -279,7 +289,7 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
       {rec.id && <Tip label="Earlier versions"><button type="button" className="icon-btn" id="row-history" aria-label="Earlier versions" onClick={() => setHistory(true)}>
         <Icon name="clock-counter-clockwise" /></button></Tip>}
       {rec.id && <HistorySheet<Rec> id={rec.id} open={showHistory} onOpenChange={setHistory} before={() => saver.flush()}
-        onRestored={(out) => { state.current.rec = out; setRec(out); setGen((g) => g + 1); rowChanged(out); }} />}
+        onRestored={(out) => { state.current.rec = out; setRec(out); setGen((g) => g + 1); rowChanged(out); changed.current = true; }} />}
       {rec.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="row-bin" aria-label="Move to bin" onClick={toBin}>
         <Icon name="trash" /></button></Tip>}
       {mode !== "phone" && view && view.id !== "all" && (
@@ -334,13 +344,11 @@ export function RecordSheet({ rec: first, col, onClose, onSignedOut, onCol }: {
         <div className="props">{boxed.map(propEl)}</div>
       </aside>}
       <div className="row-live">
-        <Suspense fallback={<div className="long-v reading"><Md text={rec.body ?? ""} /></div>}>
-          <LiveEditor id="body" label="Text" body={rec.body ?? ""} self={rec.id} picture={picture} insert={insert}
+        <Editor reading={<div className="long-v reading"><Md text={rec.body ?? ""} /></div>} id="body" label="Text" body={rec.body ?? ""} self={rec.id} picture={picture} insert={insert}
             notes={notes.marks} activeNote={notes.active} onNote={rec.id ? notes.start : undefined}
             onChange={(md) => saver.change("body", md, 1500)}
             onFocus={() => { inText.current = true; }} onBlur={() => { inText.current = false; saver.flush(); }}
             onEscape={() => { inText.current = false; document.getElementById("sheet")?.focus({ preventScroll: true }); }} />
-        </Suspense>
         <NotesList notes={notes} />
       </div>
       </div>

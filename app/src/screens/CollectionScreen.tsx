@@ -10,6 +10,7 @@ import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
 import { TopBar } from "@/components/TopBar";
+import { Bones } from "@/components/Bones";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconSheet } from "@/components/IconSheet";
@@ -44,6 +45,7 @@ import { mentionsToPlain } from "@/lib/mentions";
 import { pdfDraft } from "@/lib/drafts";
 
 const PAGE = 100;
+const bonesOf = (kind?: string) => (kind === "gallery" || kind === "board" ? kind : "table");
 
 // Find in this view (HORD-51): every word typed must appear in the row's title or one of its values, ignoring case and accents.
 const foldText = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -214,12 +216,18 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     setClosedNext(r.next_offset ?? null);
   }
 
+  // Reads can overlap (a row changed, then the next one opened): only the last one asked for draws. A read that fell back
+  // to the copy kept on the device never replaces rows already here, which may hold newer changes.
+  const asked = useRef(0), drawn = useRef("");
   async function loadRows(c: Collection, v: View) {
     const cfg = v.config ?? {};
     const out: Rec[] = [];
+    const turn = ++asked.current, which = `${c.slug}|${v.id}`;
+    let old = false;
     let offset = 0;
     for (let i = 0; i < 20; i++) {
       const r = await api("query", { collection: c.slug, ...(cfg.filter ? { filter: cfg.filter } : {}), ...(cfg.sort ? { sort: cfg.sort } : {}), limit: PAGE, offset });
+      old ||= !!r.offline;
       out.push(...r.rows.map((x: Rec) => withTimes(c, x)));
       if (r.next_offset === undefined) break;
       offset = r.next_offset;
@@ -228,8 +236,10 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     let total = 0;
     if (hidesClosed) {
       total = (await api("query", { collection: c.slug, filter: completeFilter(c, "group_is"), limit: 1 })).total;
-      if (live.current.showClosed) await loadClosed(c, null);
+      if (live.current.showClosed && turn === asked.current) await loadClosed(c, null);
     }
+    if (turn !== asked.current || (old && drawn.current === which)) return out;
+    drawn.current = which;
     setRows(out); setClosedTotal(total);
     return out;
   }
@@ -242,7 +252,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       if (gone) return;
       const saved = local.get(`view.${c.slug}`);
       const v = c.views.find((x) => x.id === saved) ?? c.views[0] ?? { id: "all", name: "All", kind: "table", config: {} };
-      setCol(c); setView(v); setRows(null); setClosed(null); setShowClosed(false);
+      drawn.current = ""; setCol(c); setView(v); setRows(null); setClosed(null); setShowClosed(false);
       local.set("collection", c.slug);
       document.title = `${c.name} · Hord`;
       await loadRows(c, v);
@@ -351,7 +361,14 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const [sizing, setSizing] = useState<{ key: string; w: number } | null>(null);
 
   if (missing) return <Missing what={`There's no table called "${slug}".`} />;
-  if (!col || !view) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
+  if (!col || !view) {
+    // The outline already knows the table's name and its views, so the bones take the right shape under the real title.
+    const want = new URLSearchParams(path.split("?")[1] ?? "").get("view") ?? local.get(`view.${slug}`);
+    const kind = (summary?.views?.find((v) => v.id === want) ?? summary?.views?.[0])?.kind;
+    return <><TopBar trail={home ? [{ href: `/a/${home.slug}`, label: home.name, icon: home.icon }] : []} title={summary?.name}>
+      {summary && <h1 className="title-h"><span className="icon-btn stone-btn"><Stone name={summary.icon} /></span><span id="col-name">{summary.name}</span></h1>}</TopBar>
+      <main id="main"><Bones kind={bonesOf(kind)} /></main></>;
+  }
 
   const cols = columns(col, view);
   const titleProp = propByKey(col, "title");
@@ -854,7 +871,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
-        {rows === null ? <p className="loading">Fetching…</p> : <>
+        {rows === null ? <Bones kind={bonesOf(view.kind)} /> : <>
           {!rows.length && !closedTotal && view.kind !== "calendar" && <EmptyWords id="table-empty" say="Nothing kept here yet" tint={tint} />}
           {found !== null && <p className="find-n" role="status">{found ? `${found} ${found === 1 ? "row matches" : "rows match"} “${find!.trim()}”` : `Nothing here matches “${find!.trim()}”.`}</p>}
           {view.kind === "calendar"

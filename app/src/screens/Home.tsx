@@ -18,6 +18,7 @@ import { Need, refusal, useNeed } from "@/components/Need";
 // Recent across the Hord follows the areas as typographic cards in their area's colour; then the shelves, Pinned only
 // when something is pinned. On a phone search floats at the foot of the screen, as in Hopper (Keith, 10 Dec, 22:43).
 import { CutMark, Gem, GEM_TINTS, tintOf } from "@/components/Cuts";
+import { Bones } from "@/components/Bones";
 import { TopBar } from "@/components/TopBar";
 
 export function Home() {
@@ -98,6 +99,7 @@ export function Home() {
             <input ref={input} id="search" type="search" className="field" placeholder="Search every area, page and table" aria-label="Search everything"
               autoComplete="off" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} />
           </form>
+          {!ready && <Bones kind="home" />}
           {ready && <section aria-label="Areas">
             <ul className="area-cards" id="home-areas">
               {areas.map((a, i) => {

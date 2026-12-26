@@ -6,6 +6,7 @@ import { areaOf, HIDDEN, HOLD_MS, useApp, useAreaSlugs } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import { Icon, PageMark, Stone, viewIcon } from "@/components/icons";
+import { Bones } from "@/components/Bones";
 import { TopBar } from "@/components/TopBar";
 import { CutMark, gemOf } from "@/components/Cuts";
 import { NewTableSheet } from "@/components/NewTableSheet";
@@ -40,7 +41,7 @@ export function AreaScreen({ slug }: { slug: string }) {
     const cap = setTimeout(() => setReady(true), HOLD_MS); // a dying connection doesn't keep the card blank
     return () => { live = false; clearTimeout(cap); };
   }, [slug, outline]);
-  if (!outline) return <><TopBar /><main id="main" /></>;
+  if (!outline) return <><TopBar /><main id="main" className="area idx"><Bones kind="area" /></main></>;
   if (!area) return <Missing what={`There's no area called "${slug}".`} />;
   const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
   const recent = (index?.recent ?? []).filter((r) => !(r.kind === "record" && tables.every((c) => c.name !== r.where)));
@@ -51,7 +52,7 @@ export function AreaScreen({ slug }: { slug: string }) {
       <TopBar add={{ label: "New page", icon: "file-plus", run: () => go(`/new-page?area=${area.slug}`) }}
         more={[{ id: "add-table", label: "New table", icon: "table", run: () => setMaking(true) }]}><h1 className="title-h">{gem && <CutMark index={gem.index} tint={gem.tint} className="title-tile" />}{area.name}</h1></TopBar>
       <NewTableSheet open={making} onOpenChange={setMaking} area={area} />
-      {!ready ? <main id="main" className="area idx" aria-busy="true" /> : <main id="main" className="area idx is-ready">
+      {!ready ? <main id="main" className="area idx" aria-busy="true"><Bones kind="area" /></main> : <main id="main" className="area idx is-ready">
         <Summary slug={area.slug} value={index?.summary} ready={index !== null} />
         {!tables.length && !area.pages.length && <EmptyWords id="area-empty" say="Room to begin" note={`Nothing is kept in ${area.name} yet. Start with a table or a page.`} tint={gem?.tint} />}
         {/* HORD-129 (Keith, 19 and 21 Dec): tables and pages lead, and on a computer stay in view as the page scrolls;
