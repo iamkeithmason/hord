@@ -174,6 +174,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const pdfIn = useRef<HTMLInputElement>(null); // HORD-86: a row from a PDF's text
   const [view, setView] = useState<View | null>(null);
   const [rows, setRows] = useState<Rec[] | null>(null);
+  const saving = useRef(new Map<string, number>()), saves = useRef(0); // cells whose save hasn't come back, by row and column
   const [closedTotal, setClosedTotal] = useState(0);
   const [closed, setClosed] = useState<Rec[] | null>(null);
   const [closedNext, setClosedNext] = useState<number | null>(null);
@@ -515,15 +516,20 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     return { node: c.text, cls: c.over ? "over" : "", title: p.type === "last_edited_time" && v ? stamp(v) : c.text || undefined };
   };
 
-  // Keep one cell's change: the row shows it at once, and goes back if Hord refuses it.
+  // Keep one cell's change: the row shows it at once, and goes back if Hord refuses it. A reply holds the whole row as it
+  // was when that save landed, so a cell of the row still being saved keeps what it shows until its own reply.
   async function saveCell(rec: Rec, p: PropDef, value: unknown): Promise<boolean> {
-    const swap = (r: Rec) => (list: Rec[] | null) => list && list.map((x) => (x.id === r.id ? r : x));
-    const before = rec;
-    const guess = { ...rec, properties: { ...rec.properties, [p.name]: value ?? undefined } };
-    setRows(swap(guess)); setClosed(swap(guess));
+    const swap = (f: (r: Rec) => Rec) => { const go = (list: Rec[] | null) => list && list.map((x) => (x.id === rec.id ? f(x) : x)); setRows(go); setClosed(go); };
+    const put = (v: unknown) => swap((x) => ({ ...x, properties: { ...x.properties, [p.name]: v } }));
+    const cell = (name: string) => `${rec.id} ${name}`, turn = ++saves.current, before = rec;
+    const latest = () => saving.current.get(cell(p.name)) === turn;
+    saving.current.set(cell(p.name), turn);
+    put(value ?? undefined);
     try {
       const out = withTimes(col!, await api<Rec>("update", { id: rec.id, properties: { [p.key]: value } }));
-      setRows(swap(out)); setClosed(swap(out));
+      if (latest()) saving.current.delete(cell(p.name));
+      const busy = col!.schema.map((q) => q.name).filter((name) => saving.current.has(cell(name)));
+      swap((x) => ({ ...out, properties: { ...out.properties, ...Object.fromEntries(busy.map((name) => [name, x.properties[name]])) } }));
       // A relation that shows both ways within this table changes other rows too (HORD-61).
       if (p.type === "relation" && p.back && p.to === col!.id) await loadRows(col!, view!);
       // A status that closes the row can be taken back (HORD-36).
@@ -533,7 +539,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         toast(`Marked ${value}.`, { undo: () => api("update", { id: rec.id, properties: { [p.key]: was ?? null } }) });
       return true;
     } catch (e) {
-      setRows(swap(before)); setClosed(swap(before));
+      if (latest()) { saving.current.delete(cell(p.name)); put(before.properties[p.name]); }
       fail(e, () => saveCell(before, p, value));
       return false;
     }
