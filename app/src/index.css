@@ -96,7 +96,8 @@
   /* Text and glyphs on a garnet fill (the + button and every primary button, HORD-97). */
   --on-garnet: #fbfaf6;
   --hair: light-dark(#ebe7df, #2a2622);
-  /* A step darker than a hairline, for small marks: today's ring, a struck line, a drag edge. Panels need no edge. */
+  /* A step darker than a hairline: the line under the header, and small marks (today's ring, a struck line, a drag edge).
+     Panels need no edge. */
   --edge: light-dark(#dcd5c9, #3a342e);
   /* Menus, popovers and pickers (HORD-126, Keith 21 Dec; 26 Dec): a second tone, a step past a panel, and a shadow, so they
      stand apart from the page and its panels without a line. Rows inside take --field-strong when highlighted; fields inside
@@ -558,6 +559,9 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 @media (max-width: 899px) { html { scroll-padding-bottom: calc(var(--row-list) + env(safe-area-inset-bottom)); } }
 @media (min-width: 900px) and (pointer: fine) { :root { --row-nav: 32px; --row: 36px; --row-list: 36px; } }
 .apphead { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: var(--sp-4); min-height: var(--head); padding: env(safe-area-inset-top) var(--gap) 0; background: var(--ground); }
+/* From 900px the header is told apart from the page by one line, on every screen (Keith, 26 Dec). It is a line and not a
+   tone, because home has no panel beneath it to end against. --edge, not --hair: a hairline there is too faint to find. */
+@media (min-width: 900px) { .apphead { border-bottom: var(--hair-w) solid var(--edge); } }
 .apphead .spacer { flex: 1; }
 .apphead .icon-btn { margin: 0; color: var(--ink); }
 .wordmark img { width: var(--icon); height: var(--icon); }

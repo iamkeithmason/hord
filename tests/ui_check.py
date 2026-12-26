@@ -1263,6 +1263,9 @@ def run():
                 top0 = page.locator("#top").bounding_box()["y"]
                 page.mouse.wheel(0, 600); page.wait_for_timeout(100)
                 check(abs(page.locator("#top").bounding_box()["y"] - top0) < 1, f"{label}: the top bar stays put while the page scrolls")
+                # Keith (26 Dec): on a laptop the header ends on a line, so it reads apart from the page.
+                line = page.evaluate("(() => { const s = getComputedStyle(document.querySelector('#top')); return [s.borderBottomWidth, s.borderBottomColor, s.backgroundColor]; })()")
+                check((line[0] == "1px" and line[1] != line[2]) if w >= 900 else line[0] == "0px", f"{label}: the header ends on a line from 900px, and has none on a phone ({line})")
                 page.mouse.wheel(0, -600)
                 check(page.locator(".inside .hit", has_text="Lesson one").count() == 1, f"{label}: pages inside are listed")
                 audit(page, f"{label} page")
