@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { useNav } from "@/lib/nav";
 import { Icon } from "@/components/icons";
+import { Bones } from "@/components/Bones";
 import { TopBar } from "@/components/TopBar";
 import { EmptyWords } from "@/components/EmptyWords";
 
@@ -47,7 +48,7 @@ export function BinScreen() {
       <TopBar title="Bin"><h1 className="title-h"><Icon name="trash" />Bin</h1></TopBar>
       <main id="main" className="bin">
         <p className="bin-note">Deleted rows, pages and tables wait here until you restore them.</p>
-        {items === null ? <p className="loading">Fetching…</p>
+        {items === null ? <Bones kind="list" />
           : !items.length ? <EmptyWords id="bin-empty" say="The bin is empty" />
             : <ul className="bin-list" id="bin-list">{items.map((b) => (
               <li key={b.id} className="bin-item">

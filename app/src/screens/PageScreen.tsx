@@ -7,10 +7,7 @@ import { mentionsToMarkdown } from "@/lib/mentions";
 import remarkGfm from "remark-gfm";
 import { api, noteRecent, SignedOut } from "@/lib/api";
 import { areaOf, useApp, useAreaSlugs } from "@/lib/app";
-import { lazy, Suspense } from "react";
-
-// The editor loads with the first page opened; until it's in, the page shows as it reads.
-const LiveEditor = lazy(() => import("@/components/LiveEditor"));
+import { Editor } from "@/components/Editor";
 import { stamp } from "@/lib/dates";
 import { A, internalPath, useNav } from "@/lib/nav";
 import { TableEmbed } from "@/components/TableEmbed";
@@ -240,10 +237,8 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
           <div className="page-edit page-live" ref={live}>
             <textarea key={`t${gen}`} ref={titleRef} className="title-in" id="page-title" rows={1} aria-label="Title" placeholder="Name the page" defaultValue={unnamed ? "" : page.title}
               onInput={(e) => { grow(e.currentTarget); saver.change("title", e.currentTarget.value, 1200); }} onBlur={() => saver.flush()} />
-            <Suspense fallback={<Reading body={page.body} />}>
-              <LiveEditor key={`b${gen}`} body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()}
+            <Editor key={`b${gen}`} reading={<Reading body={page.body} />} body={page.body ?? ""} self={page.id} picture={picture} insert={insert} onChange={(md) => saver.change("body", md, 1500)} onBlur={() => saver.flush()}
                 notes={notes.marks} activeNote={notes.active} onNote={page.id && !offline ? notes.start : undefined} />
-            </Suspense>
             <NotesMargin notes={notes} host={live} />
             {!page.id && <p className="note">It's kept as soon as you write anything. With no name it's called New page.</p>}
           </div>

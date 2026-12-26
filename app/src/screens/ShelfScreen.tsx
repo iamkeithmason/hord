@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import type { Shelf } from "@/lib/types";
+import { Bones } from "@/components/Bones";
 import { TopBar } from "@/components/TopBar";
 import { EmptyWords } from "@/components/EmptyWords";
 import { ItemCard, ShelfHead } from "@/screens/Home";
@@ -17,7 +18,7 @@ export function ShelfScreen({ shelfKey }: { shelfKey: string }) {
     .catch((e) => { if (isMissing(e)) setMissing(true); else fail(e); });
   useEffect(() => { load(); }, [shelfKey]);
   if (missing) return <Missing what="There's no shelf at this address." />;
-  if (!shelf) return <><TopBar /><main id="main"><p className="loading">Fetching…</p></main></>;
+  if (!shelf) return <><TopBar /><main id="main"><Bones kind="gallery" /></main></>;
   return (
     <>
       <TopBar title={shelf.title} trail={[{ href: "/", label: "Home" }]}><h1 className="title-h">{shelf.title}</h1></TopBar>

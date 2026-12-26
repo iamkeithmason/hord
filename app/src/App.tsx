@@ -27,6 +27,8 @@ import { BinScreen } from "@/screens/BinScreen";
 import { ShareScreen } from "@/screens/ShareScreen";
 import { ClipScreen } from "@/screens/ClipScreen";
 import { KindleScreen } from "@/screens/KindleScreen";
+import { Bones, type BonesKind } from "@/components/Bones";
+import { loadEditor } from "@/lib/editor";
 import { clippedText, prefill, sharedFill } from "@/lib/clipper";
 import { htmlToMarkdown } from "@/lib/paste";
 import { takeDraft } from "@/lib/drafts";
@@ -132,7 +134,8 @@ export default function App() {
   }, []);
 
   const go: Go = useCallback((to, opts) => {
-    if (opts?.replace) history.replaceState({}, "", to); else history.pushState({}, "", to);
+    // The same address again (a second, impatient tap) adds no step to go back through.
+    if (opts?.replace || to === here()) history.replaceState({}, "", to); else history.pushState({}, "", to);
     setPath(here());
     if (!opts?.keep) window.scrollTo(0, 0);
   }, []);
@@ -180,12 +183,33 @@ export default function App() {
     return () => removeEventListener("popstate", pop);
   }, []);
 
+  // The editor's code comes ahead of the first row or page, once the first screen has had the connection to itself.
+  useEffect(() => {
+    if (!outline || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const t = setTimeout(() => loadEditor().catch(() => { /* the row or page that needs it asks again */ }), 1500);
+    return () => clearTimeout(t);
+  }, [!outline]);
+
+  // A row or page that takes more than a moment shows its shape while it's fetched (Keith, 26 Dec: a tap with no answer
+  // got a second tap).
+  const [opening, setOpening] = useState(false);
+  // A row changed since its table last read its rows: read them once no row is open.
+  const changed = useRef(false);
+  const rowLeft = (c: boolean) => {
+    changed.current ||= c;
+    if (changed.current && !location.pathname.startsWith("/r/")) { changed.current = false; refresh(); }
+  };
+
   // Each address decides what sits behind (home, a table, an area, a page) and whether a row's sheet is open.
   useEffect(() => {
     if (auth !== "in") return;
     const url = new URL(path, location.origin);
     const p = url.pathname;
     let m: RegExpMatchArray | null;
+    // An answer that arrives after another address was asked for is dropped: it would open its row over the wrong screen.
+    let live = true;
+    const slow = setTimeout(() => setOpening(true), 150);
+    const settled = () => { if (live) { clearTimeout(slow); setOpening(false); } };
     (async () => {
       if (p === "/") { setSheet(null); setBase({ kind: "home" }); return; }
       if ((m = p.match(/^\/c\/([a-z0-9-]+)$/))) { setSheet(null); setBase({ kind: "collection", slug: m[1] }); return; }
@@ -209,6 +233,7 @@ export default function App() {
         const into = url.searchParams.get("in");
         const slug = into && /^[a-z0-9-]+$/.test(into) ? into : base?.kind === "collection" ? base.slug : local.get("collection") ?? "parked-actions";
         const col = await collection(slug);
+        if (!live) return;
         const sp = col.schema.find((x) => x.type === "status");
         const first = sp?.options?.find((o) => o.group === "todo") ?? sp?.options?.[0];
         const draft = into && url.searchParams.get("draft") ? takeDraft(slug) : null; // HORD-86: a row read from a PDF
@@ -227,9 +252,12 @@ export default function App() {
         return;
       }
       if ((m = p.match(/^\/r\/([0-9a-f-]{36})$/i))) {
+        if (base?.kind === "collection") collection(base.slug).catch(() => { /* asked again below, where it can say so */ }); // most likely its table: both reads at once
         const rec = await api<Rec>("fetch", { id: m[1] });
+        if (!live) return;
         if (rec.collection) {
           const col = await collection(rec.collection);
+          if (!live) return;
           if (base?.kind !== "collection" || base.slug !== rec.collection) setBase({ kind: "collection", slug: rec.collection });
           noteRecent({ id: rec.id, title: rec.title, where: col.name, icon: col.icon });
           setSheet({ rec, col });
@@ -240,10 +268,13 @@ export default function App() {
         return;
       }
       setSheet(null); setBase({ kind: "missing" });
-    })().catch((e) => {
+    })().then(settled, (e) => {
+      if (!live) return;
+      settled();
       if (isMissing(e)) { setSheet(null); setBase({ kind: "missing", what: "There's no page or row at this address." }); return; }
       fail(e); if (!base) setBase({ kind: "home" });
     });
+    return () => { live = false; clearTimeout(slow); setOpening(false); };
   }, [path, auth]);
 
   async function signOut() {
@@ -252,12 +283,14 @@ export default function App() {
     signedOut("Signed out on this device.");
   }
 
-  if (auth === "checking") return null;
+  // What this address will draw, for the moments before anything is known about it.
+  const shape: BonesKind = path === "/" || path.startsWith("/?") ? "home" : path.startsWith("/c/") ? "table" : path.startsWith("/a/") ? "area" : "page";
+  if (auth === "checking") return <main id="main"><Bones kind={shape} /></main>;
   if (auth === "out") return <SignIn message={signinMsg} onIn={() => { setSigninMsg(""); setAuth("in"); }} />;
 
   const current: Here = base?.kind === "collection" ? { collection: base.slug, area: collectionOf(outline, base.slug)?.area ?? null }
     : base?.kind === "area" ? { area: base.slug }
-      : base?.kind === "page" ? { area: base.page.area ?? null, id: base.page.id } : { home: true };
+      : base?.kind === "page" ? { area: base.page.area ?? null, id: base.page.id } : !base && shape !== "home" ? {} : { home: true };
   // A screen knows its own area best (a page just moved keeps its old one in the route until the next visit).
   const trailArea = head.trail.find((c) => c.href.startsWith("/a/"))?.href.slice(3);
   if (trailArea && !current.home) current.area = trailArea;
@@ -270,10 +303,11 @@ export default function App() {
     <RecordSheet key={sheet.rec.id ?? "new"} rec={sheet.rec} col={sheet.col}
       onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")}
       onCol={(c) => { cols.current.set(c.slug, c); setSheet((s) => s && { ...s, col: c }); }}
-      onClose={(kept, slug) => { setSheet(null); if (kept) setVersion((v) => v + 1); go(`/c/${slug}`, { keep: true }); }} />
+      onLeft={rowLeft}
+      onClose={(slug) => { setSheet(null); go(`/c/${slug}`, { keep: true }); }} />
   );
 
-  let screen = null;
+  let screen = <main id="main"><Bones kind={shape} /></main>;
   if (base?.kind === "home") screen = <Home key={path} />;
   else if (base?.kind === "collection") screen = <CollectionScreen key={base.slug} slug={base.slug} version={version} onNew={() => go("/r/new")} />;
   else if (base?.kind === "area") screen = <AreaScreen key={base.slug} slug={base.slug} />;
@@ -285,6 +319,9 @@ export default function App() {
   else if (base?.kind === "missing") screen = <Missing key={path} what={base.what} />;
   else if (base?.kind === "page") screen = <PageScreen key={base.key} page={base.page} isNew={base.isNew} onSignedOut={() => signedOut("Signed out. Sign in again; your last change wasn't kept.")} />;
 
+  const beside = base?.kind === "collection" && !sheet && wide && (() => { const c = cols.current.get(base.slug); return !c || rowMode(c, wide) === "panel"; })();
+  const openingBar = <div className="sheet-bar"><button type="button" className="icon-btn" id="opening-back" aria-label="Back" onClick={() => history.back()}><Icon name="arrow-left" /></button></div>;
+
   return (
     <NavContext.Provider value={{ path, go }}>
       <AppContext.Provider value={{ outline, refreshOutline, toast, fail, refresh }}>
@@ -292,12 +329,12 @@ export default function App() {
       <TooltipProvider delayDuration={400}>
         <a className="skip" href="#main">Skip to content</a>
         <Header head={head} here={current} onAdd={onAdd} onSignOut={signOut} onShortcuts={() => setKeysOpen(true)} onPalette={() => setPalette(true)} />
-        <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}${sheet && panel ? " panel-open" : ""}`} id="home">
+        <div className={`shell${current.home ? " is-home" : ""}${treeOpen ? " tree-open" : ""}${(sheet && panel) || (opening && beside) ? " panel-open" : ""}`} id="home">
           {!current.home && <Rail here={current} treeOpen={treeOpen} onToggle={toggleTree} />}
           {!current.home && treeOpen && <Tree here={current} onFold={toggleTree} />}
           <div className="page-col">{screen}</div>
           {/* The side column (HORD-46, 72): an open row, and the sheets that open beside the page on a computer. */}
-          {!current.home && <div className="side-col" id={SIDE_SLOT}>{sheet && panel && <><PanelEdge />{rowSheet}</>}</div>}
+          {!current.home && <div className="side-col" id={SIDE_SLOT}>{sheet && panel ? <><PanelEdge />{rowSheet}</> : opening && beside && <aside className="row-panel opening" id="opening">{openingBar}<Bones kind="page" /></aside>}</div>}
         </div>
         <TabBar head={head} onAreas={() => setDrawer(true)} onAdd={onAdd} />
         <Palette open={palette} onOpenChange={setPalette} addLabel={head.add?.label} onAdd={onAdd} onShortcuts={() => setKeysOpen(true)} />
@@ -309,6 +346,7 @@ export default function App() {
           </SheetContent>
         </Sheet>
         {sheet && !panel && rowSheet}
+        {opening && !wide && base && !sheet && <div className="sheet-panel opening" id="opening">{openingBar}<Bones kind="page" /></div>}
         <div id="toast" className={note?.error ? "toast err-toast" : "toast"} role={note?.error ? "alert" : "status"} hidden={!note}
           onMouseDown={(e) => e.preventDefault()}>
           {note?.error && <Icon name="warning-circle" />}

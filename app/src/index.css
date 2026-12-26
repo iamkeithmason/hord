@@ -126,6 +126,7 @@
   --dur-press: 120ms; --press-scale: .97; --lift: -1px;
   --dur-enter: 240ms; --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
   --dur-exit: 180ms;
+  --dur-wait: 900ms; /* one breath of a skeleton */
   --dur-sheet: 300ms; --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --disp: "Newsreader", Georgia, serif;
   --body: "Hanken Grotesk", system-ui, sans-serif;
@@ -1708,3 +1709,32 @@ select:not([multiple]), .prop select, .chip-pop select, .td.ec select, .col-form
 .toast.err-toast > .ic-box { color: var(--pill-amber-line); }
 .toast.err-toast button { color: var(--ink); }
 .toast.err-toast button:focus-visible { outline-color: var(--ink); }
+
+/* ---------- Skeletons (Keith, 26 Dec): a screen's shape while it loads ---------- */
+.bones > div { display: grid; gap: var(--sp-8); padding: var(--sp-6) 0; }
+.bone { display: block; border-radius: var(--r-xs); background: var(--field-strong); }
+.bone-line { height: var(--sp-6); width: 88%; }
+.bone-line[data-w="1"] { width: 40%; }
+.bone-line[data-w="2"] { width: 56%; }
+.bone-line[data-w="3"] { width: 72%; }
+.bone-title { height: var(--sp-16); width: 64%; }
+.bones-rows { display: grid; }
+.bones-row { display: grid; align-items: center; min-height: var(--row-list); border-bottom: 1px solid var(--hair); }
+.bones-text { display: grid; gap: var(--sp-8); padding-top: var(--sp-6); }
+.bones-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-8); align-items: start; }
+.bone-card { border-radius: var(--r-lg); background: var(--field); aspect-ratio: 1; }
+.bone-card[data-h="1"] { aspect-ratio: 4 / 3; }
+.bone-card[data-h="2"] { aspect-ratio: 3 / 4; }
+.bone-panel { border-radius: var(--r-2xl); background: var(--field); height: calc(5 * var(--sp-20)); }
+.area.idx > .bones { grid-column: 1 / -1; }
+@media (min-width: 900px) { .bones[data-kind="area"] > div { grid-template-columns: 1fr 2fr; padding: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .bones > div { animation: breathe var(--dur-wait) var(--ease-state) infinite alternate; }
+  @keyframes breathe { from { opacity: 1; } to { opacity: .5; } }
+}
+/* A row or page on its way, over a phone's whole screen, with its way back already there. */
+.opening .bones { padding: 0 var(--gap); }
+.editor-gone .word-btn { display: flex; width: fit-content; margin-top: var(--sp-4); }
+.crash { max-width: 680px; padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); }
+.crash-do { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
+.crash-do a { display: inline-flex; align-items: center; min-height: var(--tap); }
