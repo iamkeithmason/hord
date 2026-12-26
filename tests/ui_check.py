@@ -940,6 +940,18 @@ def run():
                           return [...document.querySelectorAll('#sheet .prop :is(input, .pick-btn)')].filter((e) => { const s = getComputedStyle(e);
                             return s.backgroundColor !== g || (s.boxShadow === 'none' && !parseFloat(s.borderBottomWidth)); }).map((e) => e.id); }""")
                         check(not faint, f"{label}: every field in an open row sits on the ground with a line under it {faint}")
+                        # The line itself holds 3:1 on every fill it is drawn on, in both themes (WCAG 1.4.11).
+                        for scheme2 in ("dark", "light"):
+                            page.emulate_media(color_scheme=scheme2)
+                            low = page.evaluate("""() => { const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+                              const e = document.body.appendChild(document.createElement('i'));
+                              const lum = (t) => { e.style.color = `var(${t})`; cx.fillStyle = getComputedStyle(e).color; cx.fillRect(0, 0, 1, 1);
+                                const [r, g, b] = [...cx.getImageData(0, 0, 1, 1).data].map((v) => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+                                return .2126 * r + .7152 * g + .0722 * b; };
+                              const line = lum('--field-line');
+                              const out = ['--ground', '--field', '--raised'].map((t) => { const f = lum(t); return [t, +((Math.max(f, line) + .05) / (Math.min(f, line) + .05)).toFixed(2)]; });
+                              e.remove(); return out.filter(([, c]) => c < 3); }""")
+                            check(not low, f"{label}: a field's line is 3:1 on the ground, a panel and a menu, {scheme2} {low}")
                         if page.locator("#table-new").count():
                             # Its garnet fades out as the row opens, so wait for it to settle rather than read it part way.
                             page.wait_for_function("getComputedStyle(document.querySelector('#table-new')).backgroundColor === 'rgba(0, 0, 0, 0)'", timeout=3000)
