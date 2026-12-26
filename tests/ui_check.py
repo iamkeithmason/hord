@@ -1174,6 +1174,9 @@ def run():
                       a.querySelector('.ac-sum') ? getComputedStyle(a.querySelector('.ac-sum')).display : 'none', a.querySelector('.stone') ? 'present' : 'none', Math.round(a.querySelector('.ac-cut').getBoundingClientRect().width)])""")
                     check(all(h <= 66 and sum_ == "none" and st == "none" and 30 <= g <= 50 for h, sum_, st, g in rows),
                           f"{label}: the areas are a compact list, each led by its gem ({rows})")
+                    room = page.evaluate("""[...document.querySelectorAll('#home-areas a.area-card')].map((a) => { const r = a.getBoundingClientRect(),
+                      t = a.querySelector('.ac-cut').getBoundingClientRect(); return [t.top - r.top, r.bottom - t.bottom].map((x) => Math.round(x * 10) / 10); })""")
+                    check(all(abs(over - under) <= 0.5 for over, under in room), f"{label}: an area's tile has the same room above and below it ({room})")
                     if w < 900:
                         hd = page.evaluate("""(() => { const h = document.querySelector('#top').getBoundingClientRect(), m = document.querySelector('#more-btn').getBoundingClientRect(),
                           s = document.querySelector('.home .searchbox').getBoundingClientRect(); return { h: Math.round(h.height), mb: Math.round(innerHeight - m.bottom), mr: Math.round(innerWidth - m.right), sr: Math.round(s.right), ml: Math.round(m.left), wm: !!document.querySelector('.wordmark.phone-only')?.offsetParent }; })()""")
@@ -1573,6 +1576,10 @@ def run():
             page.go_back()  # in the app, so the fake keeps the new table
             page.wait_for_selector('#main [aria-label="Tables"] a:has-text("Reading list")')
             check(True, f"{label}: the area lists the new table")
+            # Keith (26 Dec): a sliver parts each table, and each page, from the next. The fake area is short, so its rows are doubled.
+            parts = page.evaluate("""[...document.querySelectorAll('.idx-nav .list')].map((u) => { const twin = u.lastElementChild.cloneNode(true); u.append(twin);
+              const w = [...u.children].map((li) => parseFloat(getComputedStyle(li).borderTopWidth)); twin.remove(); return w; })""")
+            check(len(parts) == 2 and all(p[0] == 0 and all(x > 0 for x in p[1:]) for p in parts), f"{label}: tables and pages are parted from one another ({parts})")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-56: a table from a CSV file, with the types guessed and checked first; any view downloads as CSV.
