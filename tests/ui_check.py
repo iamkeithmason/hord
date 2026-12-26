@@ -2288,6 +2288,26 @@ def run():
             page.wait_for_selector("main .cell-link[href='https://example.com/two']")
             hrefs = page.eval_on_selector_all("main .cell-link", "els => els.map((e) => e.getAttribute('href'))")
             check(hrefs[1:] == ["https://example.com/a_(b)", "/r/" + rid(9), "https://example.com/one", "https://example.com/two"], f"{label}: a text cell's links are found, without the sentence's punctuation ({hrefs[1:]})")
+            # Two cells of one row changed in quick succession: the first save's reply still holds the second cell's old value,
+            # and must not put it back on screen; nor may a refused first save take the second cell with it.
+            sent = page.evaluate("window.__HORD_CALLS__.length")
+            page.evaluate("""() => { const t = window.__HORD_TEST__, real = t.api; let n = 0; window.__unslow = () => { t.api = real; };
+              t.api = async (a, b) => { if (a !== 'update') return real(a, b); const k = n++; if (k === 1) await new Promise((r) => setTimeout(r, 900));
+                const out = await real(a, b); if (k === 0) await new Promise((r) => setTimeout(r, 300)); if (k === 2) { await new Promise((r) => setTimeout(r, 300)); throw new Error('Not kept'); } return out; }; }""")
+            write("Waiting on", "First cell"); write("Resume note", "Second cell")
+            page.wait_for_function(f"window.__HORD_CALLS__.length > {sent}")
+            says = lambda name: cell(name).inner_text().split("\n")[0].strip()
+            seen = [(says("Waiting on"), says("Resume note"))]
+            for _ in range(14):
+                page.wait_for_timeout(100); seen.append((says("Waiting on"), says("Resume note")))
+            check(all(s == ("First cell", "Second cell") for s in seen), f"{label}: two cells changed quickly both stay as written ({sorted(set(seen))})")
+            write("Waiting on", "Refused"); write("Resume note", "Read https://example.com/one, then https://example.com/two.")
+            page.wait_for_timeout(600)
+            check(says("Waiting on") == "First cell" and page.locator("main .cell-link[href='https://example.com/two']").count() == 1,
+                  f"{label}: a refused save puts back its own cell and leaves the next one ({says('Waiting on')!r})")
+            page.evaluate("window.__unslow()")
+            write("Waiting on", "Ask (https://example.com/a_(b)). Or [the plumber](/r/" + rid(9) + ")")
+            page.wait_for_selector("main .cell-link[href='https://example.com/a_(b)']")
             cell("Waiting on").scroll_into_view_if_needed()
             b = cell("Waiting on").bounding_box()
             press(b["x"] + 14, b["y"] + b["height"] / 2)
