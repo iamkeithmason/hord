@@ -48,9 +48,10 @@
      the ground, --field-strong what is lit or chosen on it. On a panel a field sinks back to --ground, and rows are parted
      by a sliver of the ground (--part). */
   --field: light-dark(color-mix(in srgb, #7a6a55 10%, #fbfaf6), color-mix(in srgb, #b5a58e 11%, #161412));
-  /* A field's underline (Keith, 18 Dec, design guardrails): --mute mixed into the ground, 3:1 or more against both the
-     ground and --field in each theme (WCAG 1.4.11), so a filled field still shows where it is. */
-  --field-line: light-dark(color-mix(in srgb, #6b6158 75%, #fbfaf6), color-mix(in srgb, #aaa196 65%, #161412));
+  /* A field's underline (Keith, 18 Dec, design guardrails): --mute mixed into the ground, 3:1 or more against the
+     ground, --field and --raised in each theme (WCAG 1.4.11), so a filled field still shows where it is. Deeper since the
+     panels are (26 Dec); ui_check measures it. */
+  --field-line: light-dark(color-mix(in srgb, #6b6158 82%, #fbfaf6), color-mix(in srgb, #aaa196 71%, #161412));
   --field-strong: light-dark(color-mix(in srgb, #7a6a55 19%, #fbfaf6), color-mix(in srgb, #b5a58e 20%, #161412));
   --field-wait: light-dark(color-mix(in srgb, #6b0f24 5%, #fbfaf6), color-mix(in srgb, #9e2a40 6%, #1c1916));
   /* Area tints (HORD-45): quiet earth tints, never blue. Pills use the stronger --pill-<hue>-fill below. */
