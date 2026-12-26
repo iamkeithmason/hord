@@ -714,7 +714,9 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .area-card { display: grid; grid-template-columns: calc(var(--sp-20) + var(--sp-6)) minmax(0, 1fr); align-items: center; min-height: calc(var(--sp-20) + var(--sp-12)); color: var(--ink); text-decoration: none; }
 /* The tile sits --sp-6 in from the list's --r-lg corner, so it takes --r-xs: 4 + 12 = 16. */
 .ac-cut { grid-column: 1; grid-row: 1; width: var(--sp-20); height: var(--sp-20); margin-left: var(--sp-6); padding: var(--sp-2); border-radius: var(--r-xs); }
-.ac-tx { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: var(--sp-4); min-width: 0; padding: 0 var(--sp-6) 0 var(--sp-4); }
+/* The tile sits in the middle of its row, so the room above and below it is the same (Keith, 26 Dec); the words come down
+   instead, by the name's own cap lift, so its capitals meet the tile's middle. */
+.ac-tx { grid-column: 2; grid-row: 1; font: var(--t-group); translate: 0 calc(-1 * var(--cap-lift)); display: flex; align-items: baseline; gap: var(--sp-4); min-width: 0; padding: 0 var(--sp-6) 0 var(--sp-4); }
 .ac-tx .stone, .ac-sum, .ac-no { display: none; }
 .ac-name { font: var(--t-group); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ac-meta { font: var(--t-caption); color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -726,7 +728,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 @media (max-width: 899px) {
   .area-card, .new-area:not(.open) { min-height: calc(var(--sp-20) + var(--sp-4)); }
   .area-card { grid-template-columns: calc(var(--sp-16) + var(--sp-6)) minmax(0, 1fr); }
-  .ac-cut { width: var(--sp-16); height: var(--sp-16); padding: var(--sp-1); translate: 0 var(--cap-lift); } /* centred on the serif capitals */
+  .ac-cut { width: var(--sp-16); height: var(--sp-16); padding: var(--sp-1); }
 }
 .home-main { min-width: 0; container-type: inline-size; }
 @media (min-width: 900px) {
@@ -888,6 +890,11 @@ button.hit:disabled { cursor: default; }
 .panel .hit { border-radius: var(--r-sm); }
 .panel .hit:focus-visible { background: var(--field-strong); }
 .panel .list { margin: 0 calc(-1 * var(--sp-5)); }
+/* An area's tables, and its pages, are parted by a sliver of the ground, as rows are on any panel (Keith, 26 Dec): a table's
+   views stay with their table. The same room sits either side of each sliver. */
+.idx-nav .list { gap: 0; }
+.idx-nav .list > li:not(:last-child) { padding-bottom: var(--sp-2); }
+.idx-nav .list > li + li { padding-top: var(--sp-2); border-top: var(--part); }
 @media (min-width: 900px) { :root:not(:has(.row-panel)) .idx-col { gap: var(--sp-16); } :root:not(:has(.row-panel)) .panel { padding: var(--sp-8) var(--sp-12) var(--sp-12); } }
 .panel .empty { padding: var(--sp-2) 0 0; }
 .panel-h { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); }
