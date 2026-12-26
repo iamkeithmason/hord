@@ -935,6 +935,15 @@ def run():
                         h = page.locator("#p-project").bounding_box()["height"]
                         fs = page.eval_on_selector("#p-project", "e => getComputedStyle(e).fontSize")
                         check(h <= 36 and fs == "15px", f"{label}: record fields at desktop density ({h}px, {fs})")
+                        # Keith, 26 Dec: on its panel every field shows where it is, and one garnet button is in view.
+                        faint = page.evaluate("""() => { const g = getComputedStyle(document.body).backgroundColor;
+                          return [...document.querySelectorAll('#sheet .prop :is(input, .pick-btn)')].filter((e) => { const s = getComputedStyle(e);
+                            return s.backgroundColor !== g || (s.boxShadow === 'none' && !parseFloat(s.borderBottomWidth)); }).map((e) => e.id); }""")
+                        check(not faint, f"{label}: every field in an open row sits on the ground with a line under it {faint}")
+                        if page.locator("#table-new").count():
+                            # Its garnet fades out as the row opens, so wait for it to settle rather than read it part way.
+                            page.wait_for_function("getComputedStyle(document.querySelector('#table-new')).backgroundColor === 'rgba(0, 0, 0, 0)'", timeout=3000)
+                            check(True, f"{label}: with a row open the table's New steps back to an outline")
                     if w < 500:
                         # HORD-125: on a touch screen a select opens for picking, the keyboard down until the field is tapped.
                         page.click("#p-project")

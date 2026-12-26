@@ -44,11 +44,14 @@
   --garnet-deep: light-dark(#560b1c, #7f1f33); /* hover goes deeper in both modes; a lighter dark hover read pink (critic round 2, Keith 19 Dec) */
   --garnet-pale: light-dark(color-mix(in srgb, #6b0f24 28%, #fbfaf6), color-mix(in srgb, #d27d8b 42%, #161412));
   --gold: light-dark(#b08a3e, #c29b4c);
-  --field: light-dark(#f4f2ee, color-mix(in srgb, #b5a58e 8%, #161412));
+  /* Panels (Keith, 26 Dec, design system core): tone marks out a group, with no line and no shadow. --field is a panel on
+     the ground, --field-strong what is lit or chosen on it. On a panel a field sinks back to --ground, and rows are parted
+     by a sliver of the ground (--part). */
+  --field: light-dark(color-mix(in srgb, #7a6a55 10%, #fbfaf6), color-mix(in srgb, #b5a58e 11%, #161412));
   /* A field's underline (Keith, 18 Dec, design guardrails): --mute mixed into the ground, 3:1 or more against both the
      ground and --field in each theme (WCAG 1.4.11), so a filled field still shows where it is. */
   --field-line: light-dark(color-mix(in srgb, #6b6158 75%, #fbfaf6), color-mix(in srgb, #aaa196 65%, #161412));
-  --field-strong: light-dark(color-mix(in srgb, #7a6a55 14%, #fbfaf6), color-mix(in srgb, #b5a58e 14%, #161412));
+  --field-strong: light-dark(color-mix(in srgb, #7a6a55 19%, #fbfaf6), color-mix(in srgb, #b5a58e 20%, #161412));
   --field-wait: light-dark(color-mix(in srgb, #6b0f24 5%, #fbfaf6), color-mix(in srgb, #9e2a40 6%, #1c1916));
   /* Area tints (HORD-45): quiet earth tints, never blue. Pills use the stronger --pill-<hue>-fill below. */
   --pill-rose: light-dark(color-mix(in srgb, #9e2a40 16%, #fbfaf6), color-mix(in srgb, #c25468 30%, #161412));
@@ -92,19 +95,28 @@
   /* Text and glyphs on a garnet fill (the + button and every primary button, HORD-97). */
   --on-garnet: #fbfaf6;
   --hair: light-dark(#ebe7df, #2a2622);
-  /* The edge between the sidebar and the page: a step darker than a hairline. */
+  /* A step darker than a hairline, for small marks: today's ring, a struck line, a drag edge. Panels need no edge. */
   --edge: light-dark(#dcd5c9, #3a342e);
-  /* Menus, popovers and pickers (HORD-126, Keith 21 Dec): a warm tint a step off the ground, with an --edge hairline, so
-     they stand apart from the page behind them. Rows inside take --field-strong when highlighted; fields inside sink to --ground. */
-  --raised: light-dark(color-mix(in srgb, #7a6a55 8%, #fbfaf6), color-mix(in srgb, #b5a58e 10%, #161412));
+  /* Menus, popovers and pickers (HORD-126, Keith 21 Dec; 26 Dec): a second tone, a step past a panel, and a shadow, so they
+     stand apart from the page and its panels without a line. Rows inside take --field-strong when highlighted; fields inside
+     sink to --ground. */
+  --raised: light-dark(color-mix(in srgb, #7a6a55 13%, #fbfaf6), color-mix(in srgb, #b5a58e 15%, #161412));
   /* Shade: the one dark for shadows and the scrim, always used at a low alpha. */
   --shade: #000;
   --shadow-lift: 0 4px 14px color-mix(in srgb, var(--shade) 18%, transparent);
-  --shadow-menu: 0 8px 30px color-mix(in srgb, var(--shade) 16%, transparent);
+  --shadow-menu: 0 8px 30px light-dark(color-mix(in srgb, #000 16%, transparent), color-mix(in srgb, #000 50%, transparent)); /* deeper in the dark, where it has no line to help it */
   --shadow-sheet: 0 0 40px color-mix(in srgb, var(--shade) 14%, transparent);
   /* Shadows that draw a line: the open row's ink bar, a column's drop marker, the title field's gold underline. */
   --shadow-open: inset 2px 0 0 var(--ink);
   --shadow-drop: inset 2px 0 0 var(--focus);
+  /* A second button's outline (3:1), and the heavier foot under a field that holds something. */
+  --shadow-outline: inset 0 0 0 1px var(--field-line);
+  --shadow-filled: inset 0 -1px 0 var(--ink);
+  /* The same two lines for a picker, a button with no border of its own. */
+  --shadow-line: inset 0 -1px 0 var(--field-line);
+  --shadow-line-filled: inset 0 -2px 0 var(--ink);
+  /* The sliver of ground between two rows on a panel. */
+  --part: 2px solid var(--ground);
   --shadow-underline: 0 1.5px 0 var(--gold);
   --scrim: color-mix(in srgb, var(--shade) 28%, transparent);
   /* Motion, named by purpose. Calm: only state changes, arrivals and sheets move, never under reduced motion. */
@@ -113,20 +125,19 @@
   --dur-enter: 240ms; --ease-enter: cubic-bezier(0.23, 1, 0.32, 1);
   --dur-exit: 180ms;
   --dur-sheet: 300ms; --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  /* A card grows a touch in place under the pointer, on a soft spring that settles with a small overshoot (Keith, 15 Dec, after Motion's hover example). */
-  --dur-spring: 360ms; --ease-spring: linear(0, 0.24 6%, 0.6 14%, 0.9 24%, 1.03 34%, 1.04 42%, 1.02 54%, 1 70%, 1);
-  --hover-scale: 1.02;
   --disp: "Newsreader", Georgia, serif;
   --body: "Hanken Grotesk", system-ui, sans-serif;
-  /* Corners: --r-xs for focus rings and inline code, --r-sm for nav rows and images, --r for fields, cards and buttons, --r-lg for
-     home's list of areas, its big search and the add button.
-     Nested corners (Keith, 19 Dec): a rounded thing set near a rounded parent's corner takes the parent's radius less its inset
-     (a tile 12px in from a 16px corner is 4px; an item 4px in from a 12px menu is 8px), so the two curves run parallel. Choose
-     insets that land on these four steps. ui_check's audit holds every screen to it. */
+  /* Corners: a container takes the corner of what it holds plus the space between them (Keith, 19 and 26 Dec):
+     outer = inner + padding, so the two curves run parallel. Focus rings and inline code --r-xs; rows, cards on a board and
+     fields on a panel --r-sm; buttons and fields on the ground --r; a group of rows, a column or a set of fields --r-lg (8 + 8);
+     a card of words --r-xl (4 + 16); an area's panels --r-2xl (8 + 16). Read inwards, a thing near a rounded corner takes the
+     parent's radius less its inset. Choose insets that land on these steps; ui_check's audit holds every screen to it. */
   --r-xs: 4px;
   --r-sm: 8px;
   --r: 12px;
   --r-lg: 16px;
+  --r-xl: 20px;
+  --r-2xl: 24px;
   --gap: 16px;
   /* The width a screen's content runs to (HORD-41): bar, views, chips and main share it, so they share one left edge.
      A table or board runs wider than a list or a page. */
@@ -142,7 +153,7 @@
   --row-list: 52px;
   /* Spacing: --sp-n is n x 2 px. Use these steps only; reading text spaces itself in em. */
   --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 10px; --sp-6: 12px;
-  --sp-8: 16px; --sp-10: 20px; --sp-12: 24px; --sp-16: 32px; --sp-20: 40px;
+  --sp-8: 16px; --sp-10: 20px; --sp-12: 24px; --sp-16: 32px; --sp-20: 40px; --sp-24: 48px;
   /* Room that scales with its text (Keith prefers em to fixed px, 15 Dec): a card's inset, a row panel's margins. */
   --sp-1em: 1em; --sp-2em: 2em; --sp-4em: 4em;
   /* Reading text's own rhythm, in em so it scales with the type (18 Dec 2026: these were exceptions in the design check). */
@@ -203,6 +214,14 @@ a { color: inherit; }
 .icon-btn, .row-more, .th .plus button, .gh-fold, .view-tool, .grip-btn, .tick-btn, .icon-pick, .rule-x, .cv-add { font: var(--t-body); }
 .note { color: var(--mute); font: var(--t-caption); }
 
+/* On a panel, a rule is a sliver of the ground, not a line drawn on it. */
+.popover, .menu, .assist, .peek, .grp, .panel, .props, .col, .note-card { --hair: var(--ground); }
+/* Fields inside a filled block sink to the ground, as they do in a popover. */
+:is(.csv-col, .note-card) :is(input, select, textarea) { background-color: var(--ground); }
+/* No word left alone on a last line (Keith, 26 Dec): short lines share their words out, running text looks ahead. */
+h1, h2, h3, .title-in, .words, .clamp, .card :is(.t, .m), .gcard :is(.t, .m), .item-card :is(.tt, .x), .rc-x, .hit .t, .empty, .note { text-wrap: balance; }
+p, li, blockquote, dd { text-wrap: pretty; }
+
 /* Sign in */
 .signin-box { max-width: 340px; margin: 12vh auto 0; padding: 0 var(--gap); display: grid; gap: 12px; text-align: center; }
 .signin-box h1 { font: var(--t-display); margin: 4px 0 12px; }
@@ -220,9 +239,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .col-btn .caret { color: var(--mute); }
 .col-btn .ic-box:has(> .caret) { margin-left: 4px; }
 .icon-btn { margin-left: auto; width: var(--tap); height: var(--tap); border: 0; border-radius: var(--r); background: none; display: grid; place-items: center; color: var(--mute); }
-/* HORD-91: one hairline runs under the view tabs and the view tools, so the two read as one bar; the current tab's gold
-   sits on it. */
-.views { display: flex; flex-wrap: wrap; gap: 0 20px; max-width: var(--page-max); margin: 0 auto; border-bottom: 1px solid var(--hair); }
+/* HORD-91: the view tabs and the view tools read as one bar; the current tab sits on its gold. No line under the bar: the
+   panels below it mark where the rows begin (Keith, 26 Dec). */
+.views { display: flex; flex-wrap: wrap; gap: 0 20px; max-width: var(--page-max); margin: 0 auto; }
 .views button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 10px 0 6px; min-height: var(--tap); margin-bottom: calc(-1 * var(--hair-w)); color: var(--mute); font: var(--t-body); border-bottom: 2px solid transparent; }
 .views button[aria-current="true"] { color: var(--ink); font-weight: 500; border-bottom-color: var(--gold); }
 .views .view-tool { justify-content: center; min-width: var(--tap); padding-inline: var(--sp-2); margin-bottom: 0; }
@@ -287,7 +306,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .menu-item[data-disabled] { color: var(--mute); cursor: default; }
 .menu-item[data-disabled] .ic { opacity: .5; }
 .menu-tick, .menu-more { margin-left: auto; color: var(--mute); }
-.menu-sep { height: 1px; margin: var(--sp-2) 0; background: var(--hair); }
+.menu-sep { height: var(--sp-1); margin: var(--sp-2) 0; background: var(--hair); }
 .menu-field { padding: var(--sp-2); }
 .menu-field input { min-height: var(--row); padding: var(--sp-2) var(--sp-4); font: var(--t-body); }
 .menu-field textarea { display: block; width: 100%; margin-top: var(--sp-2); min-height: var(--row); padding: var(--sp-2) var(--sp-4); font: var(--t-caption); color: var(--mute); resize: none; field-sizing: content; max-height: calc(4 * var(--row)); }
@@ -298,12 +317,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; padding: 4px var(--gap) calc(var(--clear-add) + env(safe-area-inset-bottom)); }
 
 /* Table: a database grid, as in Notion. Title pinned at the left on a phone, the rest swipes across.
-   Rows are parted by a hairline only; one gold rule sits under the head. */
+   Each group is a panel, its rows parted by a sliver of the ground; one gold rule sits under the head. */
 .grid-wrap[data-more] { mask-image: linear-gradient(to right, black calc(100% - var(--gap) - var(--sp-16)), transparent); }
 .grid-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap); overscroll-behavior-x: contain; }
 .grid { --tcol: 196px; --ccol: 124px; --cols: var(--tcol) repeat(var(--nc, 3), var(--ccol)) var(--tap); width: max-content; min-width: 100%; }
 .tr { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: var(--row); border-bottom: 1px solid var(--hair); text-decoration: none; }
-@media (hover: hover) and (pointer: fine) { .tr.row:hover, .tr.row:hover .td.t { background: var(--field); } }
+@media (hover: hover) and (pointer: fine) { .tr.row:hover, .tr.row:hover .td.t { background: var(--field-strong); } }
 .td { padding: var(--sp-3) var(--sp-5); font: var(--t-body); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; } /* every column in ink, like the title (Keith, 19 Dec); headers stay muted */
 .td.t { position: relative; z-index: 1; background: var(--ground); color: var(--ink); font: var(--t-body); white-space: normal; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -323,13 +342,24 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .gh-fold:focus-visible { outline: 2px solid var(--focus); }
 @media (hover: hover) and (pointer: fine) { .gh-fold:hover { background: var(--field-strong); color: var(--ink); } }
 .grp:first-of-type .gh, .ggrp:first-of-type .gh { padding-top: 12px; }
+/* A group's panel. Its first and last rows sit --sp-2 inside the --r-lg corners, so they take --r: 12 + 4 = 16. */
+.grp { margin-top: var(--sp-6); padding: var(--sp-2) 0; border-radius: var(--r-lg); background: var(--field); }
+.grp .gh, .grp:first-of-type .gh { left: var(--sp-4); margin-left: var(--sp-4); padding: var(--sp-4) 0; }
+.grp .tr { border-bottom: var(--part); }
+.grp .td.t { background: var(--field); }
+.grp > .tr:last-child { border-bottom: 0; border-radius: 0 0 var(--r) var(--r); }
+.grp > .tr:first-child { border-radius: var(--r) var(--r) 0 0; }
+.grp > .tr:first-child:last-child { border-radius: var(--r); }
+.grp > .tr:last-child > .td.t { border-bottom-left-radius: var(--r); }
+.grp > .tr:first-child > .td.t { border-top-left-radius: var(--r); }
+.grp .empty { padding: var(--sp-2) var(--sp-5) var(--sp-6); }
 .empty { color: var(--mute); padding: 8px 2px 12px; font: var(--t-body); margin: 0; }
 /* New row at the foot of a table or group (HORD-50): a quiet + New, then a title field in its place. */
 .tr.new-row { border-bottom: 0; }
 .tr.new-row .td.t { padding: 0; }
-.new-row-btn { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: var(--r-sm); background: none; color: var(--mute); font: var(--t-body); }
+.new-row-btn { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: var(--r); background: none; color: var(--mute); font: var(--t-body); }
 .new-row-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-@media (hover: hover) and (pointer: fine) { .new-row-btn:hover { background: var(--field); color: var(--ink); } }
+@media (hover: hover) and (pointer: fine) { .new-row-btn:hover { background: var(--field-strong); color: var(--ink); } }
 .new-row-in { width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: 0; background: var(--ground); font: var(--t-body); color: var(--ink); outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (min-width: 900px) {
   /* The title column takes what is left once the others reach half again their width (critic round 2, Keith 19 Dec):
@@ -343,17 +373,17 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 .stone { fill: currentColor; color: var(--ink); width: var(--icon); height: var(--icon); flex: none; }
 .col-icon { display: inline-flex; margin-right: 8px; }
 
-/* Board: columns side by side at every width; swipe across on a phone. One layer: pale cards on the ground. */
+/* Board: columns side by side at every width; swipe across on a phone. Each column is a panel (--r-lg) and its cards sit
+   on it in the ground's own colour, --sp-4 in: 8 + 8 = 16. */
 .board { display: flex; gap: var(--sp-8); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--gap); margin: 0 calc(-1 * var(--gap)); padding: 0 var(--gap) 8px; overscroll-behavior-x: contain; }
-.col { flex: 0 0 min(80vw, 310px); scroll-snap-align: start; }
-.col .gh { position: static; padding-top: 12px; }
-.card { display: block; background: var(--field); border-radius: var(--r); padding: var(--sp-1em); margin-top: 8px; min-height: var(--tap); text-decoration: none; }
+.col { flex: 0 0 min(80vw, 310px); scroll-snap-align: start; padding: var(--sp-2) var(--sp-4) var(--sp-4); border-radius: var(--r-lg); background: var(--field); }
+.col .gh { position: static; padding-top: var(--sp-4); }
+.col .new-row-btn, .col .new-row-in { border-radius: var(--r-sm); }
+.card { display: block; background: var(--ground); border-radius: var(--r-sm); padding: var(--sp-1em); margin-top: 8px; min-height: var(--tap); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .card:hover { background: var(--field-strong); } }
-/* Cards grow a touch in place under the pointer (Keith, 15 Dec; replaces Hopper's lift up and left): area cards, Recent and board cards. */
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .rc, .item-card, .card { transition: scale var(--dur-spring) var(--ease-spring), background-color var(--dur-state) var(--ease-state); }
-  .rc:hover, .item-card:hover, .card:hover { scale: var(--hover-scale); }
-}
+/* Cards stay where they are under the pointer and deepen a step, quickly, with no spring (Keith, 26 Dec, HORD-147; they grew
+   by 1.02 from 15 Dec): area cards, Recent, board and gallery cards. */
+.rc, .item-card, .card, .gcard { transition: background-color var(--dur-state) var(--ease-state); }
 .card .t { display: block; overflow-wrap: anywhere; }
 .card .m { display: block; font: var(--t-caption); color: var(--mute); margin-top: 4px; }
 @media (min-width: 900px) { .col { flex: 1 1 0; min-width: 240px; } }
@@ -379,7 +409,7 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 @media (max-width: 899px) { .scrim.sheet-scrim { display: none; } }
 /* From 900 px the centre peek (and the side panel, below) give the row room to breathe: 2em above and below, 4em at the sides. */
 @media (min-width: 900px) { .sheet-panel[data-side="centre"] .sheet-body { padding: var(--sp-2em) var(--sp-4em); } }
-.sheet-panel[data-side="left"] { inset: 0 auto 0 0; width: min(320px, 86vw); background: var(--ground); box-shadow: var(--shadow-sheet); padding-bottom: env(safe-area-inset-bottom); }
+.sheet-panel[data-side="left"] { inset: 0 auto 0 0; width: min(320px, 86vw); background: var(--field); box-shadow: var(--shadow-sheet); padding-bottom: env(safe-area-inset-bottom); }
 .sheet-bar { position: sticky; top: 0; background: var(--ground); display: flex; align-items: center; gap: 8px; padding: 6px 8px; min-height: 56px; z-index: 1; }
 .sheet-bar .icon-btn { margin: 0; color: var(--ink); }
 .sheet-bar .crumb { display: inline-flex; align-items: center; gap: 6px; font: var(--t-body); color: var(--mute); }
@@ -389,20 +419,20 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
 /* HORD-68: a table asks before it goes to the bin, beside its button; the bin lists what can come back. */
 .bin-ask { width: min(calc(8 * var(--sp-20)), calc(100vw - 2 * var(--sp-8))); display: grid; gap: var(--sp-6); padding: var(--sp-8); font: var(--t-body); color: var(--ink); }
 .bin-ask p { margin: 0; }
-.bin-ask-do { display: flex; justify-content: flex-end; gap: var(--sp-4); }
-.bin-ask-do button:not(.primary) { min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body); }
+.bin-ask-do { display: flex; justify-content: flex-end; gap: var(--sp-8); }
+.bin-ask-do button:not(.primary) { min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: none; box-shadow: var(--shadow-outline); color: var(--ink); font: var(--t-body); }
 .bin .title-h { display: flex; align-items: center; gap: var(--sp-4); }
 .bin-note { color: var(--mute); font: var(--t-body); }
 .bin-list { list-style: none; margin: 0; padding: 0; display: grid; }
-.bin-item { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--tap); padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair); font: var(--t-body); }
+.bin-item { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--tap); padding: var(--sp-4) 0; border-bottom: 2px solid var(--field); font: var(--t-body); }
 .bin-item > .ic-box { flex: none; align-self: flex-start; color: var(--mute); } /* on the name's first line, however long it runs */
 .bin-what { flex: 1; min-width: 0; display: grid; }
 .bin-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .bin-meta { color: var(--mute); font: var(--t-caption); }
-.bin-restore { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body); }
+.bin-restore { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: none; box-shadow: var(--shadow-outline); color: var(--ink); font: var(--t-body); }
 @media (hover: hover) and (pointer: fine) { .bin-restore:hover, .bin-ask-do button:not(.primary):hover { background: var(--field-strong); } }
 /* The icon picker as a popover beside the icon it changes (HORD-27): search on top, the grid scrolls beneath. */
-.popover { z-index: 20; background: var(--raised); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
+.popover { z-index: 20; background: var(--raised); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 /* Nested corners (Keith, 19 Dec): a popover keeps --sp-4 of room inside its --r corners, so what sits in them takes --r-xs
    (4 + 8 = 12). A menu keeps --sp-2 and its items --r-sm (8 + 4 = 12). */
 .popover :is(input, select, textarea) { border-radius: var(--r-xs) var(--r-xs) 0 0; background-color: var(--ground); }
@@ -435,32 +465,36 @@ main { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; paddin
   @keyframes pop { from { opacity: 0; scale: .96; } }
 }
 .icon-pick { width: 100%; height: var(--tap); border: 0; border-radius: var(--r); background: none; display: grid; place-items: center; }
-.icon-pick[aria-pressed="true"] { background: var(--field-strong); }
-@media (hover: hover) and (pointer: fine) { .icon-pick:hover { background: var(--field); } }
+.icon-pick[aria-pressed="true"] { background: var(--field-strong); box-shadow: inset 0 0 0 1px var(--ink); }
+@media (hover: hover) and (pointer: fine) { .icon-pick:hover { background: var(--field-strong); } }
 .icon-btn.stone-btn { margin: 0; flex: none; font: inherit; } /* the mark beside a title is 1em of the title (HORD-66) */
 .title-h > .stone-btn > svg, .title-h > svg, .title-h > .ic-box > svg, .item-card .t > .stone { translate: 0 var(--cap-lift); } /* centred on the serif capitals */
 .title-in { font: var(--t-title); background: none; border: 0; padding: 4px 0; border-radius: 0; resize: none; overflow: hidden; }
 .title-in:focus { outline: none; box-shadow: var(--shadow-underline); }
-.props { display: grid; gap: 2px; background: var(--field); border-radius: var(--r); padding: 6px 12px; }
-.prop { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: start; padding: 4px 0; }
+.props { display: grid; gap: var(--sp-3); background: var(--field); border-radius: var(--r-lg); padding: var(--sp-4) var(--sp-4) var(--sp-8); } /* room at the foot: a field's square foot stays clear of the round corner */
+.prop { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: start; padding: 0 0 0 var(--sp-4); }
 .prop > label, .prop > .k { padding-top: var(--sp-6); font: var(--t-label); color: var(--mute); }
-.prop input, .prop select, .prop textarea { background-color: transparent; padding: 10px 8px; margin-left: -8px; width: calc(100% + 8px); }
+/* Every field on the panel shows where it is: sunk to the ground, on its line. One that holds something is heavier in the foot,
+   in ink, so filled and empty tell apart from across a room (Keith, 26 Dec). */
+.prop input, .prop select, .prop textarea { background-color: var(--ground); border-radius: var(--r-sm) var(--r-sm) 0 0; padding: 10px 8px; }
+.prop:not(.ice) :is(input, textarea):not(:placeholder-shown) { border-bottom-color: var(--ink); box-shadow: var(--shadow-filled); font-weight: 500; }
 @media (hover: hover) and (pointer: fine) { .prop input:hover, .prop select:hover, .prop textarea:hover { background-color: var(--field-strong); } }
 /* Placeholders in --mute at full strength, which passes 4.5:1 on --field (HORD-39). */
 ::placeholder { color: var(--mute); opacity: 1; }
 /* The browser's own (blue) search clear is hidden; a search empties with Escape or by deleting. */
 input[type="search"]::-webkit-search-cancel-button { appearance: none; display: none; }
 .prop textarea { resize: none; overflow: hidden; min-height: var(--tap); }
-.prop .v { padding: var(--sp-6) 0; font: var(--t-body); color: var(--mute); overflow-wrap: anywhere; }
+.prop .v { padding: var(--sp-6) var(--sp-4); font: var(--t-body); color: var(--mute); overflow-wrap: anywhere; }
 /* HORD-53: a described column's meaning, under its value. */
 .prop-about { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0 var(--sp-5); }
 .prop-about > .prop { grid-column: 1 / -1; }
+.prop-about > .prop-d { padding: 0 var(--sp-4); }
 .prop-d { grid-column: 2; margin: 0 0 var(--sp-2); font: var(--t-caption); color: var(--mute); }
 @media (max-width: 420px) { .prop-about { grid-template-columns: minmax(0, 1fr); } .prop-d { grid-column: 1; } }
 .prop .with { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .prop .with input { min-width: 0; text-overflow: ellipsis; }
 .prop .with .icon-btn { margin: 0; flex: none; }
-.props-more { display: grid; gap: 2px; }
+.props-more { display: grid; gap: var(--sp-3); }
 /* HORD-117: the infobox, a table's key facts and picture beside a row's text when there's room, above it when not. */
 .sheet-body { container-type: inline-size; }
 .row-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); }
@@ -484,15 +518,16 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 @media (hover: hover) and (pointer: fine) { .props-toggle:hover { background: var(--field-strong); color: var(--ink); } }
 /* With a mouse on a computer the record dialog takes desktop density (HORD-37): rows of --row, text at --t-body. */
 @media (min-width: 900px) and (pointer: fine) {
-  .prop { padding: 0; }
   .prop > label, .prop > .k { padding-top: var(--sp-4); }
-  .prop input, .prop select, .prop textarea { min-height: var(--row); padding: var(--sp-3) var(--sp-4); margin-left: calc(-1 * var(--sp-4)); width: calc(100% + var(--sp-4)); font: var(--t-body); }
+  .prop input, .prop select, .prop textarea { min-height: var(--row); padding: var(--sp-3) var(--sp-4); font: var(--t-body); }
   .prop textarea { min-height: var(--row); }
-  .prop .v { padding: var(--sp-3) 0; }
+  .prop .v { padding: var(--sp-3) var(--sp-4); }
 }
 @media (max-width: 420px) { .prop { grid-template-columns: minmax(0, 1fr); gap: 0; } .prop > label, .prop > .k { padding-top: 6px; } }
-.closers { display: flex; gap: 10px; flex-wrap: wrap; }
-.closers button { min-height: var(--tap); padding: 0 var(--sp-8); border: 0; border-radius: var(--r); background: var(--field-strong); font: var(--t-body-strong); }
+/* One garnet button in view; the next choice is an outline on the ground, never a pale fill that reads as switched off (Keith, 26 Dec). */
+.closers { display: flex; gap: var(--sp-8); flex-wrap: wrap; }
+/* Their fills and outlines come from the Button component. */
+.closers button { min-height: var(--tap); padding: 0 var(--sp-8); border: 0; border-radius: var(--r); font: var(--t-body-strong); }
 .closers button.primary { background: var(--garnet); color: var(--on-garnet); }
 .err { color: var(--ink); font-weight: 600; }
 
@@ -521,7 +556,7 @@ input[type="search"]::-webkit-search-cancel-button { appearance: none; display: 
 html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 @media (max-width: 899px) { html { scroll-padding-bottom: calc(var(--row-list) + env(safe-area-inset-bottom)); } }
 @media (min-width: 900px) and (pointer: fine) { :root { --row-nav: 32px; --row: 36px; --row-list: 36px; } }
-.apphead { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: var(--sp-4); min-height: var(--head); padding: env(safe-area-inset-top) var(--gap) 0; background: var(--ground); border-bottom: 1px solid var(--edge); }
+.apphead { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; gap: var(--sp-4); min-height: var(--head); padding: env(safe-area-inset-top) var(--gap) 0; background: var(--ground); }
 .apphead .spacer { flex: 1; }
 .apphead .icon-btn { margin: 0; color: var(--ink); }
 .wordmark img { width: var(--icon); height: var(--icon); }
@@ -540,7 +575,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .switch .stone, .switch .ic { flex: none; }
 .switch .caret { color: var(--mute); }
 /* Menus (HORD-30): every dropdown is a shadcn Dropdown Menu, placed by Radix beside its control. */
-.menu { z-index: 20; display: grid; gap: var(--sp-1); min-width: var(--tree); max-height: min(70vh, var(--radix-dropdown-menu-content-available-height)); overflow-y: auto; padding: var(--sp-2); background: var(--raised); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
+.menu { z-index: 20; display: grid; gap: var(--sp-1); min-width: var(--tree); max-height: min(70vh, var(--radix-dropdown-menu-content-available-height)); overflow-y: auto; padding: var(--sp-2); background: var(--raised); border-radius: var(--r); box-shadow: var(--shadow-menu); outline: none; }
 .menu-item { display: flex; align-items: center; gap: var(--sp-5); border-radius: var(--r-sm); cursor: pointer; outline: none; text-decoration: none; }
 .menu-item .ic-box:has(> .tick) { margin-left: auto; }
 .menu a, .menu button { display: flex; align-items: center; gap: var(--sp-5); width: 100%; min-height: var(--row-nav); padding: var(--sp-2) var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); text-align: left; text-decoration: none; font: var(--t-body); }
@@ -575,8 +610,8 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
   .shell { display: grid; grid-template-columns: var(--head) minmax(0, 1fr); }
   .shell.tree-open { grid-template-columns: var(--head) var(--tree) minmax(0, 1fr); }
   .shell.is-home { display: block; }
-  .rail { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-4) 0; border-right: 1px solid var(--edge); }
-  .tree { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); display: block; overflow-y: auto; padding: var(--sp-6) var(--sp-5) var(--sp-12); background: var(--field); border-right: 1px solid var(--edge); }
+  .rail { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-4) 0; background: var(--field); }
+  .tree { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); display: block; overflow-y: auto; padding: var(--sp-6) var(--sp-5) var(--sp-12); background: var(--field); }
 }
 .rail-btn { display: grid; place-items: center; width: var(--row); height: var(--row); flex: none; border: 0; border-radius: var(--r-sm); background: none; color: var(--mute); }
 .rail-btn[aria-current="true"] { background: var(--field-strong); }
@@ -600,7 +635,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .tree .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 @media (hover: hover) and (pointer: fine) { .tree-row a:hover, .tree-view:hover, .rail-btn:hover { background: var(--field-strong); color: var(--ink); } }
 /* The phone's bottom bar: Home, Areas, Search, New. */
-.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 0 env(safe-area-inset-bottom); background: var(--ground); border-top: 1px solid var(--edge); }
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 0 env(safe-area-inset-bottom); background: var(--field); }
 .tabbar a, .tabbar button { display: grid; justify-items: center; align-content: center; gap: var(--sp-1); min-height: var(--row-list); border: 0; background: none; color: var(--mute); text-decoration: none; font: var(--t-caption); }
 .tabbar [aria-current="page"] { color: var(--ink); }
 .tabbar button:disabled { opacity: .4; }
@@ -623,6 +658,8 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 /* ---------- A screen's own bar: its title and actions, under the header ---------- */
 .topbar { padding: 0 var(--gap); }
 .topbar .bar { max-width: var(--page-max); }
+/* A wider margin round a screen with nothing open beside it; with a row open the table needs the room. */
+@media (min-width: 900px) { :root:not(:has(.row-panel)) :is(.topbar, #main:has(.grid, .board, .cv, .gallery)) { --gap: var(--sp-16); } }
 :root:has(main .grid-wrap, main .board, main .cv) { --page-max: 1640px; }
 .title-h { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 6px 0; min-height: var(--tap); font: var(--t-title); min-width: 0; }
 .title-h #col-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -637,6 +674,11 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 /* ---------- Home: search first, then pinned and recent ---------- */
 .home { max-width: calc(var(--page-max) + 2 * var(--gap)); margin: 0 auto; padding: 8px var(--gap) calc(var(--clear-add) + env(safe-area-inset-bottom)); }
 .home .found { max-width: 680px; }
+/* What a search finds is a panel too: its rows --r-sm, --sp-4 in, so 16. */
+.found > .list { margin: 0; padding: var(--sp-4); border-radius: var(--r-lg); background: var(--field); }
+.found .hit { border-radius: var(--r-sm); }
+.found .hit:focus-visible { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .found .hit:hover { background: var(--field-strong); } }
 /* Home runs as wide as a table on a computer, giving the areas room (Keith, 10 Dec, 22:43). */
 :root:has(main.home) { --page-max: 1640px; }
 /* On a phone home has no bottom bar: search floats at the foot of the screen instead, as in Hopper. */
@@ -667,7 +709,7 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 /* ---------- Home (Keith's Figma home, 19 Dec): the areas as one list on a fill; on a computer the list and the search
    make a left column and Parked, Recent and the shelves fill the rest ---------- */
 .area-cards { display: grid; grid-template-columns: 1fr; margin: 0; padding: 0; list-style: none; border-radius: var(--r-lg); background: var(--field); overflow: hidden; }
-.area-cards > li + li { border-top: 1px solid var(--hair); }
+.area-cards > li + li { border-top: var(--part); }
 .area-card { display: grid; grid-template-columns: calc(var(--sp-20) + var(--sp-6)) minmax(0, 1fr); align-items: center; min-height: calc(var(--sp-20) + var(--sp-12)); color: var(--ink); text-decoration: none; }
 /* The tile sits --sp-6 in from the list's --r-lg corner, so it takes --r-xs: 4 + 12 = 16. */
 .ac-cut { grid-column: 1; grid-row: 1; width: var(--sp-20); height: var(--sp-20); margin-left: var(--sp-6); padding: var(--sp-2); border-radius: var(--r-xs); }
@@ -698,6 +740,11 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 /* On a phone, a search's results take the screen; on a computer the areas stay beside them. */
 @media (max-width: 899px) { .home[data-finding] .home-side > section { display: none; } }
 .shelf, .recent { margin-top: var(--sp-16); }
+/* Pages are open, tables stay close (Keith, 26 Dec). Rows keep their height. */
+@media (min-width: 900px) {
+  .shelf, .recent { margin-top: var(--sp-24); }
+  .home { padding-left: var(--sp-16); padding-right: var(--sp-16); }
+}
 /* Pushes what follows to the far end of a row or the foot of a card. */
 .grow { flex: 1; }
 .shelf-h { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: 0 0 var(--sp-6); min-height: var(--tap); }
@@ -715,14 +762,19 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .shelf-row .item-card { height: auto; }
 .shelf-row[data-more] { mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--sp-16)), transparent); }
 .shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-20) * 5), 1fr)); gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
-.item-card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: calc(var(--sp-20) * 2 + var(--sp-8)); padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--r); background: var(--tint-wash, var(--field)); color: var(--ink); text-decoration: none; }
+.item-card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; min-height: calc(var(--sp-20) * 2 + var(--sp-8)); padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--r-xl); background: var(--tint-wash, var(--field)); color: var(--ink); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { .item-card:hover { background: color-mix(in srgb, var(--ink) 5%, var(--tint-wash, var(--field))); } }
 /* Keith (21 Dec): a card with a picture leads with it, edge to edge across the card's top, the whole picture shown on the
    ground (product shots sit on white). A fixed height, so nothing moves as it loads; one that won't load steps aside. */
 .card-pic { --pt: var(--sp-8); --px: var(--sp-8); display: block; flex: none; box-sizing: border-box; width: calc(100% + 2 * var(--px)); max-width: none; height: calc(var(--sp-20) * 4);
-  margin: calc(-1 * var(--pt)) calc(-1 * var(--px)) 0; object-fit: contain; background: var(--ground); border-radius: var(--r) var(--r) 0 0; }
+  margin: calc(-1 * var(--pt)) calc(-1 * var(--px)) 0; object-fit: contain; background: var(--ground); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 .item-card > .card-pic { --pt: var(--sp-6); }
 .cols2 .card-pic { --pt: var(--sp-6); --px: var(--sp-6); }
 .card-pic.pic-broken { display: none; }
+@media (min-width: 900px) {
+  .item-card { gap: var(--sp-4); padding: var(--sp-10); }
+  .item-card > .card-pic { --pt: var(--sp-10); --px: var(--sp-10); }
+}
 .item-card.dashed { border: 1px dashed var(--mute); background: none; } /* a suggested shelf keeps its dashes: not yet kept */
 .item-card .t { display: flex; align-items: flex-start; gap: var(--sp-3); font: var(--t-group); }
 .item-card .t > .stone { flex: none; margin-top: var(--sp-lead); } /* centred on the title's first line */
@@ -744,14 +796,17 @@ html { scroll-padding-top: calc(var(--head) + env(safe-area-inset-top)); }
 .cols2 > ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); min-width: 0; margin: 0; padding: 0; list-style: none; }
 .cols2 .item-card { height: auto; min-height: 0; padding: var(--sp-6); }
 .cols2 .rc { padding: var(--sp-6); }
+.cols2 :is(.rc, .item-card) { border-radius: var(--r-lg); } /* 4 + 12: tighter cards on a phone, a tighter corner */
+.cols2 .card-pic { border-radius: var(--r-lg) var(--r-lg) 0 0; }
 .cols2 .rc-x { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .masonry > li > .rc { flex: 1; }
 /* Recent across the Hord (Keith, 10 Dec, 22:43): typographic cards framed in their area's colour, led by its gem. */
-.rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 0; border-radius: var(--r); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
+.rc { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-8) var(--sp-6); border: 0; border-radius: var(--r-xl); background: var(--tint-wash); color: var(--ink); text-decoration: none; }
 .rc-k { display: flex; align-items: center; gap: var(--sp-3); font: var(--t-caption); color: var(--mute); } /* the gem carries the colour; words stay in ink (garnet never writes) */
 .rc-t { font: var(--t-subtitle); overflow-wrap: anywhere; } /* its size comes from .words (HORD-131) */
 .rc-x { font: var(--t-caption); font-style: italic; color: var(--mute); }
 .rc-m { font: var(--t-caption); color: var(--mute); }
+@media (min-width: 900px) { .rc { gap: var(--sp-6); padding: var(--sp-10); } .rc > .card-pic { --pt: var(--sp-10); --px: var(--sp-10); } }
 .rc-k .gem { font: var(--t-input); } /* a size up from its caption, so the small cut reads */
 @media (pointer: fine) { .shelf-keep, .shelf-hide, .seg button { min-height: var(--sp-16); } }
 @media (hover: hover) and (pointer: fine) {
@@ -810,7 +865,7 @@ button.hit:disabled { cursor: default; }
 .clip-keep { display: grid; gap: var(--sp-4); justify-items: start; }
 .clip-keep .primary { display: inline-flex; align-items: center; gap: var(--sp-3); }
 .missing-ways { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-4); }
-.missing-ways a { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); padding: 0 var(--sp-8) 0 var(--sp-6); border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body-strong); text-decoration: none; }
+.missing-ways a { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); padding: 0 var(--sp-8) 0 var(--sp-6); border-radius: var(--r); background: none; box-shadow: var(--shadow-outline); color: var(--ink); font: var(--t-body-strong); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .missing-ways a:hover { background: var(--field-strong); } }
 .area { max-width: 780px; margin: 0 auto; padding: 4px var(--gap) calc(var(--clear-add) + env(safe-area-inset-bottom)); }
 /* The index card (HORD-26, frame J): two columns of quiet panels on a computer, one on a phone. */
@@ -821,14 +876,18 @@ button.hit:disabled { cursor: default; }
   .area.idx > .idx-col:not(.idx-nav) { grid-column: span 8; }
   .area.idx > .area-sum, .area.idx > .area-sum-in { grid-column: 1 / -1; }
   /* HORD-129: the tables and pages stay in view as the page scrolls, scrolling within themselves when they run long. */
+  /* Open only while nothing sits beside it: next to an open sheet the panels need the room more. */
+  :root:not(:has(.row-panel)) .area.idx { --gutter: var(--sp-16); gap: var(--sp-16); padding-left: var(--sp-16); padding-right: var(--sp-16); }
   .idx-nav { position: sticky; top: calc(var(--head) + var(--sp-8)); max-height: calc(100dvh - var(--head) - 2 * var(--sp-8)); overflow-y: auto; overscroll-behavior: contain; }
 }
 .idx-col { display: grid; gap: var(--sp-8); min-width: 0; }
-.panel { border-radius: var(--r); padding: var(--sp-6) var(--sp-8) var(--sp-8); background: var(--field); min-width: 0; }
+.panel { border-radius: var(--r-2xl); padding: var(--sp-6) var(--sp-8) var(--sp-8); background: var(--field); min-width: 0; }
 /* On a panel's fill, what washes under the pointer takes the stronger fill. */
 @media (hover: hover) and (pointer: fine) { .panel .hit:hover, .panel .panel-add:hover, .panel .view-pill:hover { background: var(--field-strong); } }
+.panel .hit { border-radius: var(--r-sm); }
 .panel .hit:focus-visible { background: var(--field-strong); }
 .panel .list { margin: 0 calc(-1 * var(--sp-5)); }
+@media (min-width: 900px) { :root:not(:has(.row-panel)) .idx-col { gap: var(--sp-16); } :root:not(:has(.row-panel)) .panel { padding: var(--sp-8) var(--sp-12) var(--sp-12); } }
 .panel .empty { padding: var(--sp-2) 0 0; }
 .panel-h { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); }
 .panel-h h2 { font: var(--t-label); color: var(--ink); margin: 0; flex: 1; }
@@ -837,12 +896,13 @@ button.hit:disabled { cursor: default; }
 @media (hover: hover) and (pointer: fine) { .panel-add:hover { background: var(--field); color: var(--ink); } }
 .panel-add:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .view-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-5) var(--sp-3) calc(var(--sp-5) + var(--icon) + var(--sp-6)); }
-.view-pill { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--sp-12); padding: 0 var(--sp-4); border: 1px solid var(--edge); border-radius: var(--r-sm); font: var(--t-caption); color: var(--mute); text-decoration: none; }
-@media (hover: hover) and (pointer: fine) { .view-pill:hover { background: var(--field); color: var(--ink); } }
+.view-pill { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--sp-12); padding: 0 var(--sp-4); border-radius: var(--r-sm); background: var(--field-strong); font: var(--t-caption); color: var(--ink); text-decoration: none; }
+@media (pointer: coarse) { .view-pill { min-height: var(--tap); padding: 0 var(--sp-6); } }
+@media (hover: hover) and (pointer: fine) { .view-pill:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .view-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .activity { padding-top: var(--sp-2); }
 .activity .sqs { display: grid; grid-template-rows: repeat(7, auto); grid-template-columns: repeat(26, 1fr); grid-auto-flow: column; gap: var(--sp-1); }
-.activity .sq { aspect-ratio: 1; border-radius: var(--r-xs); background: var(--hair); }
+.activity .sq { aspect-ratio: 1; border-radius: var(--r-xs); background: var(--field-strong); }
 .activity .sq.later { background: none; }
 /* Days with changes take the area's gem colour, the deeper tone its cut is engraved in (Keith, 19 Dec); ink without a gem. */
 .activity .sq.l1, .activity .sq.l2, .activity .sq.l3, .activity .sq.l4 { background: var(--tint-line, var(--ink)); }
@@ -888,11 +948,11 @@ button.hit:disabled { cursor: default; }
 .page-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .page-edit .title-in { font: var(--t-display); }
 /* HORD-85: the @ and / list, beside the caret; it never takes the focus from the text. */
-.assist { position: fixed; z-index: 30; width: calc(7 * var(--sp-20)); max-height: calc(8 * var(--sp-20)); overflow-y: auto; padding: var(--sp-2); background: var(--raised); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--shadow-menu); }
+.assist { position: fixed; z-index: 30; width: calc(7 * var(--sp-20)); max-height: calc(8 * var(--sp-20)); overflow-y: auto; padding: var(--sp-2); background: var(--raised); border-radius: var(--r); box-shadow: var(--shadow-menu); }
 .assist-item { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row-nav); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: var(--t-body); text-align: left; }
 .assist-item .lbl { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .assist-item .w { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-caption); color: var(--mute); }
-.assist-item[aria-selected="true"] { background: var(--field); }
+.assist-item[aria-selected="true"] { background: var(--field-strong); }
 .assist-note { margin: 0; padding: var(--sp-3) var(--sp-4); font: var(--t-caption); color: var(--mute); }
 /* HORD-87: tools over the page's text; the Image button opens a small form beside it. */
 .page-tools { display: flex; gap: var(--sp-2); }
@@ -940,15 +1000,17 @@ button.hit:disabled { cursor: default; }
 @media (hover: hover) and (pointer: fine) {
   .tr.row .row-more { opacity: 0; }
   .tr.row:hover .row-more, .tr.row.menu-open .row-more, .row-more:focus-visible { opacity: 1; }
-  .row-more:hover { background: var(--field); color: var(--ink); }
+  .row-more:hover { background: var(--ground); color: var(--ink); }
 }
 /* A card's ⋯ (boards, galleries, calendars): over the card's top right corner, shown on hover or focus. A phone has
    no hover, so it uses the bin in the open row instead. */
 .card-wrap { position: relative; }
 .card-wrap:has(> .card) { margin-top: var(--sp-4); }
 .card-wrap > .card { margin-top: 0; }
-.card-wrap:has(> .gcard) { break-inside: avoid; margin: 0 0 var(--sp-6); }
+.card-wrap:has(> .gcard) { break-inside: avoid; margin: 0 0 var(--sp-8); }
 .card-wrap > .gcard { margin: 0; }
+.card-wrap:has(> .card) > .card-more { border-radius: var(--r-xs); } /* 4 + 4 = 8 */
+.card-wrap:has(> .gcard) > .card-more { border-radius: var(--r); } /* 12 + 4 = 16 */
 .card-more { position: absolute; top: var(--sp-2); right: var(--sp-2); width: var(--tap); min-height: var(--tap); background: var(--ground); border-radius: var(--r-sm); }
 .card-wrap:has(> .cv-row) > .card-more { top: 0; right: 0; bottom: 0; width: var(--sp-12); min-height: 0; background: var(--field-strong); }
 @media (hover: hover) and (pointer: fine) {
@@ -976,7 +1038,7 @@ button.hit:disabled { cursor: default; }
 .col-check { display: grid; gap: var(--sp-6); padding: var(--sp-6); border-radius: var(--r); background: var(--field); font: var(--t-body); }
 .col-check p { margin: 0; }
 .drop-list { margin: 0; padding-left: var(--sp-8); display: grid; gap: var(--sp-2); }
-.col-form .actions { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.col-form .actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
 .col-form input, .col-form textarea, .col-form select { font: var(--t-input); color: var(--ink); }
 /* View sheet (HORD-18): one filter or order per line, its parts side by side, wrapping on a phone. */
 .rule { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
@@ -993,7 +1055,7 @@ button.hit:disabled { cursor: default; }
 .td.ec.st > button { color: var(--ink); }
 .td.ec.over > button { color: var(--ink); font-weight: 600; }
 .td.ec > button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-@media (hover: hover) and (pointer: fine) { .td.ec > button:hover { box-shadow: inset 0 0 0 1px var(--edge); } }
+@media (hover: hover) and (pointer: fine) { .td.ec > button:hover { box-shadow: var(--shadow-outline); } }
 .td.ec.editing { overflow: visible; }
 /* A link cell's open-in-a-new-tab icon (HORD-73): beside the value, shown on the row's hover with a mouse. */
 .td.ec:has(> .cell-open) { display: flex; align-items: stretch; }
@@ -1001,7 +1063,7 @@ button.hit:disabled { cursor: default; }
 .td.ec > .cell-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (pointer: fine) { .td.ec > .cell-open { opacity: 0; } .td.ec > .cell-open:focus-visible { opacity: 1; } }
 @media (pointer: coarse) { .td.ec > .cell-open { width: var(--tap); } }
-@media (hover: hover) and (pointer: fine) { .tr.row:hover .td.ec > .cell-open { opacity: 1; } .td.ec > .cell-open:hover { color: var(--ink); background: var(--field); } }
+@media (hover: hover) and (pointer: fine) { .tr.row:hover .td.ec > .cell-open { opacity: 1; } .td.ec > .cell-open:hover { color: var(--ink); background: var(--ground); } }
 /* A cell with links (Keith, 22 Dec): the links open, and lie over the button that edits, so a press beside them edits.
    The pencil keeps a clear place to press when a link fills the cell. */
 .td.ec.linked { position: relative; display: flex; align-items: center; }
@@ -1130,8 +1192,8 @@ a.rel-chip { min-height: var(--row-nav); }
 .csv-col[data-type="skip"] .t { color: var(--mute); text-decoration: line-through; text-decoration-color: var(--edge); }
 
 /* A button that says what it does (HORD-15): the page's Edit / Done. */
-.word-btn { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: var(--row-nav); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body-strong); flex: none; }
-.word-btn.on { background: var(--ink); color: var(--ground); }
+.word-btn { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: var(--row-nav); padding: 0 var(--sp-6); border: 0; border-radius: var(--r); background: none; box-shadow: var(--shadow-outline); color: var(--ink); font: var(--t-body-strong); flex: none; }
+.word-btn.on { background: var(--ink); box-shadow: none; color: var(--ground); }
 .word-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .word-btn:not(.on):hover { background: var(--field-strong); } }
 /* In a popover's corners (4 + 8 = 12; see .popover). Out here, past the components layer, so it outranks .word-btn. */
@@ -1146,17 +1208,20 @@ a.rel-chip { min-height: var(--row-nav); }
 .cmd-empty { padding: var(--sp-3) var(--sp-4); font: var(--t-caption); color: var(--mute); }
 .cmd .menu-item { display: flex; align-items: center; gap: var(--sp-4); }
 .cmd .menu-item .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmd .menu-item[data-selected="true"] { background: var(--field); }
+.cmd .menu-item[data-selected="true"] { background: var(--field-strong); }
 .cmd .menu-item .ic { flex: none; color: var(--mute); }
 .cmd .menu-item .tick { color: var(--ink); }
 .opt-dot { flex: none; width: var(--sp-4); height: var(--sp-4); border-radius: var(--r-xs); background: var(--field-strong); }
 .pick-btn { display: flex; align-items: center; gap: var(--sp-4); width: calc(100% + var(--sp-4)); min-height: var(--tap); margin-left: calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); border: 0; border-radius: var(--r); background: transparent; color: var(--ink); font: var(--t-input); text-align: left; }
+/* In a record a picker is a field like the rest: the ground, a line, and ink under it once something is chosen. */
+.prop .pick-btn { width: 100%; margin-left: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--ground); box-shadow: var(--shadow-line); }
+.prop .pick-btn:not(:has(.lbl.empty)) { box-shadow: var(--shadow-line-filled); }
 .pick-btn .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-btn .lbl.empty { color: var(--mute); padding: 0; } /* not the page-wide .empty note's uneven padding, which set "Empty" 2px above its caret */
 .pick-btn .caret { flex: none; color: var(--mute); }
 .pick-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-.pick-btn[data-state="open"] { background: var(--field-strong); }
-@media (hover: hover) and (pointer: fine) { .pick-btn:hover { background: var(--field-strong); } }
+.pick-btn[data-state="open"], .prop .pick-btn[data-state="open"] { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .pick-btn:hover, .prop .pick-btn:hover { background: var(--field-strong); } }
 @media (min-width: 900px) and (pointer: fine) { .pick-btn { min-height: var(--row); font: var(--t-body); } }
 .day-pick { display: grid; gap: var(--sp-3); }
 .day-hint { margin: 0; font: var(--t-caption); color: var(--mute); }
@@ -1195,6 +1260,10 @@ a.rel-chip { min-height: var(--row-nav); }
 .views .table-new .primary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (min-width: 900px) { .views .table-new { display: inline-flex; } }
 @media (hover: hover) and (pointer: fine) { .views .table-new .primary:hover, .views .table-new .primary[data-state="open"] { background: var(--garnet-deep); color: var(--on-garnet); } }
+/* With a row open its own button is the garnet one, so the table's New steps back to an outline. */
+:root:has(.row-panel) .views .table-new .primary { background: none; color: var(--ink); box-shadow: var(--shadow-outline); }
+:root:has(.row-panel) .views .table-new #table-new-more { border-left: 0; margin-left: calc(-1 * var(--hair-w)); }
+@media (hover: hover) and (pointer: fine) { :root:has(.row-panel) .views .table-new .primary:is(:hover, [data-state="open"]) { background: var(--field-strong); color: var(--ink); } }
 .views .chips-tool { gap: var(--sp-2); }
 .views .chips-tool[aria-pressed="true"] { color: var(--ink); background: var(--field); border-radius: var(--r); } /* pressed while its chip row shows: the row's switch, not a second filter (Keith, 19 Dec) */
 .views .chips-tool .tool-n { font: var(--t-caption); font-variant-numeric: tabular-nums; }
@@ -1204,7 +1273,7 @@ a.rel-chip { min-height: var(--row-nav); }
 }
 @media (hover: hover) and (pointer: fine) { .views .view-tool:hover { background: var(--field-strong); } }
 /* Long cells read in full (HORD-100): a card under a cut-short cell, with a mouse only. */
-.peek { position: fixed; z-index: 60; max-height: 40vh; overflow: hidden; padding: var(--sp-4) var(--sp-6); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font: var(--t-body); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow-menu); pointer-events: none; }
+.peek { position: fixed; z-index: 60; max-height: 40vh; overflow: hidden; padding: var(--sp-4) var(--sp-6); border-radius: var(--r-sm); background: var(--raised); color: var(--ink); font: var(--t-body); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--shadow-menu); pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .peek { animation: pop var(--dur-enter) var(--ease-enter); transform-origin: top left; } }
 .tip { z-index: 60; padding: var(--sp-2) var(--sp-4); border-radius: var(--r-xs); background: var(--ink); color: var(--ground); font: var(--t-caption); box-shadow: var(--shadow-menu); }
 
@@ -1298,6 +1367,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .words.words[data-narrow="xs"] { font: var(--t-words-xs); }
 }
 .rc { background: var(--tint-fill); color: var(--pill-ink); }
+@media (hover: hover) and (pointer: fine) { .rc:hover { background: color-mix(in srgb, var(--pill-ink) 6%, var(--tint-fill)); } }
 .rc :is(.rc-k, .rc-x, .rc-m), .rc .gem { color: var(--pill-ink); }
 .rc .gem { stroke: var(--pill-ink); }
 .empty-words { margin: 0; padding: var(--sp-10) var(--sp-8); border-radius: var(--r); background: var(--tint-fill); color: var(--pill-ink); }
@@ -1354,7 +1424,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .panel-dragging { cursor: col-resize; user-select: none; }
   .side-sheet:focus { outline: none; }
   .row-panel { position: sticky; top: var(--head); height: calc(100dvh - var(--head)); overflow-y: auto; overscroll-behavior: contain;
-    border-left: 1px solid var(--edge); background: var(--ground); padding-bottom: var(--sp-20); }
+    background: var(--ground); padding-bottom: var(--sp-20); }
   .row-panel .sheet-bar { min-height: var(--sp-20); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--hair); }
   .row-panel .sheet-body { padding: var(--sp-2em) var(--sp-4em) 0; }
 }
@@ -1436,15 +1506,18 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .cv-nav { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
 .cv-nav .icon-btn { margin: 0; color: var(--ink); }
 .cv-nav .quiet:disabled { opacity: .5; cursor: default; }
-.cv-grid { border-top: 1px solid var(--hair); border-left: 1px solid var(--hair); }
-.cv-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.cv-wd { padding: var(--sp-2) var(--sp-3); font: var(--t-label); color: var(--mute); border-right: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
-.cv-day { display: flex; flex-direction: column; gap: var(--sp-1); min-height: calc(var(--row) * 3); padding: var(--sp-2); border-right: 1px solid var(--hair); border-bottom: 1px solid var(--hair); min-width: 0; }
-.cv-day.out { background: var(--field); }
+/* The month is one panel (Keith, 26 Dec): each day a tile of it, parted by slivers of the ground, with no gridlines. Days
+   of the months either side fall back to the ground. */
+.cv-grid { display: grid; gap: var(--sp-1); }
+.cv-week { gap: var(--sp-1); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cv-wd { padding: var(--sp-2) var(--sp-3); font: var(--t-label); color: var(--mute); }
+/* A row in a day takes --r-xs, --sp-2 in, so the day takes --r-sm: 4 + 4 = 8. */
+.cv-day { border-radius: var(--r-sm); background: var(--field); display: flex; flex-direction: column; gap: var(--sp-1); min-height: calc(var(--row) * 3); padding: var(--sp-2); min-width: 0; }
+.cv-day.out { background: none; }
 .cv-day.out .cv-n { color: var(--mute); }
 .cv-day.drop { background: var(--field-strong); box-shadow: inset 0 0 0 1px var(--ink); }
 /* HORD-137: a board column under a dragged card. */
-.col.drop { background: var(--field-strong); box-shadow: inset 0 0 0 1px var(--ink); border-radius: var(--r-sm); }
+.col.drop { background: var(--field-strong); box-shadow: inset 0 0 0 1px var(--ink); }
 .card.dragging { opacity: .5; }
 .card[draggable="true"] { cursor: grab; }
 .cv-h { display: flex; align-items: center; justify-content: space-between; min-height: var(--sp-12); }
@@ -1466,7 +1539,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .cv-add { opacity: 0; }
   .cv-day:hover .cv-add, .cv-add:focus-visible { opacity: 1; }
   .cv-add:hover { background: var(--field-strong); color: var(--ink); }
-  .cv-row:hover { background: var(--edge); }
+  .cv-row:hover { background: color-mix(in srgb, var(--ink) 8%, var(--field-strong)); }
 }
 .agenda .cv-bar { flex-wrap: wrap; }
 .cv-from { display: flex; align-items: center; gap: var(--sp-4); }
@@ -1474,14 +1547,18 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .cv-from input { min-height: var(--tap); padding: 0 var(--sp-5); border: 0; border-bottom: 1px solid var(--field-line); border-radius: var(--r) var(--r) 0 0; background: var(--field); }
 .agenda-day h2 { margin: var(--sp-10) 0 0; font: var(--t-label); color: var(--mute); }
 .agenda-day h2.today { color: var(--ink); }
+/* A phone's agenda has no panel behind its cards, so each card is one. */
+.agenda .card { border-radius: var(--r); background: var(--field); }
+.agenda .card.open { background: var(--field-strong); }
+@media (hover: hover) and (pointer: fine) { .agenda .card:hover { background: var(--field-strong); } }
 
 /* An area's places wash in its colour when current, highlighted or under the pointer (Keith, 10 Dec). */
 .rail-btn[data-tint][aria-current="true"], .nav a[data-tint][aria-current="page"], #area-menu [data-tint][aria-current="true"], #area-menu [data-tint][data-highlighted], .palette [data-tint][data-selected="true"], .cmd [data-tint][data-selected="true"] { background: var(--tint-wash); }
 @media (hover: hover) and (pointer: fine) { .rail-btn[data-tint]:hover, .nav a[data-tint]:hover { background: var(--tint-wash); } }
 
 /* Gallery view (HORD-22): rows as cards in a masonry of columns, each led by the picture its image column links to. */
-.gallery { columns: 5 160px; column-gap: var(--sp-6); }
-.gcard { display: block; break-inside: avoid; margin: 0 0 var(--sp-6); overflow: hidden; border-radius: var(--r); background: var(--field); color: var(--ink); text-decoration: none; }
+.gallery { columns: 5 160px; column-gap: var(--sp-8); }
+.gcard { display: block; break-inside: avoid; margin: 0 0 var(--sp-8); overflow: hidden; border-radius: var(--r-lg); background: var(--field); color: var(--ink); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .gcard:hover { background: var(--field-strong); } }
 .gcard.open { background: var(--field-strong); }
 .gcard.open .t { box-shadow: var(--shadow-open); }
@@ -1492,7 +1569,8 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .gcard .m { display: block; padding: 0 var(--sp-6) var(--sp-5); font: var(--t-caption); color: var(--mute); }
 /* HORD-124: text cards, for tables with no picture column (Quotes): fewer, wider columns; the words are the picture (HORD-131). */
 .text-cards { columns: 3 260px; }
-.text-cards .gcard { background: var(--tint-fill); color: var(--pill-ink); }
+.text-cards .gcard { border-radius: var(--r-xl); background: var(--tint-fill); color: var(--pill-ink); }
+@media (hover: hover) and (pointer: fine) { .text-cards .gcard:hover { background: color-mix(in srgb, var(--pill-ink) 6%, var(--tint-fill)); } }
 .text-cards .gcard.open { box-shadow: var(--shadow-open); }
 .text-cards .gcard.open .t { box-shadow: none; }
 .text-cards .gcard .t { padding: var(--sp-8) var(--sp-8) var(--sp-3); }
