@@ -889,18 +889,21 @@ button.hit:disabled { cursor: default; }
   .idx-nav { position: sticky; top: calc(var(--head) + var(--sp-8)); max-height: calc(100dvh - var(--head) - 2 * var(--sp-8)); overflow-y: auto; overscroll-behavior: contain; }
 }
 .idx-col { display: grid; gap: var(--sp-8); min-width: 0; }
-.panel { border-radius: var(--r-2xl); padding: var(--sp-6) var(--sp-8) var(--sp-8); background: var(--field); min-width: 0; }
+.panel { --in: var(--sp-8); --top: var(--sp-6); border-radius: var(--r-2xl); padding: var(--top) var(--in) var(--sp-8); background: var(--field); min-width: 0; }
 /* On a panel's fill, what washes under the pointer takes the stronger fill. */
 @media (hover: hover) and (pointer: fine) { .panel .hit:hover, .panel .panel-add:hover, .panel .view-pill:hover { background: var(--field-strong); } }
 .panel .hit { border-radius: var(--r-sm); }
 .panel .hit:focus-visible { background: var(--field-strong); }
 .panel .list { margin: 0 calc(-1 * var(--sp-5)); }
 /* An area's tables, and its pages, are parted by a sliver of the ground, as rows are on any panel (Keith, 26 Dec): a table's
-   views stay with their table. The same room sits either side of each sliver. */
-.idx-nav .list { gap: 0; }
-.idx-nav .list > li:not(:last-child) { padding-bottom: var(--sp-2); }
-.idx-nav .list > li + li { padding-top: var(--sp-2); border-top: var(--part); }
-@media (min-width: 900px) { :root:not(:has(.row-panel)) .idx-col { gap: var(--sp-16); } :root:not(:has(.row-panel)) .panel { padding: var(--sp-8) var(--sp-12) var(--sp-12); } }
+   views stay with their table. Each sliver runs the panel's full width, and one parts the heading from the first row, the
+   heading centred above it (Keith, 27 Dec). The same room sits either side of each sliver. */
+.idx-nav .panel-h:has(+ .list) { padding-bottom: var(--top); }
+.idx-nav .list { gap: 0; margin: 0 calc(-1 * var(--in)); }
+.idx-nav .list > li { padding: var(--sp-2) var(--in); border-top: var(--part); }
+.idx-nav .list > li > * { margin-inline: calc(-1 * var(--sp-5)); }
+.idx-nav .list > li:last-child { padding-bottom: 0; }
+@media (min-width: 900px) { :root:not(:has(.row-panel)) .idx-col { gap: var(--sp-16); } :root:not(:has(.row-panel)) .panel { --in: var(--sp-12); --top: var(--sp-8); padding-bottom: var(--sp-12); } }
 .panel .empty { padding: var(--sp-2) 0 0; }
 .panel-h { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--tap); }
 .panel-h h2 { font: var(--t-label); color: var(--ink); margin: 0; flex: 1; }
@@ -1366,7 +1369,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .foil.band { height: calc(var(--band-h) + env(safe-area-inset-top)); }
   .apphead.at-area #more-btn { background: var(--ground); color: var(--ink); }
 }
-/* Words as pictures (HORD-131): the words in ink, large, on the area's colour. The wide size, or the narrow one on a phone. */
+/* Words as pictures (HORD-131): the words in ink, large. The wide size, or the narrow one on a phone. */
 .words { color: var(--pill-ink); overflow-wrap: anywhere; text-wrap: balance; }
 .words.words[data-wide="l"] { font: var(--t-words-l); }
 .words.words[data-wide="m"] { font: var(--t-words-m); }
@@ -1379,10 +1382,9 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .words.words[data-narrow="s"] { font: var(--t-words-s); }
   .words.words[data-narrow="xs"] { font: var(--t-words-xs); }
 }
-.rc { background: var(--tint-fill); color: var(--pill-ink); }
-@media (hover: hover) and (pointer: fine) { .rc:hover { background: color-mix(in srgb, var(--pill-ink) 6%, var(--tint-fill)); } }
-.rc :is(.rc-k, .rc-x, .rc-m), .rc .gem { color: var(--pill-ink); }
-.rc .gem { stroke: var(--pill-ink); }
+/* Recent's cards sit back with Pinned and Parked (Keith, 27 Dec): the area's wash, not its full colour. */
+@media (hover: hover) and (pointer: fine) { .rc:hover { background: color-mix(in srgb, var(--ink) 5%, var(--tint-wash)); } }
+.rc .words { color: var(--ink); }
 .empty-words { margin: 0; padding: var(--sp-10) var(--sp-8); border-radius: var(--r); background: var(--tint-fill); color: var(--pill-ink); }
 .empty-words p { margin: 0; }
 .empty-words .words { font: var(--t-words-l); }
@@ -1495,12 +1497,15 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 
 /* HORD-57: the footer of calculations. Quiet: an unset cell says Calculate only when the footer is hovered (or always, on touch). */
 .tr.calc-row { border-bottom: 0; }
+/* The footer stands clear of the table, its words in the middle of their row (Keith, 27 Dec). */
+.grid > .calc-row { margin-top: var(--sp-4); }
+.grid > .calc-row > .td.t { box-shadow: none; } /* the title column's hairline ends with the table */
 /* A group's own subtotals (HORD-71): the footer's calculations for that group, read only. */
 .grp-calc .calc-btn { cursor: default; }
 @media (hover: hover) and (pointer: fine) { .grp-calc .calc-btn:hover { background: none; color: var(--mute); } }
 .td.calc { padding: 0; }
-.calc-btn { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--sp-3); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: var(--r-xs); background: none; color: var(--mute); font: var(--t-caption); cursor: pointer; white-space: nowrap; overflow: hidden; }
-.td.calc.t .calc-btn { justify-content: flex-start; }
+.calc-btn { display: grid; grid-auto-flow: column; align-content: center; align-items: baseline; justify-content: end; gap: var(--sp-3); width: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; border-radius: var(--r-xs); background: none; color: var(--mute); font: var(--t-caption); cursor: pointer; white-space: nowrap; overflow: hidden; }
+.td.calc.t .calc-btn { justify-content: start; }
 .calc-v { color: var(--ink); font: var(--t-label); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .calc-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {

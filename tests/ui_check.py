@@ -1100,6 +1100,10 @@ def run():
                 check(lesson and lesson[0][2] and lesson[0][1] != "stone" and hord and hord[0][2] and other and not other[0][2] and other[0][1] == "stone"
                       and consult and consult[0][2] and consult[0][1] == lesson[0][1]
                       and len({d[3] for d in dress}) > 1, f"{label}: Pinned and Parked cards wear their area's wash and gem; Consultancy takes Work's; Other takes stone ({dress[:4]})")
+                # Keith (27 Dec): Recent sits back with Pinned and Parked, so the same area gives the same background in each.
+                rw = page.evaluate("[...document.querySelectorAll('#recent .rc')].map((c) => [c.dataset.tint, getComputedStyle(c).backgroundColor])")
+                washes = {d[1]: d[3] for d in dress}
+                check(rw and any(t in washes for t, _ in rw) and all(washes.get(t, bg) == bg for t, bg in rw), f"{label}: Recent's cards take the same wash as Pinned's and Parked's ({rw[:3]})")
                 pk = page.locator("#parked")
                 check(pk.locator(".shelf-k").inner_text() == "10 open · 2 doing · 3 waiting" and pk.locator(".item-card").count() == 8
                       and page.evaluate("""(q) => { const cs = [...document.querySelectorAll(q + ' .cols2 > ul')];
@@ -1582,7 +1586,11 @@ def run():
             # Keith (26 Dec): a sliver parts each table, and each page, from the next. The fake area is short, so its rows are doubled.
             parts = page.evaluate("""[...document.querySelectorAll('.idx-nav .list')].map((u) => { const twin = u.lastElementChild.cloneNode(true); u.append(twin);
               const w = [...u.children].map((li) => parseFloat(getComputedStyle(li).borderTopWidth)); twin.remove(); return w; })""")
-            check(len(parts) == 2 and all(p[0] == 0 and all(x > 0 for x in p[1:]) for p in parts), f"{label}: tables and pages are parted from one another ({parts})")
+            check(len(parts) == 2 and all(x > 0 for p in parts for x in p), f"{label}: tables and pages are parted from one another, and from their heading ({parts})")
+            # Keith (27 Dec): the slivers run the panel's full width, and the heading sits midway between the panel's top and the first.
+            runs = page.evaluate("""[...document.querySelectorAll('.idx-nav .list')].map((u) => { const p = u.closest('.panel').getBoundingClientRect(), r = u.firstElementChild.getBoundingClientRect(), h = u.closest('.panel').querySelector('h2').getBoundingClientRect();
+              return [r.left - p.left, p.right - r.right, (h.top + h.height / 2) - (p.top + r.top) / 2].map((n) => Math.round(n * 10) / 10); })""")
+            check(len(runs) == 2 and all(abs(x) <= 1 for p in runs for x in p), f"{label}: the slivers run edge to edge, the heading centred above the first ({runs})")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-56: a table from a CSV file, with the types guessed and checked first; any view downloads as CSV.
@@ -3165,6 +3173,10 @@ def run():
             page.wait_for_selector("main .tr.row")
             rows = page.locator("main .tr.row").count()
             page.eval_on_selector("#calc-title", "e => e.scrollIntoView({ block: 'center' })")
+            # Keith (27 Dec): Calculate sits in the middle of its row, and the row stands clear of the table.
+            foot = page.evaluate("""(() => { const row = document.querySelector('.grid > .calc-row').getBoundingClientRect(), k = document.querySelector('#calc-title .calc-k').getBoundingClientRect(), g = [...document.querySelectorAll('.grid > .grp')].pop().getBoundingClientRect();
+              return [(k.top + k.height / 2) - (row.top + row.height / 2), row.top - g.bottom]; })()""")
+            check(abs(foot[0]) <= 1 and foot[1] >= 8, f"{label}: Calculate is centred in its row, clear of the table ({foot})")
             page.click("#calc-title")
             page.wait_for_selector("#calc-menu")
             check(page.locator("#calc-opt-sum").count() == 0 and page.locator("#calc-opt-earliest").count() == 0, f"{label}: a title offers counts only")
