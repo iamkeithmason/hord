@@ -9,8 +9,15 @@ export const PICTURE_BYTES = 5 * 1024 * 1024; // the bucket's own limit too
 // Hopper shares the free plan's 1 GB of files (about 530 MB used on 22 Dec 2026), so Hord keeps to a small part of it.
 export const ALL_PICTURES_BYTES = 100 * 1024 * 1024;
 
+// A picture kept in Hopper is written hopper:<its attachment's id>, in text or as a page's cover. Nothing on the web
+// answers to that, so the file stays private: it shows only through Hord's own copy, to whoever is signed in.
+const HOPPER_PICTURE = /^hopper:([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i;
+export const hopperPicture = (address: string): string | null => address.match(HOPPER_PICTURE)?.[1].toLowerCase() ?? null;
+
 // One spelling per address, so the app's request finds the copy made from the record's text.
 export function pictureAddress(v: unknown): string | null {
+  const kept = typeof v === "string" ? hopperPicture(v.trim()) : null;
+  if (kept) return `hopper:${kept}`;
   if (typeof v !== "string" || !/^https?:\/\//i.test(v.trim())) return null;
   try { return new URL(v.trim().replace(/&amp;/g, "&")).toString(); } catch { return null; }
 }
@@ -18,7 +25,7 @@ export function pictureAddress(v: unknown): string | null {
 // Every picture a record shows: its image columns, then the pictures in its text.
 export function picturesIn(body: string, props?: Record<string, unknown> | null, schema?: { key: string; type: string }[] | null): string[] {
   const found: unknown[] = (schema ?? []).filter((p) => p.type === "image").map((p) => props?.[p.key]);
-  for (const m of body.matchAll(/!\[[^\]]*\]\(\s*<?(https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)/gi)) found.push(m[1]);
+  for (const m of body.matchAll(/!\[[^\]]*\]\(\s*<?((?:https?:\/\/|hopper:)(?:[^\s()<>]|\([^\s()<>]*\))+)/gi)) found.push(m[1]);
   for (const m of body.matchAll(/<img\b[^>]*?\ssrc\s*=\s*["'](https?:\/\/[^"']+)["']/gi)) found.push(m[1]);
   return [...new Set(found.map(pictureAddress).filter((x): x is string => !!x))];
 }

@@ -89,11 +89,27 @@ export const sendUsage = (b: Record<string, unknown>) => online("usage", b);
 // HORD-134: the address of Hord's copy of a picture whose own address failed, or null. Asked once a visit per picture.
 const copies = new Map<string, Promise<string | null>>();
 export function pictureCopy(src: string): Promise<string | null> {
-  if (!/^https?:/i.test(src) || navigator.onLine === false) return Promise.resolve(null);
-  if (!copies.has(src)) copies.set(src, api<{ url: string | null }>("picture_copy", { src }).then((r) => r?.url ?? null)
-    .catch(() => { copies.delete(src); return null; }));
+  const hopper = isHopper(src);
+  const had = hopper ? signed()[src] : undefined;
+  if (had && Date.now() - had.at < SIGNED_MS) return Promise.resolve(had.url);
+  if (!(hopper || /^https?:/i.test(src)) || navigator.onLine === false) return Promise.resolve(null);
+  if (!copies.has(src)) copies.set(src, api<{ url: string | null }>("picture_copy", { src }).then((r) => {
+    const url = r?.url ?? null;
+    if (hopper && url) keepSigned({ ...signed(), [src]: { url, at: Date.now() } });
+    return url;
+  }).catch(() => { copies.delete(src); return null; }));
   return copies.get(src)!;
 }
+
+// A picture kept in Hopper, written hopper:<id> in the text: it has no address of its own, so Hord's copy is always the one
+// shown. Each signing is a new address and so a new download; like a cover's, this device keeps one for most of its day.
+export const isHopper = (src: string) => /^hopper:[0-9a-f-]{36}$/i.test(src);
+const SIGNED = "pictures", SIGNED_KEEP = 120, SIGNED_MS = 20 * 3600 * 1000; // an address works for 24 hours
+type Signed = Record<string, { url: string; at: number }>;
+const signed = (): Signed => { try { return JSON.parse(local.get(SIGNED) ?? "{}") as Signed; } catch { return {}; } };
+const keepSigned = (k: Signed) => local.set(SIGNED, JSON.stringify(Object.fromEntries(Object.entries(k).sort((a, b) => b[1].at - a[1].at).slice(0, SIGNED_KEEP))));
+/** An address that failed is dropped, so the next ask signs a new one. */
+export function dropPicture(src: string) { if (!isHopper(src)) return; copies.delete(src); const { [src]: _gone, ...rest } = signed(); keepSigned(rest); }
 
 export const local = {
   get: (k: string) => { try { return localStorage.getItem(`hord.${k}`); } catch { return null; } },

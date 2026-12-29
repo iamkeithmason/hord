@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { coverY, fetchPicture, pictureAddress, pictureId, picturesIn, pictureType, searchWords } from "./pictures.ts";
+import { coverY, fetchPicture, hopperPicture, pictureAddress, pictureId, picturesIn, pictureType, searchWords } from "./pictures.ts";
 
 Deno.test("a record's pictures: image columns, then the text, each once", () => {
   const schema = [{ key: "image", type: "image" }, { key: "link", type: "url" }];
@@ -14,6 +14,14 @@ Deno.test("an address has one spelling, and only web addresses count", async () 
   assertEquals(pictureAddress("ftp://a.test/x.png"), null);
   assertEquals(pictureAddress(null), null);
   assertEquals((await pictureId("https://a.test/x.png")).length, 64);
+});
+
+Deno.test("a picture kept in Hopper is found by its id alone, and shares its copy with the covers", async () => {
+  const id = "0a1b2c3d-1111-4222-8333-444455556666";
+  assertEquals(picturesIn(`A ![helm](hopper:${id.toUpperCase()}) and ![again](hopper:${id}) ![no](hopper:../x) ![no](hopper:123)`), [`hopper:${id}`]);
+  assertEquals(hopperPicture(`hopper:${id}`), id);
+  assertEquals([hopperPicture("https://a.test/x.png"), hopperPicture(`hopper:${id}/../x`), pictureAddress("hopper:")], [null, null, null]);
+  assertEquals(await pictureId(pictureAddress(` hopper:${id} `)!), await pictureId(`hopper:${id}`));
 });
 
 Deno.test("a file is known by its first bytes, not its label", () => {

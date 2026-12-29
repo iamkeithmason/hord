@@ -21,7 +21,7 @@ import { CoverSheet } from "@/components/CoverSheet";
 import { tintOf } from "@/components/Cuts";
 import { Tip } from "@/components/ui/tooltip";
 import { MoveSheet } from "@/components/MoveSheet";
-import { mdImg } from "@/components/Md";
+import { mdImg, mdUrl } from "@/components/Md";
 import { MentionedIn } from "@/components/MentionedIn";
 import { ImageInsert } from "@/components/ImageInsert";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -42,7 +42,7 @@ function Reading({ body, id }: { body?: string | null; id?: string }) {
   return (
     <div className="reading" id={id}>
       {body?.trim()
-        ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeLines]} components={{
+        ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeLines]} urlTransform={mdUrl} components={{
           // A line that is only a link to a table shows the table itself (HORD-26 step 4).
           p: ({ node, children }) => {
             const kids = (node?.children ?? []).filter((k: any) => !(k.type === "text" && !String(k.value).trim()));

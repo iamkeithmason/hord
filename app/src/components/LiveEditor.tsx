@@ -22,7 +22,7 @@ import { Assist, asking, type Target } from "./TextAssist";
 import { TableEmbed } from "./TableEmbed";
 import { Icon } from "./icons";
 import { findQuotes } from "@/lib/notes";
-import { pictureCopy } from "@/lib/api";
+import { dropPicture, isHopper, pictureCopy } from "@/lib/api";
 import { floatHost, onMoved, viewBottom } from "@/lib/float";
 
 type Shown = { slug: string; view: string | null };
@@ -169,14 +169,17 @@ function editorTarget(editor: Editor, keyHook: { current: ((e: KeyboardEvent) =>
   };
 }
 
-/** A picture whose own address fails is drawn from Hord's copy (HORD-134). Only the drawing changes: the text keeps the
+/** A picture whose own address fails, or one kept in Hopper, is drawn from Hord's copy (HORD-134). Only the drawing changes: the text keeps the
  *  picture's address, so the copy's short-lived one is never saved. */
 const KeptImage = Image.extend({
   addNodeView() {
     return ({ node, HTMLAttributes }) => {
       const dom = document.createElement("img");
-      for (const [k, v] of Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes))) if (v != null) dom.setAttribute(k, String(v));
-      dom.addEventListener("error", () => { void pictureCopy(node.attrs.src).then((url) => { if (url) dom.src = url; }); }, { once: true });
+      for (const [k, v] of Object.entries(mergeAttributes(this.options.HTMLAttributes, HTMLAttributes))) if (v != null && !(k === "src" && isHopper(String(v)))) dom.setAttribute(k, String(v));
+      const src = String(node.attrs.src ?? "");
+      const copy = () => { void pictureCopy(src).then((url) => { if (url) dom.src = url; }); };
+      if (isHopper(src)) { copy(); dom.addEventListener("error", () => { dropPicture(src); copy(); }, { once: true }); }
+      else dom.addEventListener("error", copy, { once: true });
       return { dom, ignoreMutation: () => true };
     };
   },
