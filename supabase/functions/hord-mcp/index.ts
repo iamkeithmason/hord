@@ -49,8 +49,8 @@ Bodies are plain markdown. The app's editor writes, and renders, these:
 - Lists: "- " bullets, "1. " numbers, "- [ ] " and "- [x] " to-dos (the app ticks them in place).
 - Quote: "> ". Divider: a line of ---.
 - Table of text: a GitHub-style pipe table (| A | B |, then | --- | --- |).
-- Picture: ![What it shows](https://...) with an https address. Hord keeps no files: originals live in Google Drive or \
-Hopper, and a page links to them.
+- Picture: ![What it shows](https://...) with an https address, or ![What it shows](hopper:<attachment id>) for a picture \
+kept in Hopper, which stays private. Hord keeps no originals: they live in Google Drive or Hopper.
 - A link to another page or row (an @-mention in the app): [Its title](/r/<id>). Use the id from fetch, search or query. \
 The linked record then lists this one under linked_from.
 - A table shown inside a page: a paragraph holding only [Table name](/c/<slug>), or [Table name](/c/<slug>?view=<view id>) \

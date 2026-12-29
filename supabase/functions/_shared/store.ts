@@ -7,7 +7,7 @@ import {
 } from "./model.ts";
 import { evalFormula, parseFormula, type Value } from "./formula.ts";
 import { imageForLink, linkAndImageKeys } from "./linkimage.ts";
-import { ALL_PICTURES_BYTES, fetchPicture, keepFile, pictureAddress, pictureId, picturesIn, signedFile } from "./pictures.ts";
+import { ALL_PICTURES_BYTES, type Fetched, fetchPicture, hopperFile, hopperPicture, keepFile, pictureAddress, pictureId, picturesIn, signedFile } from "./pictures.ts";
 
 export const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 3 });
 export const APP_URL = Deno.env.get("HORD_APP_URL") ?? "https://hord-keith.vercel.app";
@@ -530,7 +530,8 @@ async function copyPictures(addresses: string[], retry = false) {
       break;
     }
     out.push(...await Promise.all(todo.slice(i, i + 4).map(async ({ src, id }) => {
-      const f = await fetchPicture(src);
+      const kept = hopperPicture(src);
+      const f = kept ? await fromHopper(kept) : await fetchPicture(src);
       if ("bytes" in f) await keepFile(id, f);
       const line = "bytes" in f ? { bytes: f.bytes.byteLength, type: f.type, reason: null } : { bytes: null, type: null, reason: f.reason };
       await sql`insert into hord.pictures (id, src, type, bytes, reason) values (${id}, ${src}, ${line.type}, ${line.bytes}, ${line.reason})
@@ -540,6 +541,12 @@ async function copyPictures(addresses: string[], retry = false) {
     })));
   }
   return out;
+}
+
+// A picture written as hopper:<id>. notes_for_ai leaves out locked and deleted notes, as for covers.
+async function fromHopper(image: string): Promise<Fetched> {
+  const [a] = await sql`select a.storage_path from hopper.attachments a join hopper.notes_for_ai n on n.id = a.note_id where a.id = ${image}`;
+  return a ? await hopperFile(a.storage_path) : { reason: "it isn't in Hopper" };
 }
 
 function copyPicturesLater(body: string, props?: Record<string, unknown> | null, schema?: PropDef[] | null) {
@@ -561,11 +568,13 @@ export async function copyAllPictures(args: { limit?: number; retry?: boolean })
     pictures: all.length, kept, bytes: Number(bytes) };
 }
 
-// The app asks for this when a picture's own address fails.
+// The app asks for this when a picture's own address fails, and for every picture from Hopper, which has no address of
+// its own. One of those not copied yet (the page opened straight after the save) is copied first.
 export async function pictureCopy(src: unknown): Promise<{ url: string | null }> {
   const address = pictureAddress(src);
   if (!address) return { url: null };
   const id = await pictureId(address);
+  if (hopperPicture(address)) await copyPictures([address]);
   const [row] = await sql`select id from hord.pictures where id = ${id} and bytes is not null`;
   return { url: row ? await signedFile(id) : null };
 }

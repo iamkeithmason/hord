@@ -542,7 +542,8 @@ FAKE = r"""
         .map((p) => ({ id: p.id, title: p.title, kind: "page", icon: p.icon ?? null, where: null, updated_at: p.updated_at })) };
     }
     // HORD-134: Hord's copy of a picture whose own address fails; only addresses named kept-… have one here.
-    if (action === "picture_copy") return { url: /\/kept-/.test(b.src) ? "/icon-192.png" : null };
+    // One kept in Hopper always comes this way, by its id; those ending 0 aren't in Hopper.
+    if (action === "picture_copy") return { url: /\/kept-|^hopper:.*[^0]$/.test(b.src) ? "/icon-192.png" : null };
     throw new Error("Unknown action " + action);
   } };
 })();
@@ -2134,6 +2135,41 @@ def run():
             check(page.locator("#gallery-no-cover").count() == 0, f"{label}: no nudge to add a picture")
             audit(page, label)
             page.screenshot(path=str(SHOTS / f"text-cards-{w}-light.png"), full_page=True)
+            ctx.close()
+        # A picture kept in Hopper is written hopper:<id>. It shows from Hord's copy, both as read and as written in, and the
+        # text keeps its address, never the short-lived one.
+        kept, gone = "hopper:0a1b2c3d-1111-4222-8333-444455556661", "hopper:0a1b2c3d-1111-4222-8333-444455556660"
+        text = f"First.\n\n![A horned helm]({kept})\n\nLast."
+        blank = 'title: "A scratch page", pinned: false, updated_at: "2026-12-07T10:00:00Z", created_at: "2026-12-01T10:00:00Z", body: ""'
+        assert blank in FAKE
+        shown = "(() => { const i = document.querySelector('.reading img.md-img, #reading img.md-img'); return !!i && i.src.endsWith('/icon-192.png') && i.naturalWidth > 0; })()"
+        for held in (True, False):
+            label = "hopper picture, " + ("as read" if held else "written in")
+            ctx = browser.new_context(viewport={"width": 390, "height": 800})
+            ctx.add_init_script(fake_js().replace(blank, blank[:-2] + json.dumps(text + (f"\n\n![Not there]({gone})" if held else ""))))
+            page = ctx.new_page()
+            odd = []
+            page.on("console", lambda m: odd.append(m.text) if m.type == "error" and "hopper:" in m.text else None)
+            page.on("pageerror", lambda e: odd.append(str(e)))
+            waiting = []
+            if held: page.route("**/LiveEditor*.js", lambda route: waiting.append(route))  # the page as it reads, while the editor is still coming
+            page.goto(base + "/r/00000000-0000-4000-9000-000000000003")
+            page.wait_for_function(shown)
+            if held:
+                page.wait_for_selector(".reading .pic-broken")
+                check(page.locator(".reading img.md-img").count() == 1, f"{label}: one that isn't in Hopper shows a quiet mark")
+            else:
+                page.click("#reading p >> nth=-1"); page.keyboard.press("End"); page.keyboard.type(" More.")
+                page.locator("#reading").blur()
+                page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'update' && 'body' in c)")
+                body = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'update' && 'body' in c).pop().body")
+                check(body == text + " More.", f"{label}: the text keeps the picture's Hopper address ({body!r})")
+                asks = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'picture_copy').length")
+                page.reload(); page.wait_for_function(shown)
+                again = page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'picture_copy').length")
+                check(asks == 1 and again == 0, f"{label}: this device keeps its address for the day ({asks}, {again})")
+            check(not odd, f"{label}: no failed request for it ({odd})")
+            for route in waiting: route.abort()
             ctx.close()
         pics = {0: {"photo": base + "/icon-512.png", "pomodoros": 3}, 1: {"photo": base + "/apple-touch-icon.png"}, 2: {"photo": base + "/missing-picture.png"}, 3: {"photo": base + "/kept-picture.png"}}
         for w in (1280, 390):
