@@ -271,10 +271,10 @@ async function queryByRollup(c: Collection, where: any, sorts: SortKey[], limit:
   return { total: keyed.length, rows: keyed.slice(offset, offset + limit).map((k) => k.r) };
 }
 
-export async function queryRecords(c: Collection, args: { filter?: any; sort?: any; limit?: number; offset?: number; fields?: string[] }) {
+export async function queryRecords(c: Collection, args: { filter?: any; sort?: any; limit?: number; offset?: number; fields?: string[] }, most = 100) {
   const clauses = normaliseFilter(c.schema, args.filter, londonToday());
   const sorts = normaliseSort(c.schema, args.sort);
-  const limit = Math.min(Math.max(Number(args.limit ?? 50) | 0, 1), 100);
+  const limit = Math.min(Math.max(Number(args.limit ?? 50) | 0, 1), most);
   const offset = Math.max(Number(args.offset ?? 0) | 0, 0);
   const where = clauses.map(clauseSql).reduce((acc, w) => sql`${acc} and (${w})`, sql`r.collection_id = ${c.id}`);
   const fieldKeys = args.fields?.map((f) => c.schema.find((p) => fold(p.key) === fold(f) || fold(p.name) === fold(f))?.key ?? f);

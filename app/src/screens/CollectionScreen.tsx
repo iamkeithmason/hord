@@ -46,6 +46,7 @@ import { mentionsToPlain } from "@/lib/mentions";
 import { pdfDraft } from "@/lib/drafts";
 
 const PAGE = 100;
+const READ = 300; // rows a view asks for at a time; Hord gives fewer if it likes, and the rest come together
 const bonesOf = (kind?: string) => (kind === "gallery" || kind === "board" ? kind : "table");
 
 // Find in this view (HORD-51): every word typed must appear in the row's title or one of its values, ignoring case and accents.
@@ -199,8 +200,9 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   const findBtn = useRef<HTMLButtonElement>(null);
   const words = foldText(find ?? "").split(/\s+/).filter(Boolean);
   const seen = (list: Rec[] | null) => (list && words.length ? list.filter((r) => matches(r, words)) : list);
-  const live = useRef({ showClosed });
+  const live = useRef({ showClosed, at: "" });
   live.current.showClosed = showClosed;
+  live.current.at = `${col?.slug}|${view?.id}`;
 
   const completeFilter = (c: Collection, op: string) => {
     const sp = statusProp(c);
@@ -219,26 +221,26 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
 
   // Reads can overlap (a row changed, then the next one opened): only the last one asked for draws. A read that fell back
   // to the copy kept on the device never replaces rows already here, which may hold newer changes.
+  const keeping = useRef<Promise<unknown>>(Promise.resolve()); // the last filter or order being saved
   const asked = useRef(0), drawn = useRef("");
   async function loadRows(c: Collection, v: View) {
     const cfg = v.config ?? {};
-    const out: Rec[] = [];
     const turn = ++asked.current, which = `${c.slug}|${v.id}`;
-    let old = false;
-    let offset = 0;
-    for (let i = 0; i < 20; i++) {
-      const r = await api("query", { collection: c.slug, ...(cfg.filter ? { filter: cfg.filter } : {}), ...(cfg.sort ? { sort: cfg.sort } : {}), limit: PAGE, offset });
-      old ||= !!r.offline;
-      out.push(...r.rows.map((x: Rec) => withTimes(c, x)));
-      if (r.next_offset === undefined) break;
-      offset = r.next_offset;
-    }
+    const read = (offset: number) => api("query", { collection: c.slug, ...(cfg.filter ? { filter: cfg.filter } : {}), ...(cfg.sort ? { sort: cfg.sort } : {}), limit: READ, offset });
     const hidesClosed = (cfg.filter ?? []).some((f) => "op" in f && f.op === "group_is_not" && f.value === "complete");
-    let total = 0;
-    if (hidesClosed) {
-      total = (await api("query", { collection: c.slug, filter: completeFilter(c, "group_is"), limit: 1 })).total;
-      if (live.current.showClosed && turn === asked.current) await loadClosed(c, null);
+    // What a view needs is asked for side by side, not one answer after another: the first rows with the closed count,
+    // then every page left at once (Keith, 1 Jan 2027: filters were slow to show on his phone).
+    const [first, shut] = await Promise.all([read(0),
+      hidesClosed ? api("query", { collection: c.slug, filter: completeFilter(c, "group_is"), limit: 1 }) : null]);
+    const pages = [first], step: number | undefined = first.next_offset;
+    if (step && turn === asked.current) {
+      const at: number[] = [];
+      for (let o = step; o < first.total && at.length < 100; o += step) at.push(o);
+      pages.push(...await Promise.all(at.map(read)));
     }
+    const old = pages.some((r) => r.offline), total = shut?.total ?? 0;
+    const out: Rec[] = pages.flatMap((r) => r.rows.map((x: Rec) => withTimes(c, x)));
+    if (hidesClosed && live.current.showClosed && turn === asked.current) await loadClosed(c, null);
     if (turn !== asked.current || (old && drawn.current === which)) return out;
     drawn.current = which;
     setRows(out); setClosedTotal(total);
@@ -378,11 +380,28 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   // After a column change: fetch the table again, keep the same view, reload its rows.
   async function columnsChanged(viewId?: string) {
     if (!col || !view) return;
+    await keeping.current;
     const c: Collection = await api("collection", { collection: col.slug });
     const v = c.views.find((x) => x.id === (viewId ?? view.id)) ?? c.views[0] ?? view;
     if (v.id !== view.id) local.set(`view.${c.slug}`, v.id);
     setCol(c); setView(v);
     await loadRows(c, v);
+  }
+  // A filter or an order changed from its chip: the rows are read for it at once, while Hord keeps it. Saves go one after
+  // another, so the last change is the one kept. If a save fails, the table goes back to what Hord has.
+  async function reshape(next: Pick<View["config"], "filter" | "sort">) {
+    if (!col || !view) return;
+    const v: View = { ...view, config: { ...view.config, ...next } }, c: Collection = { ...col, views: col.views.map((x) => (x.id === v.id ? v : x)) };
+    const at = `${c.slug}|${v.id}`;
+    setCol(c); setView(v);
+    const rows = loadRows(c, v);
+    rows.catch(() => {}); // said below, once, after the save
+    const save = keeping.current.then(() => api("view", { op: "update", collection: c.slug, view: v.id, ...next }));
+    const mine = keeping.current = save.catch(() => {});
+    try { await save; }
+    catch (e) { if (live.current.at === at && mine === keeping.current) await columnsChanged(v.id).catch(() => {}); throw e; }
+    if (mine === keeping.current) void api("collection", { collection: c.slug }).catch(() => {}); // the copy kept for offline
+    await rows;
   }
   const order = cols.map((p) => p.key);
   async function dropColumn(from: string, before: string) {
@@ -836,7 +855,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
           </span>
           </span>
         </nav>
-        {view.id !== "all" && chipsOn && <ViewChips col={col} view={view} onChanged={columnsChanged} />}</>
+        {view.id !== "all" && chipsOn && <ViewChips col={col} view={view} onChange={reshape} />}</>
       }>
         <h1 className="title-h"><IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={col.icon}
           onPicked={(icon) => setCol((c) => (c && icon ? { ...c, icon } : c))}
