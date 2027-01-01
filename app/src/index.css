@@ -297,6 +297,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .tick-list .menu-item .ic.on { color: var(--ink); }
 @media (pointer: fine) { .chip-pop .rule-x { width: var(--sp-12); height: var(--sp-12); } }
 .chip-pop .rule-x .ic { width: var(--icon-sm); height: var(--icon-sm); }
+/* HORD-150: the two ends of "is between", side by side. */
+.chip-pop .range { flex: 1 1 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--sp-3); font: var(--t-body); color: var(--mute); }
+.chip-pop .range input { width: 100%; min-width: 0; color: var(--ink); }
 .chip-pop select, .chip-pop input { font: var(--t-body); min-height: var(--row); padding: var(--sp-3) var(--sp-4); }
 .pick-list { display: grid; max-height: calc(8 * var(--row)); overflow-y: auto; }
 .chip-pop button.menu-item { width: 100%; border: 0; background: none; text-align: left; }
