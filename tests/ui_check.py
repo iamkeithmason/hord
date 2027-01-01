@@ -452,7 +452,9 @@ FAKE = r"""
       const test = (r, f) => f.any ? f.any.some((g) => test(r, g))
         : f.op === "group_is" ? groupOf(r.props.status) === f.value : f.op === "group_is_not" ? groupOf(r.props.status) !== f.value
           : f.op === "is" ? r.props[keyOf(f.key)] === f.value : f.op === "is_not" ? r.props[keyOf(f.key)] !== f.value
-          : f.op === "in" ? f.value.includes(r.props[keyOf(f.key)]) : f.op === "not_in" ? !f.value.includes(r.props[keyOf(f.key)]) : true;
+          : f.op === "in" ? f.value.includes(r.props[keyOf(f.key)]) : f.op === "not_in" ? !f.value.includes(r.props[keyOf(f.key)])
+          : f.op === "has_any" ? f.value.some((t) => (r.props[keyOf(f.key)] || []).includes(t)) : f.op === "has_all" ? f.value.every((t) => (r.props[keyOf(f.key)] || []).includes(t))
+          : f.op === "contains" || f.op === "not_contains" ? String(keyOf(f.key) === "title" ? r.title : r.props[keyOf(f.key)] ?? "").toLowerCase().includes(f.value.toLowerCase()) === (f.op === "contains") : true;
       let rows = recs.filter((r) => (b.filter || []).every((f) => test(r, f)));
       rows.sort((a, c) => a.updated_at < c.updated_at ? -1 : 1);
       if (b.sort && b.sort[0] && b.sort[0].dir === "desc") rows.reverse();
@@ -3294,6 +3296,81 @@ def run():
             page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[1]?.key === 'project'")
             check(last()["filter"][1] == {"key": "project", "op": "in", "value": ["Hord"]}, f"{label}: removing a test leaves a plain filter")
             check(page.locator("#chip-pop-f1 .rule-x").count() == 0, f"{label}: a single test has no remove of its own")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-150: the wider tests. Two word filters on one column, several tags in one filter, a range, and a span of days.
+        WIDE = SCHEMA + [{"key": "tags", "name": "Tags", "type": "multi_select", "options": [{"name": n} for n in ["Garden", "Kitchen", "Writing"]]}]
+        WVIEWS = json.loads(json.dumps(VIEWS))
+        WVIEWS[0]["config"]["filter"] = [{"key": "tags", "op": "has_none", "value": "Garden"}]  # as views kept one tag before
+        for w in (1280, 390):
+            label = f"{w} fuller filters"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js(WIDE, WVIEWS))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            saves = lambda: page.evaluate("window.__HORD_CALLS__.filter((c) => c.action === 'view').map((c) => c.filter)")
+            def saved(want, what):
+                try: page.wait_for_function("(w) => JSON.stringify(window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter) === w",
+                                            arg=json.dumps(want, separators=(",", ":"), ensure_ascii=False), timeout=5000)
+                except Exception: pass
+                got = (saves() or [None])[-1]
+                check(got == want, f"{label}: {what} ({got})")
+            def add(col):
+                page.click("#chip-add-filter")
+                page.locator("#chip-pop-add-filter").get_by_role("option", name=col, exact=True).click()
+            page.click("#chips-toggle")
+            check(page.inner_text("#chip-f0").strip() == "Tags doesn't have Garden", f"{label}: a filter kept with one tag still reads")
+            page.click("#chip-f0")
+            page.select_option('#chip-pop-f0 [aria-label="Test"]', "has_all")
+            page.locator('#chip-pop-f0 [aria-label="Tags value"]').get_by_role("checkbox", name="Writing").click()
+            tags = {"key": "tags", "op": "has_all", "value": ["Garden", "Writing"]}
+            saved([tags], "several tags sit in one filter")
+            check(page.inner_text("#chip-f0").strip() == "Tags has Garden and Writing", f"{label}: the chip says both tags")
+            page.screenshot(path=str(SHOTS / f"filters-tags-{w}.png")); audit(page, f"{label} tags")
+            for t in ("Garden", "Writing"): page.locator('#chip-pop-f0 [aria-label="Tags value"]').get_by_role("checkbox", name=t).click()
+            saved([], "a filter with nothing ticked is left out of the view")
+            page.click("#chip-pop-f0 #chip-remove")
+            n = len(saves()); add("Action")
+            page.wait_for_selector('#chip-pop-f0 [aria-label="Action value"]')
+            page.wait_for_timeout(700)
+            check(len(saves()) == n, f"{label}: a blank filter saves nothing")
+            page.fill('#chip-pop-f0 [aria-label="Action value"]', "the")
+            has = {"key": "title", "op": "contains", "value": "the"}
+            saved([has], "the first word filter")
+            page.keyboard.press("Escape"); add("Action")
+            page.select_option('#chip-pop-f1 [aria-label="Test"]', "not_contains")
+            page.fill('#chip-pop-f1 [aria-label="Action value"]', "plumber")
+            hasnt = {"key": "title", "op": "not_contains", "value": "plumber"}
+            saved([has, hasnt], "the same column takes a second filter")
+            page.keyboard.press("Escape")
+            page.wait_for_function("![...document.querySelectorAll('main .tr.row')].some((r) => r.textContent.includes('plumber'))")
+            check(page.inner_text("#chip-f1").strip() == "Action doesn't contain plumber", f"{label}: the chip says what it leaves out")
+            add("Due")
+            page.select_option('#chip-pop-f2 [aria-label="Test"]', "between")
+            saved([has, hasnt, {"key": "due", "op": "between", "value": ["today", "+7d"]}], "between starts as the week ahead")
+            page.fill('#chip-pop-f2 [aria-label="Due value, to"]', "+1")
+            page.wait_for_timeout(700)
+            check(saves()[-1][2]["value"] == ["today", "+7d"] and page.get_attribute('#chip-pop-f2 [aria-label="Due value, to"]', "aria-invalid") == "true",
+                  f"{label}: a half-typed day waits, marked")
+            page.fill('#chip-pop-f2 [aria-label="Due value, to"]', "+14d")
+            saved([has, hasnt, {"key": "due", "op": "between", "value": ["today", "+14d"]}], "the far end changes")
+            page.screenshot(path=str(SHOTS / f"filters-between-{w}.png")); audit(page, f"{label} between")
+            page.select_option('#chip-pop-f2 [aria-label="Test"]', "within")
+            check(page.inner_text("#chip-span-note") == "7 Dec 2026 to 13 Dec 2026", f"{label}: this week says its days ({page.inner_text('#chip-span-note')})")
+            page.select_option('#chip-pop-f2 [aria-label="Due value"]', "past month")
+            saved([has, hasnt, {"key": "due", "op": "within", "value": "past month"}], "a span is kept in words, so it moves with the days")
+            check(page.inner_text("#chip-span-note") == "10 Nov 2026 to 9 Dec 2026" and page.inner_text("#chip-f2").strip() == "Due is in the past month",
+                  f"{label}: the past month says its days and the chip reads ({page.inner_text('#chip-f2')})")
+            page.screenshot(path=str(SHOTS / f"filters-span-{w}.png")); audit(page, f"{label} span")
+            page.keyboard.press("Escape"); add("Pomodoros")
+            page.select_option('#chip-pop-f3 [aria-label="Test"]', "on_or_after")
+            page.fill('#chip-pop-f3 [aria-label="Pomodoros value"]', "2")
+            page.wait_for_function("window.__HORD_CALLS__.filter((c) => c.action === 'view').pop()?.filter?.[3]?.value === 2")
+            check(saves()[-1][3] == {"key": "pomodoros", "op": "on_or_after", "value": 2}, f"{label}: a number is at least")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-57, 64, 65: a footer under the table works out a count, a percent or a date span per column, per view.

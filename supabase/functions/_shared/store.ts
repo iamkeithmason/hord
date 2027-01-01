@@ -198,6 +198,8 @@ function expr(t: Target, type: string) {
   return sql`(r.props->>${t.key})`;
 }
 
+const likeText = (v: unknown) => String(v).replace(/[%_\\]/g, "\\$&");
+
 function clauseSql(c: Clause): any {
   if (c.op === "any") return (c.any ?? []).map(clauseSql).reduce((a: any, b: any) => sql`${a} or ${b}`, sql`false`);
   const isTime = c.type === "created_time" || c.type === "last_edited_time";
@@ -212,6 +214,11 @@ function clauseSql(c: Clause): any {
     if (c.op === "has_all") return sql`coalesce(${j} ?& ${tags}, false)`;
     if (c.op === "has_none") return sql`not coalesce(${j} ?| ${tags}, false)`;
   }
+  // Words match whatever their capitals, as "contains" does (HORD-150); web addresses keep theirs.
+  if (c.type === "title" || c.type === "text") {
+    if (c.op === "is") return sql`lower(${e}) = lower(${val})`;
+    if (c.op === "is_not") return sql`lower(${e}) is distinct from lower(${val})`;
+  }
   switch (c.op) {
     case "is": return sql`${e} = ${val}`;
     case "is_not": return sql`${e} is distinct from ${val}`;
@@ -223,7 +230,11 @@ function clauseSql(c: Clause): any {
     case "after": return sql`${e} > ${val}`;
     case "on_or_before": return sql`${e} <= ${val}`;
     case "on_or_after": return sql`${e} >= ${val}`;
-    case "contains": return sql`${e} ilike ${"%" + String(v).replace(/[%_\\]/g, "\\$&") + "%"}`;
+    case "between": return sql`${e} between ${val} and ${num ? sql`${c.values[1]}::numeric` : sql`${c.values[1]}::date`}`;
+    case "contains": return sql`${e} ilike ${"%" + likeText(v) + "%"}`;
+    case "not_contains": return sql`coalesce(${e} not ilike ${"%" + likeText(v) + "%"}, true)`;
+    case "starts_with": return sql`${e} ilike ${likeText(v) + "%"}`;
+    case "ends_with": return sql`${e} ilike ${"%" + likeText(v)}`;
   }
   throw new HordError(`Can't filter with ${c.op} here.`);
 }

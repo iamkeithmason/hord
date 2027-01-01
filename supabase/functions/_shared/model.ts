@@ -28,7 +28,8 @@ export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "
 export const NUMERIC: PropType[] = ["number", "product", "unique_id"];
 export type Op =
   | "is" | "is_not" | "in" | "not_in" | "is_empty" | "is_not_empty"
-  | "before" | "after" | "on_or_before" | "on_or_after" | "contains" | "has_any" | "has_all" | "has_none" | "any";
+  | "before" | "after" | "on_or_before" | "on_or_after" | "between"
+  | "contains" | "not_contains" | "starts_with" | "ends_with" | "has_any" | "has_all" | "has_none" | "any";
 // op "any" (HORD-60): a group of clauses of which at least one must hold, kept in any; its own target and type are unused.
 export interface Clause { target: Target; type: PropType; op: Op; values: (string | number)[]; any?: Clause[] }
 export interface SortKey { target: Target; type: PropType; dir: "asc" | "desc" }
@@ -79,6 +80,29 @@ export function parseDateWord(input: unknown, today: Date): string {
     if (!isNaN(d.getTime()) && iso(d) === s) return s;
   }
   throw new HordError(`"${input}" isn't a date. Use YYYY-MM-DD, today, +7d or -21d.`);
+}
+
+// HORD-150: a span of days counted from today, as its first and last day. "this" is the calendar day, week (from Monday),
+// month or year; "past" and "next" are rolling and take in today, so the past week is today and the six days before it,
+// and the next month runs from today to the day before this date next month. Past and next day are yesterday and tomorrow.
+// The app says the same days under the filter: app/src/lib/dates.ts spanOf mirrors this.
+export function spanOf(input: unknown, today: Date): [string, string] {
+  const m = String(input ?? "").trim().toLowerCase().replace(/_/g, " ").match(/^(this|past|next) (day|week|month|year)$/);
+  if (!m) throw new HordError(`"${input}" isn't a span of days. Use this, past or next with day, week, month or year, such as "this week".`);
+  const [, which, unit] = m;
+  const y = today.getUTCFullYear(), mo = today.getUTCMonth(), d = today.getUTCDate();
+  const at = (yy: number, mm: number, dd: number) => iso(new Date(Date.UTC(yy, mm, dd)));
+  if (unit === "day") { const n = which === "this" ? 0 : which === "past" ? -1 : 1; return [at(y, mo, d + n), at(y, mo, d + n)]; }
+  if (which === "this") {
+    if (unit === "week") { const mon = d - ((today.getUTCDay() + 6) % 7); return [at(y, mo, mon), at(y, mo, mon + 6)]; }
+    return unit === "month" ? [at(y, mo, 1), at(y, mo + 1, 0)] : [at(y, 0, 1), at(y, 11, 31)];
+  }
+  const sign = which === "past" ? -1 : 1;
+  if (unit === "week") return sign < 0 ? [at(y, mo, d - 6), at(y, mo, d)] : [at(y, mo, d), at(y, mo, d + 6)];
+  // The same date some months away, or that month's last day when it is shorter (31 March back a month is 28 February).
+  const far = mo + sign * (unit === "month" ? 1 : 12), last = new Date(Date.UTC(y, far + 1, 0)).getUTCDate();
+  const day = Math.min(d, last);
+  return sign < 0 ? [at(y, far, day + 1), at(y, mo, d)] : [at(y, mo, d), at(y, far, day - 1)];
 }
 
 function cleanValue(def: PropDef, value: unknown): unknown {
@@ -174,7 +198,13 @@ const OPS: Record<string, PropType[]> = {
   after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   on_or_before: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
   on_or_after: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
+  // HORD-150: between holds its two ends, in either order; within takes a span such as "this week" (spanOf).
+  between: ["date", "created_time", "last_edited_time", "number", "product", "unique_id"],
+  within: ["date", "created_time", "last_edited_time"],
   contains: ["title", "text", "url", "image"],
+  not_contains: ["title", "text", "url", "image"],
+  starts_with: ["title", "text", "url", "image"],
+  ends_with: ["title", "text", "url", "image"],
   has_any: ["multi_select"],
   has_all: ["multi_select"],
   has_none: ["multi_select"],
@@ -217,7 +247,9 @@ function oneClause(schema: PropDef[], f: FilterInput, today: Date): Clause {
     if (typeof f.value !== "boolean") throw new HordError(`${def.name} compares with true or false.`);
     return { target, type: def.type, op: (f.op === "is") === f.value ? "is_not_empty" : "is_empty", values: [] };
   }
-  const many = ["in", "not_in", "has_any", "has_all", "has_none"].includes(f.op!);
+  if (f.op === "within") return { target, type: def.type, op: "between", values: spanOf(f.value, today) };
+  if (f.op === "between" && !(Array.isArray(f.value) && f.value.length === 2)) throw new HordError(`between takes two values for ${def.name}, such as [1, 10].`);
+  const many = ["between", "in", "not_in", "has_any", "has_all", "has_none"].includes(f.op!);
   const raw = many ? (Array.isArray(f.value) ? f.value : [f.value]) : [f.value];
   const values = raw.map((v: any) => {
     if (def.type === "select" || def.type === "status" || def.type === "multi_select") return option(def, v);
@@ -230,6 +262,7 @@ function oneClause(schema: PropDef[], f: FilterInput, today: Date): Clause {
     if (typeof v !== "string") throw new HordError(`${def.name} compares with text.`);
     return v;
   });
+  if (f.op === "between" && values[0] > values[1]) values.reverse();
   return { target, type: def.type, op: f.op as Op, values };
 }
 

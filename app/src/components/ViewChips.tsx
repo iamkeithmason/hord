@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
-import { canon, clauseText, firstValue, groupNames, once, opsFor, orList, ready } from "@/lib/filters";
+import { canon, clauseText, firstValue, groupNames, once, opsFor, orList, SPANS, valueState } from "@/lib/filters";
+import { longDate, spanOf } from "@/lib/dates";
 import { pillTone } from "@/lib/model";
 import type { Clause, Collection, FilterItem, PropDef, View } from "@/lib/types";
 import { Icon, Pill } from "./icons";
@@ -30,22 +31,32 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
   const kept = JSON.stringify([cfg.filter ?? [], cfg.sort ?? []]);
   useEffect(() => { if (!open) { setFilter(cfg.filter ?? []); setSort(cfg.sort ?? []); } }, [view.id, kept]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  // The filters last sent, so a chip that changes nothing yet (a blank one just added) saves nothing.
+  const sent = useRef("");
+  useEffect(() => { sent.current = JSON.stringify(cfg.filter ?? []); }, [view.id, kept]);
 
   function save(next: { filter?: FilterItem[]; sort?: Sort[] }, wait = 0) {
     window.clearTimeout(timer.current);
     const run = async () => {
+      if (next.filter) sent.current = JSON.stringify(next.filter);
       try { await api("view", { op: "update", collection: col.slug, view: view.id, ...next }); await onChanged(view.id); }
-      catch (e) { fail(e); }
+      catch (e) { sent.current = JSON.stringify(cfg.filter ?? []); fail(e); }
     };
     if (wait) timer.current = window.setTimeout(run, wait); else void run();
   }
 
   const putFilter = (f: FilterItem[], wait = 0) => {
     setFilter(f);
-    if (f.flatMap(testsOf).every((c) => { const p = prop(c.key); return p ? ready(p, c) : true; })) save({ filter: f }, wait);
+    // A test with nothing in it yet is left out of the view until it has something (HORD-150); a half-typed one holds the save.
+    const state = (c: Clause) => { const p = prop(c.key); return p ? valueState(p, c) : "ok"; };
+    if (f.flatMap(testsOf).some((c) => state(c) === "wrong")) return;
+    const full = f.map((x) => testsOf(x).filter((c) => state(c) === "ok")).filter((l) => l.length).map(pack);
+    window.clearTimeout(timer.current);
+    if (JSON.stringify(full) === sent.current) return;
+    save({ filter: full }, wait);
   };
   const putSort = (s: Sort[]) => { setSort(s); save({ sort: s }); };
-  const fresh = (p: PropDef): Clause => { const o = opsFor(p)[0]; return { key: p.key, op: o.op, ...(o.value ? { value: firstValue(p, o) } : {}) }; };
+  const fresh = (p: PropDef): Clause => { const o = opsFor(p)[0]; return { key: p.key, op: o.op, ...(o.value ? { value: firstValue(o) } : {}) }; };
 
   // HORD-136 (Keith, 21 Dec): "is open" or "is closed" can leave statuses out. The view keeps it as two filters on the
   // status, the group and an "is not" list straight after it; the chips show the pair as one, "is open, except …".
@@ -91,7 +102,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
     }
     const label = `${p.name} value`;
     const set = (value: unknown, wait = 0) => put({ ...c, value }, wait);
-    // A status or select ticks any number of options (Keith, 18 Dec): kept in the column's own order.
+    // A status, a select or tags tick any number of options (Keith, 18 Dec): kept in the column's own order.
     if (o.value === "options") {
       const on = Array.isArray(c.value) ? (c.value as string[]) : [];
       const opts = p.options ?? [];
@@ -108,15 +119,32 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
           })}
         </div>);
     }
-    if (o.value === "option") return (
-      <select aria-label={label} value={String(c.value ?? "")} onChange={(e) => set(e.target.value)}>
-        {(p.options ?? []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-      </select>);
-    if (o.value === "number") return <input aria-label={label} inputMode="decimal" defaultValue={String(c.value ?? "")}
-      onChange={(e) => { const t = e.target.value.trim(); set(t === "" ? "" : Number(t), 600); }} />;
-    return <input aria-label={label} defaultValue={String(c.value ?? "")} placeholder={o.value === "date" ? "today, +7d or 2026-12-31" : "Type a word"}
-      aria-invalid={o.value === "date" && !ready(p, c) ? true : undefined}
-      onChange={(e) => set(e.target.value, 600)} />;
+    // HORD-150: a stretch of days counted from today, with the days it stands for now.
+    if (o.value === "span") {
+      const days = spanOf(String(c.value));
+      return <>
+        <select aria-label={label} value={String(c.value ?? "")} onChange={(e) => set(e.target.value)}>
+          {SPANS.map(([k, said]) => <option key={k} value={k}>{said}</option>)}
+        </select>
+        {days && <p className="rule-note" id="chip-span-note">{days[0] === days[1] ? longDate(days[0]) : `${longDate(days[0])} to ${longDate(days[1])}`}</p>}
+      </>;
+    }
+    // The box starts afresh when the column or the kind of value changes, since it keeps its own text while typing.
+    const box = (value: unknown, put: (v: unknown) => void, aria: string, hint: string, kind: "number" | "date" | "text") => (
+      <input key={`${c.key} ${o.value} ${aria}`} aria-label={aria} defaultValue={String(value ?? "")} placeholder={hint}
+        inputMode={kind === "number" ? "decimal" : undefined}
+        aria-invalid={kind !== "text" && valueState(p, { ...c, op: kind === "number" ? "is" : "before", value }) === "wrong" ? true : undefined}
+        onChange={(e) => { const t = e.target.value; put(kind !== "number" ? t : t.trim() === "" ? "" : Number(t)); }} />);
+    if (o.value === "numbers" || o.value === "dates") {
+      const ends = Array.isArray(c.value) ? (c.value as unknown[]) : ["", ""], kind = o.value === "numbers" ? "number" : "date";
+      return (
+        <div className="range">
+          {box(ends[0], (v) => set([v, ends[1]], 600), `${label}, from`, kind === "number" ? "From" : "today", kind)}
+          <span>and</span>
+          {box(ends[1], (v) => set([ends[0], v], 600), `${label}, to`, kind === "number" ? "To" : "+7d", kind)}
+        </div>);
+    }
+    return box(c.value, (v) => set(v, 600), label, o.value === "date" ? "today, +7d or 2026-12-31" : o.value === "number" ? "A number" : "Type a word", o.value as "number" | "date" | "text");
   };
 
   const chip = (key: string, label: ReactNode, aria: string, body: ReactNode, cls = "chip") => (
@@ -162,7 +190,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
               <select aria-label="Test" value={c.op} onChange={(e) => {
                 const o = opsFor(p).find((x) => x.op === e.target.value)!;
                 const same = opsFor(p).find((x) => x.op === c.op)?.value === o.value;
-                swap({ key: c.key, op: o.op, ...(o.value ? { value: same ? c.value : firstValue(p!, o) } : {}) });
+                swap({ key: c.key, op: o.op, ...(o.value ? { value: same ? c.value : firstValue(o) } : {}) });
               }}>{opsFor(p).map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}</select>
               {valueField(c, swap, group)}
             </div>
