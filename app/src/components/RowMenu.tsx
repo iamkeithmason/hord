@@ -144,11 +144,12 @@ export function OpenRowMenu({ latest, col, before, onHistory, onMoved }: {
         <button type="button" className="icon-btn" id="open-row-more" aria-label="More for this row"><Icon name="dots-three" /></button>
       </DropdownMenuTrigger></Tip>
       <DropdownMenuContent className="col-menu" id="row-menu" align="end">
-        <SharedItems acts={acts} onMove={async () => { if (await before()) setMoving(true); }} />
+        <SharedItems acts={acts} onMove={() => { setMoving(true); before(); }} />
         <DropdownMenuItem id="row-history" onSelect={onHistory}><Icon name="clock-counter-clockwise" />Earlier versions</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    {moving && <MoveRowSheet rows={[rec]} col={col} open={moving} onOpenChange={setMoving} onMoved={onMoved} />}
+    {/* It opens in the press itself, not once a save is done: until a sheet is up, an Esc would close the row under it. */}
+    {moving && <MoveRowSheet rows={[rec]} col={col} open={moving} onOpenChange={setMoving} before={before} onMoved={onMoved} />}
   </>);
 }
 

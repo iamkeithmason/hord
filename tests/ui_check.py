@@ -3487,10 +3487,12 @@ def run():
             page.keyboard.press("Escape")
             page.wait_for_selector("#history", state="detached")
             check(page.locator("#sheet").count() == 1, f"{label}: Esc closes the earlier versions, not the row")
+            # Esc at the first moment the sheet is there: it must already be the sheet's, not the row's under it.
+            page.evaluate("""() => new MutationObserver((m, o) => { if (!document.getElementById('move-row')) return; o.disconnect();
+              setTimeout(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))); })
+              .observe(document, { childList: true, subtree: true })""")
             menu("#row-menu-move")
-            page.wait_for_selector("#move-row #move-to-scratch")
-            page.keyboard.press("Escape")
-            page.wait_for_selector("#move-row", state="detached")
+            page.wait_for_function("window.__HORD_CALLS__ && !document.getElementById('move-row') && !document.getElementById('row-menu')")
             check(page.locator("#sheet").is_visible(), f"{label}: Esc leaves the move and keeps the row open")
             menu("#row-menu-move")
             page.click("#move-to-scratch")

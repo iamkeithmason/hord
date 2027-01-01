@@ -14,8 +14,8 @@ import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/s
 type Drop = { name: string; value: unknown; row?: string };
 const shown = (v: unknown) => (Array.isArray(v) ? v.join(", ") : v === true ? "ticked" : String(v));
 
-export function MoveRowSheet({ rows, col, open, onOpenChange, onMoved }: {
-  rows: Rec[]; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; onMoved?: () => void;
+export function MoveRowSheet({ rows, col, open, onOpenChange, before, onMoved }: {
+  rows: Rec[]; col: Collection; open: boolean; onOpenChange: (o: boolean) => void; before?: () => Promise<boolean>; onMoved?: () => void;
 }) {
   const one = rows.length === 1 ? rows[0] : null;
   const what = one ? one.title : `${rows.length} rows`;
@@ -54,6 +54,8 @@ export function MoveRowSheet({ rows, col, open, onOpenChange, onMoved }: {
   async function pick(to: string, name: string) {
     setBusy(true);
     try {
+      // An open row keeps its last words first. If it can't, the sheet closes, so its bar can say why.
+      if (before && !(await before())) { setBusy(false); close(false); return; }
       const drop: Drop[] = [];
       await eachRow(rows, async (rec) => {
         const out: any = await api("move_row", { id: rec.id, to });
