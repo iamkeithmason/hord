@@ -7,7 +7,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // No delete tool: rows end as Done or Dropped. Writes are capped at 300 an hour. Every call is logged in hord.events.
 // Auth: see _shared/auth.ts. OAuth clients find the authorisation server through the protected-resource metadata.
 import { caller } from "../_shared/auth.ts";
-import { findProp, fold, HordError } from "../_shared/model.ts";
+import { findProp, fold, HordError, TINTS } from "../_shared/model.ts";
 import {
   Actor, Collection, createPage, createRecords, duplicateRecord, fetchRecord, getCollection, getVersion, getViews, linkedFrom, listCollections,
   listVersions, logEvent, move, outline, pageOut, queryRecords, recordOut, restoreVersion, searchRecords, setIcon, sql, updateRecord,
@@ -297,17 +297,19 @@ const TOOLS = [
   },
   {
     name: "edit_column",
-    description: "Shape a table's columns. op add (types: text, number, select, multi_select, checkbox, date, url, image, formula, relation, rollup), rename, retype (only when every value fits the new type; otherwise it says how many wouldn't, and Keith makes that change in the app), describe, add_options, rename_option (rows and views follow), formula (change a formula), hide or show (in one view). Columns and options are never removed through this server. Columns are named by name or key.",
+    description: "Shape a table's columns. op add (types: text, number, select, multi_select, checkbox, date, url, image, formula, relation, rollup), rename, retype (only when every value fits the new type; otherwise it says how many wouldn't, and Keith makes that change in the app), describe, add_options (on a status, with group), rename_option (rows and views follow), recolour_option, order_options (every option, in the new order), group_option (move a status option to another group), start_option (the status new rows start as), formula (change a formula), hide or show (in one view). Columns and options are never removed through this server. Columns are named by name or key.",
     inputSchema: {
       type: "object",
       properties: {
         table: { type: "string", description: "Table slug." },
-        op: { type: "string", enum: ["add", "rename", "retype", "describe", "add_options", "rename_option", "formula", "hide", "show"] },
+        op: { type: "string", enum: ["add", "rename", "retype", "describe", "add_options", "rename_option", "recolour_option", "order_options", "group_option", "start_option", "formula", "hide", "show"] },
         column: { type: "string", description: "The column to change (not for add)." },
-        name: { type: "string", description: "add: the new column's name. rename: its new name. rename_option: the option's current name." },
+        name: { type: "string", description: "add: the new column's name. rename: its new name. rename_option, recolour_option, group_option, start_option: the option's current name." },
         to: { type: "string", description: "rename_option: the option's new name. add relation: the slug of the table it links to." },
         type: { type: "string", description: "add, retype: the column type." },
-        options: { type: "array", items: { type: "string" }, description: "add or retype to select/multi_select: its options. add_options: options to add." },
+        options: { type: "array", items: { type: "string" }, description: "add or retype to select/multi_select: its options. add_options: options to add. order_options: all of them, in order." },
+        group: { type: "string", enum: ["todo", "in_progress", "complete"], description: "add_options on a status, group_option: the group. complete counts as closed." },
+        colour: { type: "string", enum: [...TINTS], description: "recolour_option: the option's colour." },
         description: { type: "string", description: "describe: what the column means, in a sentence; empty clears it." },
         formula: { type: "string", description: "add formula, formula: the expression, naming columns as prop(\"Name\")." },
         both: { type: "boolean", description: "add relation: also give the linked table a column linking back." },
@@ -452,7 +454,7 @@ const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
 // HORD-143 (Keith, 21 Dec 2026): Claude may make tables, add, rename and retype columns, grow and rename options, and
 // shape views. Nothing is removed: no column, option or view delete, and a retype that would clear values is left to
 // Keith in the app, where he sees how many won't fit before saying yes.
-const COLUMN_OPS = ["add", "rename", "retype", "describe", "add_options", "rename_option", "formula", "hide", "show"];
+const COLUMN_OPS = ["add", "rename", "retype", "describe", "add_options", "rename_option", "recolour_option", "order_options", "group_option", "start_option", "formula", "hide", "show"];
 const VIEW_OPS = ["create", "update", "duplicate"];
 
 function columnKey(c: Collection, ref: unknown) {
@@ -487,7 +489,7 @@ async function editColumnMcp(a: any) {
     if (!names.length) throw new HordError("Give the options to add.");
     await checkWriteCap(WHO, names.length);
     let out: any;
-    for (const name of names) out = await editColumn({ ...base, op: "option", name }, WHO);
+    for (const name of names) out = await editColumn({ ...base, op: "option", name, group: a.group }, WHO);
     return { collection: c.slug, column: out.column };
   }
   if (op === "retype") {
@@ -504,6 +506,11 @@ async function editColumnMcp(a: any) {
   if (op === "rename") return editColumn({ ...base, op, name: a.name }, WHO);
   if (op === "describe") return editColumn({ ...base, op, description: a.description ?? null }, WHO);
   if (op === "rename_option") return editColumn({ ...base, op: "option_rename", name: a.name, to: a.to }, WHO);
+  // HORD-148: the option editor's other changes, as the app makes them. Deleting an option stays in the app.
+  if (op === "recolour_option") return editColumn({ ...base, op: "option_tint", name: a.name, tint: String(a.colour ?? "") }, WHO);
+  if (op === "order_options") return editColumn({ ...base, op: "option_order", names: a.options }, WHO);
+  if (op === "group_option") return editColumn({ ...base, op: "option_group", name: a.name, group: a.group }, WHO);
+  if (op === "start_option") return editColumn({ ...base, op: "option_start", name: a.name }, WHO);
   if (op === "formula") return editColumn({ ...base, op, formula: a.formula }, WHO);
   return editColumn({ ...base, op, view: await viewId(c, a.view) }, WHO); // hide, show
 }
@@ -594,7 +601,7 @@ async function handle(msg: any, client = "unknown") {
       return ok({
         protocolVersion: typeof params?.protocolVersion === "string" ? params.protocolVersion : PROTOCOL,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "hord", title: "Hord", version: "2.5.0" },
+        serverInfo: { name: "hord", title: "Hord", version: "2.6.0" },
         instructions: INSTRUCTIONS,
       });
     case "ping":

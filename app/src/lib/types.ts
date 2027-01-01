@@ -5,6 +5,7 @@ export interface Option { name: string; group?: Group; mark?: string; tint?: str
 export interface PropDef {
   key: string; name: string; type: string; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string;
   to?: string; back?: string; via?: string; prop?: string; calc?: string; infobox?: boolean; formula?: string;
+  start?: string; // HORD-148: the status a new row starts as; unset, the first still to do
 }
 // A linked row as a relation cell shows it.
 export interface Link { id: string; title: string }

@@ -311,7 +311,7 @@ FAKE = r"""
         return { ...(said ? { said } : {}), column: def };
       }
       if (b.op === "rename") { p.name = b.name; return { column: p }; }
-      if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name }); return { column: p, option: b.name }; }
+      if (b.op === "option") { if (!p.options.some((o) => o.name === b.name)) p.options.push({ name: b.name, ...(b.group ? { group: b.group } : {}) }); return { column: p, option: b.name }; }
       // HORD-141: delete a column and put it back; take an option off and put it back.
       if (b.op === "delete") {
         const index = schema.indexOf(p), values = recs.filter((r) => r.props[p.key] !== undefined).map((r) => [r.id, r.props[p.key]]);
@@ -336,8 +336,11 @@ FAKE = r"""
       if (b.op === "option_remove") {
         const o = p.options.find((x) => x.name === b.name), index = p.options.indexOf(o);
         const rows = recs.filter((r) => r.props[p.key] === b.name).map((r) => r.id);
-        p.options = p.options.filter((x) => x !== o); for (const r of recs) if (r.props[p.key] === b.name) delete r.props[p.key];
-        return { column: p, removed: rows.length, undo: { option: o, index, rows } };
+        p.options = p.options.filter((x) => x !== o);
+        // HORD-148: a status's rows move to the next option in its group, or to where new rows start.
+        const to = p.type === "status" && rows.length ? (p.options.find((x) => x.group === o.group) ?? p.options[0]).name : undefined;
+        for (const r of recs) if (r.props[p.key] === b.name) { if (to) r.props[p.key] = to; else delete r.props[p.key]; }
+        return { column: p, removed: rows.length, to, undo: { option: o, index, rows } };
       }
       if (b.op === "option_restore") {
         p.options.splice(b.undo.index, 0, b.undo.option);
@@ -345,8 +348,11 @@ FAKE = r"""
         return { column: p, restored: b.undo.rows.length };
       }
       if (b.op === "option_order") { p.options = b.names.map((n) => p.options.find((o) => o.name === n)); return { column: p }; }
+      if (b.op === "option_group") { p.options.find((o) => o.name === b.name).group = b.group; if (b.names) p.options = b.names.map((n) => p.options.find((o) => o.name === n)); return { column: p }; }
+      if (b.op === "option_start") { p.start = b.name; return { column: p }; }
       if (b.op === "option_tint") { p.options.find((o) => o.name === b.name).tint = b.tint; return { column: p }; }
       if (b.op === "option_rename") {
+        if (p.start === b.name) p.start = b.to;
         p.options.find((o) => o.name === b.name).name = b.to;
         for (const r of recs) { const v = r.props[p.key]; if (v === b.name) r.props[p.key] = b.to; else if (Array.isArray(v)) r.props[p.key] = v.map((n) => (n === b.name ? b.to : n)); }
         return { column: p, from: b.name, to: b.to };
@@ -2892,6 +2898,7 @@ def run():
             page.click("#cell-pick [data-edit]")
             page.wait_for_selector("#opt-edit")
             check(page.evaluate("document.activeElement?.id") == "opt-back", f"{label}: the editor opens with focus on its way back")
+            page.click('#opt-edit button[aria-label="Edit Home & family"]')
             page.fill('#opt-edit input[aria-label="Name of Home & family"]', "Household")
             page.keyboard.press("Enter")
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'option_rename')")
@@ -2899,7 +2906,7 @@ def run():
             check(c.get("name") == "Home & family" and c.get("to") == "Household", f"{label}: Enter renames the option ({c.get('to')})")
             page.wait_for_function("[...document.querySelectorAll('.tr.row')].filter((r) => r.textContent.includes('Household')).length === 2")
             check(row("Sketch the lantern").locator(".pill", has_text="Household").count() == 1, f"{label}: every row holding it shows the new name")
-            page.click('#opt-edit button[aria-label^="Colour of Consultancy"]')
+            page.click('#opt-edit button[aria-label="Edit Consultancy"]')
             page.click('#opt-edit [role="radio"][aria-label="Pine"]')
             page.wait_for_function("window.__HORD_CALLS__.some((c) => c.op === 'option_tint')")
             check([x for x in calls() if x.get("op") == "option_tint"][-1].get("tint") == "pine", f"{label}: a colour is kept")
@@ -2925,11 +2932,73 @@ def run():
             page.wait_for_selector("aside#sheet #p-project")
             page.click("#p-project")
             page.click("#p-project-pick [data-edit]")
+            page.click('#opt-edit button[aria-label="Edit Household"]')
             page.fill('#opt-edit input[aria-label="Name of Household"]', "Home")
             page.locator('#opt-edit input[aria-label="Name of Household"]').blur()
             page.wait_for_function("document.getElementById('p-project')?.dataset.value === 'Home'")
             page.wait_for_function("[...document.querySelectorAll('main .tr.row')].filter((r) => r.querySelector('.pill')?.textContent === 'Home').length === 2")
             check(True, f"{label}: a rename in the panel reaches the panel and the table")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
+        # HORD-148: options from the column header, a status's in their three groups: add, move by hand and by keys, choose
+        # where new rows start, recolour, delete with Undo. The same on a phone, where a finger drags the handle.
+        for w in (390, 1280):
+            label = f"{w} status options"
+            ctx = browser.new_context(viewport={"width": w, "height": 860}, color_scheme="light", has_touch=w < 500)
+            ctx.add_init_script(fake_js())
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions")
+            page.wait_for_selector("main .tr.row")
+            last = lambda op: page.evaluate("(op) => window.__HORD_CALLS__.filter((c) => c.op === op).pop()", op)
+            under = lambda: page.evaluate("Object.fromEntries([...document.querySelectorAll('#opt-edit .opt-group')].map((g) => [g.dataset.group ?? 'all', [...g.querySelectorAll('li')].map((l) => l.dataset.opt)]))")
+            def until(want, what):
+                try: page.wait_for_function("(want) => JSON.stringify(Object.fromEntries([...document.querySelectorAll('#opt-edit .opt-group')].map((g) => [g.dataset.group ?? 'all', [...g.querySelectorAll('li')].map((l) => l.dataset.opt)]))) === want", arg=json.dumps(want, separators=(",", ":")), timeout=4000)
+                except Exception: pass
+                check(under() == want, f"{label}: {what} ({under()})")
+            page.click('.th button[aria-label="Status, column options"]')
+            page.click("#col-menu-options" if w > 500 else "#col-options")
+            page.wait_for_selector("#opt-edit")
+            until({"todo": ["Parked"], "in_progress": ["Doing", "Waiting"], "complete": ["Done", "Dropped"]}, "a status lists its options under its groups")
+            page.click('#opt-edit button[aria-label="Add an option under To do"]')
+            page.fill("#opt-new-todo", "Someday")
+            page.press("#opt-new-todo", "Enter")
+            until({"todo": ["Parked", "Someday"], "in_progress": ["Doing", "Waiting"], "complete": ["Done", "Dropped"]}, "a new option joins its group")
+            check(last("option").get("group") == "todo", f"{label}: the group goes with it")
+            grip = page.locator('#opt-edit button[aria-label="Move Waiting"]').bounding_box()
+            goal = page.locator('#opt-edit [data-opt="Someday"]').bounding_box()
+            x, y = grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2
+            if w > 500:
+                page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, goal["y"] + 20, steps=4); page.mouse.move(x, goal["y"] + 4, steps=3); page.mouse.up()
+            else:
+                cdp = ctx.new_cdp_session(page)
+                touch = lambda kind, ty: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if kind == "touchEnd" else [{"x": x, "y": ty}]})
+                touch("touchStart", y)
+                for i in range(1, 9): touch("touchMove", y + (goal["y"] + 4 - y) * i / 8)
+                touch("touchEnd", 0)
+            until({"todo": ["Parked", "Waiting", "Someday"], "in_progress": ["Doing"], "complete": ["Done", "Dropped"]}, "dragging the handle moves an option into another group")
+            check((last("option_group") or {}).get("group") == "todo", f"{label}: the new group is kept")
+            page.focus('#opt-edit button[aria-label="Move Someday"]')
+            page.keyboard.press("Alt+ArrowDown")
+            until({"todo": ["Parked", "Waiting"], "in_progress": ["Someday", "Doing"], "complete": ["Done", "Dropped"]}, "Alt+Down at the end of a group goes into the next")
+            page.click('#opt-edit button[aria-label="Edit Waiting"]')
+            page.locator("#opt-edit .opt-do button", has_text="Start new rows here").click()
+            page.wait_for_function("document.querySelector('#opt-edit [data-opt=\"Waiting\"] .opt-open').textContent.includes('New rows start here')")
+            check(page.locator("#opt-edit .opt-open", has_text="New rows start here").count() == 1, f"{label}: one option is where new rows start")
+            page.click('#opt-edit [role="radio"][aria-label="Plum"]')
+            page.wait_for_selector('#opt-edit [data-opt="Waiting"] .pill.tint-plum')
+            check(page.locator("main .tr.row .pill.tint-plum", has_text="Waiting").count() > 0, f"{label}: a status wears the colour chosen for it in the table")
+            audit(page, label)
+            page.screenshot(path=str(SHOTS / f"status-options-{w}.png"))
+            held = page.evaluate("[...document.querySelectorAll('main .tr.row .pill')].filter((e) => e.textContent === 'Waiting').length")
+            page.click('#opt-edit button[aria-label="Delete Waiting"]')
+            until({"todo": ["Parked"], "in_progress": ["Someday", "Doing"], "complete": ["Done", "Dropped"]}, "a status option is deleted")
+            check("moved to Parked" in page.inner_text("#toast .msg"), f"{label}: the message says where its rows went ({page.inner_text('#toast .msg')})")
+            page.locator("#toast button", has_text="Undo").click()
+            page.wait_for_function("(n) => [...document.querySelectorAll('main .tr.row .pill')].filter((e) => e.textContent === 'Waiting').length === n", arg=held)
+            check(held > 0, f"{label}: Undo puts the option and its {held} rows back")
+            check(page.locator("#opt-edit").count() == 1, f"{label}: the editor stays open through Undo")
             check(not errors, f"{label}: no script errors {errors[:2]}")
             ctx.close()
         # HORD-61: a relation within the table, both ways, then a rollup through it; the open row links from its chips.
@@ -3138,8 +3207,9 @@ def run():
                 page.click("#cell-pick [data-edit]")
                 page.wait_for_selector("#opt-edit")
                 n0 = page.locator(".tr.row .pill", has_text="Consultancy").count()
-                page.click('#opt-edit button[aria-label="Remove Consultancy"]')
-                page.wait_for_selector("#toast:has-text('Removed Consultancy from Project')")
+                page.click('#opt-edit button[aria-label="Edit Consultancy"]')
+                page.click('#opt-edit button[aria-label="Delete Consultancy"]')
+                page.wait_for_selector("#toast:has-text('Deleted Consultancy from Project')")
                 page.wait_for_function("[...document.querySelectorAll('.tr.row .pill')].every((p) => p.textContent !== 'Consultancy')")
                 check(page.locator('#opt-edit input[aria-label="Name of Consultancy"]').count() == 0 and (f"from {n0} rows" if n0 != 1 else "from 1 row.") in page.inner_text("#toast .msg"),
                       f"{label}: the option and its rows let go of it ({page.inner_text('#toast .msg')!r})")

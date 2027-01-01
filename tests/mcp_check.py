@@ -190,6 +190,16 @@ check("add_options grows a select", not err and any(o["name"] == "Echo" for o in
 err, out = call("edit_column", {"table": "scratch", "op": "rename_option", "column": "Tag", "name": "Echo", "to": "Foxtrot"})
 check("rename_option", not err and any(o["name"] == "Foxtrot" for o in out["column"]["options"]), out)
 call("edit_column", {"table": "scratch", "op": "rename_option", "column": "Tag", "name": "Foxtrot", "to": "Echo"})
+# HORD-148: a status's options too, and the option editor's other changes. Blocked stays in scratch, since nothing is deleted here.
+opts = lambda out: [(o["name"], o.get("group")) for o in out["column"]["options"]]
+err, out = call("edit_column", {"table": "scratch", "op": "add_options", "column": "Status", "options": ["Blocked"], "group": "in_progress"})
+check("add_options on a status takes a group", not err and any(n == "Blocked" for n, _ in opts(out)), out)
+err, out = call("edit_column", {"table": "scratch", "op": "group_option", "column": "Status", "name": "Blocked", "group": "todo"})
+check("group_option moves it", not err and ("Blocked", "todo") in opts(out), out)
+err, out = call("edit_column", {"table": "scratch", "op": "recolour_option", "column": "Status", "name": "Blocked", "colour": "plum"})
+check("recolour_option", not err and any(o["name"] == "Blocked" and o.get("tint") == "plum" for o in out["column"]["options"]), out)
+err, out = call("edit_column", {"table": "scratch", "op": "start_option", "column": "Status", "name": "Open"})
+check("start_option", not err and out["column"].get("start") == "Open", out)
 err, out = call("fetch", {"id": "scratch"})
 if not any(v["name"] == "MCP check" for v in out["views"]):
     err, out = call("edit_view", {"table": "scratch", "op": "create", "name": "MCP check", "kind": "table"})

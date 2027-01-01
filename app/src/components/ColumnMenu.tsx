@@ -9,6 +9,8 @@ import { TYPES, type ColumnTarget } from "./ColumnSheet";
 import { Icon } from "./icons";
 import { Tip } from "./ui/tooltip";
 import { IconSheet } from "./IconSheet";
+import { hasOptions, OptionEditor } from "./OptionEditor";
+import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
@@ -40,6 +42,7 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
   const { toast, fail } = useApp();
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false); // the icon picker, opened from the menu (HORD-62)
+  const [shaping, setShaping] = useState(false); // the option editor, opened from the menu (HORD-148)
   const [name, setName] = useState(prop.name);
   const [about, setAbout] = useState(prop.description ?? "");
   const saved = view.id !== "all";
@@ -139,6 +142,10 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
           </div>
           <DropdownMenuItem id="col-menu-icon" onSelect={() => { setOpen(false); setTimeout(() => setPicking(true), 0); }}>
             <Icon name={typeIcon(prop)} />{prop.icon ? "Change icon" : "Choose an icon"}</DropdownMenuItem>
+          {hasOptions(prop) && (
+            <DropdownMenuItem id="col-menu-options" onSelect={() => { setOpen(false); setTimeout(() => setShaping(true), 0); }}>
+              <Icon name="list-bullets" />Edit options</DropdownMenuItem>
+          )}
           {canRetype && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger id="col-menu-type"><Icon name={kindIcon(prop)} />Type</DropdownMenuSubTrigger>
@@ -196,6 +203,15 @@ export function ColumnMenu({ col, view, prop, order, onChanged, openSheet, onDro
       <IconSheet open={picking} onOpenChange={setPicking} target={{ collection: col.slug }} current={prop.icon ?? null} removeLabel="Use the type's icon"
         save={(icon) => api("column", { collection: col.slug, op: "icon", key: prop.key, icon })} onPicked={() => { onChanged(); }}
         trigger={<span className="menu-anchor icon-anchor" aria-hidden="true" tabIndex={-1} />} />
+      {hasOptions(prop) && (
+        <Popover open={shaping} onOpenChange={setShaping}>
+          <PopoverAnchor asChild><span className="menu-anchor" aria-hidden="true" /></PopoverAnchor>
+          <PopoverContent className="opt-pop wide" id="col-options" aria-label={`${prop.name} options`} onCloseAutoFocus={(e) => e.preventDefault()}
+            onInteractOutside={(e) => { const t = e.target as Element | null; if (t && (!t.isConnected || t.closest("#toast"))) e.preventDefault(); /* Undo leaves it open */ }}>
+            <OptionEditor p={prop} col={col} onColumn={() => { onChanged().catch(fail); }} />
+          </PopoverContent>
+        </Popover>
+      )}
       {handle}
     </span>
   );
