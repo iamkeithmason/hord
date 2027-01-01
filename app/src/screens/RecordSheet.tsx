@@ -19,6 +19,7 @@ import { formulaText, rollupText } from "@/lib/calc";
 import { links, RelationList, toggled } from "@/components/RelationPicker";
 import { useWide } from "@/lib/wide";
 import { Icon, PageMark, Pill, Stone } from "@/components/icons";
+import { OpenRowMenu } from "@/components/RowMenu";
 import { MentionedIn } from "@/components/MentionedIn";
 import { TextAssist } from "@/components/TextAssist";
 import { Md } from "@/components/Md";
@@ -287,12 +288,12 @@ export function RecordSheet({ rec: first, col, onClose, onLeft, onSignedOut, onC
       </span>}
       <span className={`saved${savedText.err ? " err" : ""}`} id="saved" role="status" onClick={() => { if (savedText.err) saver.flush(); }}>{savedText.text}</span>
       <ImageInsert compact opener={picture} put={(src, alt) => insert.current?.(src, alt)} />
-      {rec.id && <Tip label="Earlier versions"><button type="button" className="icon-btn" id="row-history" aria-label="Earlier versions" onClick={() => setHistory(true)}>
-        <Icon name="clock-counter-clockwise" /></button></Tip>}
       {rec.id && <HistorySheet<Rec> id={rec.id} open={showHistory} onOpenChange={setHistory} before={() => saver.flush()}
         onRestored={(out) => { state.current.rec = out; setRec(out); setGen((g) => g + 1); rowChanged(out); changed.current = true; }} />}
       {rec.id && <Tip label="Move to bin"><button type="button" className="icon-btn" id="row-bin" aria-label="Move to bin" onClick={toBin}>
         <Icon name="trash" /></button></Tip>}
+      {rec.id && <OpenRowMenu latest={() => state.current.rec} col={col} onHistory={() => setHistory(true)}
+        before={async () => { await saver.flush(); return !saver.patch; }} onMoved={() => onClose(col.slug)} />}
       {mode !== "phone" && view && view.id !== "all" && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
