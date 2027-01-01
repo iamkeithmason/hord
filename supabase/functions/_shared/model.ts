@@ -629,8 +629,42 @@ export function dropFromView(cfg: any, key: string): any | null {
   }
   if (cfg.group_by === key) { strip("group_by"); strip("group_order"); strip("folded"); }
   if (cfg.cover === key) strip("cover");
+  if (Array.isArray(cfg.card_show) && cfg.card_show.includes(key)) { out.card_show = cfg.card_show.filter((k: string) => k !== key); changed = true; }
   if (cfg.date_by === key) strip("date_by");
   return changed ? out : null;
+}
+
+// HORD-149: what a board's or gallery's cards show, kept in the view: a picture (an image or link column, none, or the
+// first in the row's text), the values in order, and a size. Leaving one out, or null, keeps what Hord picks. ":none" and
+// ":text" can't be a column's key, so a column called None or Text is never mistaken for them.
+export const NO_PICTURE = ":none", TEXT_PICTURE = ":text";
+export function cardShape(schema: PropDef[], args: { cover?: unknown; card_show?: unknown; card_size?: unknown }, cfg: any): void {
+  if (args.cover !== undefined) {
+    if (args.cover === null || args.cover === "") delete cfg.cover;
+    else {
+      const word = fold(String(args.cover)).replace(/^:/, "");
+      const col = schema.find((p) => (p.type === "image" || p.type === "url") && (fold(p.key) === word || fold(p.name) === word));
+      if (args.cover === NO_PICTURE || args.cover === TEXT_PICTURE) cfg.cover = args.cover;
+      else if (col) cfg.cover = col.key;
+      else if (word === "none" || word === "text") cfg.cover = `:${word}`;
+      else throw new HordError(`Cards show a picture from an image or link column; ${findProp(schema, String(args.cover)).name} isn't one.`);
+    }
+  }
+  if (args.card_show !== undefined) {
+    if (args.card_show === null) delete cfg.card_show;
+    else {
+      if (!Array.isArray(args.card_show)) throw new HordError("card_show is a list of columns, in order, or null for the ones Hord picks.");
+      const props = args.card_show.map((k) => findProp(schema, String(k))).filter((p) => p.type !== "title"); // always there
+      const image = props.find((p) => p.type === "image");
+      if (image) throw new HordError(`${image.name} is a picture: set it as the cards' cover instead.`);
+      cfg.card_show = [...new Set(props.map((p) => p.key))];
+    }
+  }
+  if (args.card_size !== undefined) {
+    if (args.card_size === null || args.card_size === "medium") delete cfg.card_size;
+    else if (args.card_size === "small" || args.card_size === "large") cfg.card_size = args.card_size;
+    else throw new HordError("Cards are small, medium or large.");
+  }
 }
 
 // HORD-104: one part of a row's summary, as plain text on one line. Empty comes back as null; too long is refused, since a

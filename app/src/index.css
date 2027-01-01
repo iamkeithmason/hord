@@ -1797,3 +1797,33 @@ select:not([multiple]), .prop select, .chip-pop select, .td.ec select, .col-form
 .crash { max-width: 680px; padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); }
 .crash-do { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
 .crash-do a { display: inline-flex; align-items: center; min-height: var(--tap); }
+
+/* HORD-149: what a board's or a gallery's cards show. Options are pills; numbers and dates sit beside them under their
+   column's name; text runs on lines of its own, three at most. */
+.vals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); font: var(--t-caption); color: var(--mute); }
+.gcard .vals { margin: 0; padding: var(--sp-2) var(--sp-6) var(--sp-5); }
+.val { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; max-width: 100%; color: var(--ink); overflow-wrap: anywhere; }
+.val-k { color: var(--mute); }
+.val-text { flex: 1 0 100%; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+/* A board's picture shows whole in a space of one shape, so cards stay short and a book's cover isn't cut. */
+.cpic { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--field); border-radius: var(--r-xs); margin-bottom: var(--sp-4); }
+.cpic.pic-broken { display: grid; place-items: center; color: var(--mute); }
+.board[data-size="small"] .col { flex-basis: calc(50vw - 2 * var(--sp-8)); }
+.board[data-size="small"] .card { padding: var(--sp-5); }
+.board[data-size="large"] .col { flex-basis: min(88vw, 420px); }
+@media (min-width: 900px) { .board[data-size="small"] .col { flex: 1 1 0; min-width: 180px; max-width: 230px; } .board[data-size="large"] .col { flex: 1 1 0; min-width: 340px; } }
+.gallery[data-size="small"]:not(.text-cards) { columns: 8 104px; }
+.gallery[data-size="large"]:not(.text-cards) { columns: 3 260px; }
+/* The view sheet's Cards part, with a sample drawn from a real row. */
+.card-set { display: grid; gap: var(--sp-8); }
+.card-set h3 { margin: var(--sp-4) 0 0; font: var(--t-subtitle); }
+.card-sample { display: grid; justify-items: center; padding: var(--sp-8); border-radius: var(--r-lg); background: var(--field); }
+.card-sample > * { width: min(100%, 290px); margin: 0; }
+.card-sample[data-size="small"] > .card { width: 180px; padding: var(--sp-5); }
+.card-sample > .gallery { columns: 1; width: 190px; }
+.card-sample > .gallery.text-cards { width: min(100%, 290px); }
+.card-sample[data-size="small"] > .gallery:not(.text-cards) { columns: 1; width: 130px; } .card-sample[data-size="large"] > .gallery:not(.text-cards) { columns: 1; width: min(100%, 290px); }
+.card-sample .gcard { margin: 0; }
+.card-sample .gallery:not(.text-cards) .gcard { background: var(--ground); }
+.card-props .always { padding-right: var(--sp-4); font: var(--t-caption); color: var(--mute); }
+@media (pointer: coarse) { .card-props li { min-height: var(--tap); } }

@@ -5,7 +5,7 @@ import { api, local } from "@/lib/api";
 import { areaOf, collectionOf, useApp, useAreaSlugs } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
 import { gridKeys, roveGrid } from "@/lib/grid";
-import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, startOption, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
+import { cardPicture, cardProps, closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, startOption, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
 import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
@@ -213,7 +213,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     const updated = c.schema.find((p) => p.type === "last_edited_time");
     const r = await api("query", {
       collection: c.slug, filter: completeFilter(c, "group_is"),
-      ...(updated ? { sort: [{ key: updated.key, dir: "desc" }] } : {}), limit: PAGE, offset: from?.length ?? 0,
+      ...(updated ? { sort: [{ key: updated.key, dir: "desc" }] } : {}), limit: PAGE, offset: from?.length ?? 0, ...(view?.config?.cover === ":text" ? { text_picture: true } : {}),
     });
     setClosed([...(from ?? []), ...r.rows.map((x: Rec) => withTimes(c, x))]);
     setClosedNext(r.next_offset ?? null);
@@ -226,7 +226,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   async function loadRows(c: Collection, v: View) {
     const cfg = v.config ?? {};
     const turn = ++asked.current, which = `${c.slug}|${v.id}`;
-    const read = (offset: number) => api("query", { collection: c.slug, ...(cfg.filter ? { filter: cfg.filter } : {}), ...(cfg.sort ? { sort: cfg.sort } : {}), limit: READ, offset });
+    const read = (offset: number) => api("query", { collection: c.slug, ...(cfg.filter ? { filter: cfg.filter } : {}), ...(cfg.sort ? { sort: cfg.sort } : {}), limit: READ, offset, ...(cfg.cover === ":text" && v.kind !== "table" && v.kind !== "calendar" ? { text_picture: true } : {}) });
     const hidesClosed = (cfg.filter ?? []).some((f) => "op" in f && f.op === "group_is_not" && f.value === "complete");
     // What a view needs is asked for side by side, not one answer after another: the first rows with the closed count,
     // then every page left at once (Keith, 1 Jan 2027: filters were slow to show on his phone).
@@ -566,7 +566,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
       const out = withTimes(col!, await api<Rec>("update", { id: rec.id, properties: { [p.key]: value } }));
       if (latest()) saving.current.delete(cell(p.name));
       const busy = col!.schema.map((q) => q.name).filter((name) => saving.current.has(cell(name)));
-      swap((x) => ({ ...out, properties: { ...out.properties, ...Object.fromEntries(busy.map((name) => [name, x.properties[name]])) } }));
+      swap((x) => ({ ...out, ...(x.picture ? { picture: x.picture } : {}), properties: { ...out.properties, ...Object.fromEntries(busy.map((name) => [name, x.properties[name]])) } }));
       // A relation that shows both ways within this table changes other rows too (HORD-61).
       if (p.type === "relation" && p.back && p.to === col!.id) await loadRows(col!, view!);
       // A status that closes the row can be taken back (HORD-36).
@@ -732,18 +732,38 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
     </div>
   );
 
-  // A card: the title, then one quiet line of the selects, dates and age. The column already says the status.
-  // A card's line of values: a board's shows its selects, statuses and dates; a gallery's adds numbers (a price) and
-  // multi-selects, and leaves out when it was edited.
-  const cardParts = (rec: Rec, types: string[], skip?: PropDef) => {
-    const parts: { text: string; over?: boolean }[] = [];
-    for (const p of col.schema) {
-      if (p === skip || p.type === "title" || !types.includes(p.type)) continue;
-      if (view.config?.columns && !view.config.columns.includes(p.key) && p.type !== "last_edited_time") continue;
-      const c = cellText(rec, p);
-      if (c.text) parts.push(c);
-    }
-    return parts;
+  // A card's values (HORD-149; Keith, 1 Jan 2027: pills, not one grey line): options as pills, dates and numbers beside
+  // them under their column's name, text on lines of its own. Text cards (Quotes) keep one quiet line under their words.
+  // A gallery that never chose shows three at most.
+  const NAMED = ["number", "product", "formula", "rollup", "date", "last_edited_time", "created_time"];
+  const cardValues = (rec: Rec, v: View, quiet = false) => {
+    const chose = !!v.config?.card_show;
+    let list = cardProps(col, v).map((p) => ({ p, c: cellText(rec, p) })).filter((x) => x.c.text);
+    if (!chose && v.kind === "gallery") list = list.slice(0, 3);
+    if (!list.length) return null;
+    if (quiet) return <span className="m">{list.map(({ p, c }, i) => <span key={p.key}>{i ? " · " : ""}{p.type === "checkbox" ? p.name
+      : <>{chose && NAMED.includes(p.type) && p.type !== "date" ? `${p.name} ` : ""}{c.over ? <span className="over">{c.text}</span> : c.text.length > 160 ? `${c.text.slice(0, 160).trimEnd()}…` : c.text}</>}</span>)}</span>;
+    return <span className="vals">{list.map(({ p, c }) => {
+      const val = valueOf(rec, p);
+      if (p.type === "select" || p.type === "status") return <Pill key={p.key} tone={pillTone(col, p, val)}>{val}</Pill>;
+      if (p.type === "multi_select") return (val as string[]).map((t) => <Pill key={`${p.key} ${t}`} tone={pillTone(col, p, t)}>{t}</Pill>);
+      if (p.type === "text") return <span key={p.key} className="val-text">{c.text}</span>;
+      if (p.type === "checkbox") return <span key={p.key} className="val"><Icon name="check-square" solid />{p.name}</span>;
+      return <span key={p.key} className="val">{NAMED.includes(p.type) && <span className="val-k">{p.name}</span>}
+        <span className={c.over ? "over" : undefined}>{p.type === "date" ? c.text.replace(/^due /, "") : c.text}</span></span>;
+    })}</span>;
+  };
+  const cardFace = (rec: Rec, v: View) => {
+    const src = cardPicture(col, v, rec);
+    return <>{src && <Picture src={src} className="cpic" />}<span className="t">{rec.title}</span>{cardValues(rec, v)}</>;
+  };
+  // The view sheet's sample: a real row, as its card would look with what the sheet holds now. It is only to look at.
+  const sample = (v: View) => {
+    const list = rows ?? [], rec = list.find((r) => cardPicture(col, v, r)) ?? list[0];
+    if (!rec) return null;
+    return <div className="card-sample" id="card-sample" data-size={v.config.card_size} aria-hidden="true" inert>
+      {v.kind === "board" ? <div className="card">{cardFace(rec, v)}</div>
+        : <GalleryView id="sample-gallery" tint={tint} col={col} view={v} rows={[rec]} openId={null} onOpen={() => {}} values={(r, quiet) => cardValues(r, v, quiet)} />}</div>;
   };
   // HORD-137: a card dragged to another column takes that column's value, with undo; "No status" clears it. Without a
   // mouse, the card's menu has the same move. On a phone, the open row sets the value.
@@ -762,21 +782,19 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   }
   const columnNames = gp ? [...(gp.options ?? []).map((o) => o.name), noneName] : [];
   const card = (rec: Rec, g: RowGroup) => {
-    const parts = cardParts(rec, ["select", "status", "date", "last_edited_time"], gp);
     const moveTo = gp ? { label: `Move to ${gp.name.toLowerCase()}`, columns: columnNames, current: g.name, run: (c: string) => moveCard(rec, c) } : undefined;
     return (<CardMenu key={rec.id} rec={rec} col={col} moveTo={moveTo}>
       <a className={`card${rec.id === openId ? " open" : ""}${dragId === rec.id ? " dragging" : ""}`} href={`/r/${rec.id}`} aria-current={rec.id === openId ? "true" : undefined} onClick={(e) => open(e, rec.id)}
         draggable={!!gp && canDrag}
         onDragStart={(e) => { e.dataTransfer.setData("text/hord-row", rec.id); e.dataTransfer.effectAllowed = "move"; setDragId(rec.id); }}
         onDragEnd={() => { setDragId(null); setDropOn(null); }}>
-        <span className="t">{rec.title}</span>
-        {parts.length > 0 && <span className="m">{parts.map((x, i) => <span key={i}>{i ? " · " : ""}{x.over ? <span className="over">{x.text}</span> : x.text}</span>)}</span>}
+        {cardFace(rec, view)}
       </a>
     </CardMenu>);
   };
 
   const board = (
-    <div className="board">
+    <div className="board" data-size={view.config?.card_size}>
       {gs.map((g) => <section key={g.name} className={`col${dropOn === g.name ? " drop" : ""}`} aria-label={g.name} data-column={g.name}
         onDragOver={(e) => { if (gp && e.dataTransfer.types.includes("text/hord-row")) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (dropOn !== g.name) setDropOn(g.name); } }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropOn((o) => (o === g.name ? null : o)); }}
@@ -891,7 +909,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         </Popover>
       </TopBar>
       {view.kind === "table" && <ColumnSheet open={colOpen} onOpenChange={setColOpen} col={col} view={view} target={colTarget} hidden={hiddenCols} order={cols.map((p) => p.key)} onChanged={columnsChanged} />}
-      <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} onSaved={columnsChanged} />
+      <ViewSheet open={!!viewOpen} onOpenChange={(o) => !o && setViewOpen(null)} col={col} view={viewOpen === "edit" ? view : null} sample={sample} onSaved={columnsChanged} />
       <MoveSheet open={moving} onOpenChange={setMoving} target={{ kind: "collection", slug: col.slug, area: summary?.area ?? null }} onMoved={() => {}} />
       <main id="main" aria-live="polite">
         {rows === null ? <Bones kind={bonesOf(view.kind)} /> : <>
@@ -901,7 +919,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
             ? <CalendarView col={col} view={view} rows={seen(rows)!} wide={wide} openId={openId} onOpen={open} onMove={moveDay} onAdd={addOnDay} />
             : view.kind === "gallery"
               ? <GalleryView tint={tint} col={col} view={view} rows={seen(rows)!} openId={openId}
-                groups={heads ? gs : undefined} head={(g) => groupHead(g, true, false)} folded={folded} onOpen={open} meta={(r) => cardParts(r, ["select", "status", "number", "date", "multi_select"]).slice(0, 3)} />
+                groups={heads ? gs : undefined} head={(g) => groupHead(g, true, false)} folded={folded} onOpen={open} values={(r, quiet) => cardValues(r, view, quiet)} />
               : view.kind === "board" ? board : table}
           {closedTotal > 0 && view.kind !== "calendar" && (
             <button type="button" className="quiet closed-link" onClick={async () => {

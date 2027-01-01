@@ -390,7 +390,8 @@ FAKE = r"""
     if (action === "view") {
       if (b.op === "create" && (!b.name || !b.name.trim())) throw new Error("A view needs a name.");
       const cfg = { ...(b.filter !== undefined ? { filter: b.filter } : {}), ...(b.sort !== undefined ? { sort: b.sort } : {}), ...(b.group_by ? { group_by: b.group_by } : {}),
-        ...(b.open_as === "centre" ? { open_as: "centre" } : {}), ...(b.date_by ? { date_by: b.date_by } : {}), ...(b.cover ? { cover: b.cover } : {}) };
+        ...(b.open_as === "centre" ? { open_as: "centre" } : {}), ...(b.date_by ? { date_by: b.date_by } : {}), ...(b.cover ? { cover: b.cover } : {}),
+        ...(b.card_show ? { card_show: b.card_show } : {}), ...(b.card_size && b.card_size !== "medium" ? { card_size: b.card_size } : {}) };
       if (b.op === "create") {
         const v = { id: "v-" + (views.length + 1), name: b.name, kind: b.kind, position: views.length, config: cfg };
         views.push(v); return v;
@@ -414,6 +415,8 @@ FAKE = r"""
       Object.assign(v, { name: b.name ?? v.name, kind: b.kind ?? v.kind, config: { ...v.config, ...cfg, ...(b.group_by !== undefined ? keep : {}) } });
       if (b.group_by === null || b.group_by === "") { v.config.group_by = null; delete v.config.group_order; } // HORD-92: kept as an explicit none
       if (b.freeze_title !== undefined) { if (b.freeze_title) v.config.freeze_title = true; else delete v.config.freeze_title; }
+      for (const k of ["cover", "card_show"]) if (b[k] === null) delete v.config[k]; // HORD-149
+      if (b.card_size === "medium") delete v.config.card_size;
       if (b.open_as === "side" || b.open_as === null) delete v.config.open_as;
       return v;
     }
@@ -459,7 +462,7 @@ FAKE = r"""
       rows.sort((a, c) => a.updated_at < c.updated_at ? -1 : 1);
       if (b.sort && b.sort[0] && b.sort[0].dir === "desc") rows.reverse();
       const off = b.offset || 0, lim = b.limit || 50, page = rows.slice(off, off + lim);
-      return { total: rows.length, rows: page.map(out), ...(off + page.length < rows.length ? { next_offset: off + page.length } : {}) };
+      return { total: rows.length, rows: page.map((r) => { const m = b.text_picture && (r.body || "").match(/!\[[^\]]*\]\(([^)]+)\)/); return m ? { ...out(r), picture: m[1] } : out(r); }), ...(off + page.length < rows.length ? { next_offset: off + page.length } : {}) };
     }
     if (action === "update" && pages.find((x) => x.id === b.id)) {
       const pg = pages.find((x) => x.id === b.id);
@@ -2204,6 +2207,67 @@ def run():
             for route in waiting: route.abort()
             ctx.close()
         pics = {0: {"photo": base + "/icon-512.png", "pomodoros": 3}, 1: {"photo": base + "/apple-touch-icon.png"}, 2: {"photo": base + "/missing-picture.png"}, 3: {"photo": base + "/kept-picture.png"}}
+        # HORD-149: each board and gallery view picks its cards' values, their order, picture and size (Keith, 1 Jan 2027: pills).
+        for w in (1280, 390):
+            label = f"{w} cards"
+            ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
+                                      device_scale_factor=2 if w < 500 else 1, has_touch=w < 500)
+            ctx.add_init_script(fake_js(schema=gal_schema, views=gal_views, extra=pics).replace('title, body: "", created_at',
+                'title, body: title.startsWith("Draft the opening") ? "Words.\\n\\n![A river](/icon-512.png)".replace("(/", "(" + location.origin + "/") : "", created_at'))
+            page = ctx.new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(base + "/c/parked-actions?view=v-board")
+            card = page.locator(".board .card", has_text="Hear back about the print proof")
+            card.wait_for()
+            check(card.locator(".pill").all_inner_texts() == ["Stromata"] and "Last touched" in card.inner_text() and page.locator(".board .cpic").count() == 0,
+                  f"{label}: a board that chose nothing keeps Hord's pick, as pills ({card.inner_text()!r})")
+            w0 = page.locator(".board .col").first.bounding_box()["width"]
+            page.click("#view-edit"); page.wait_for_selector("#card-sample .card")
+            check(page.locator("#card-sample").get_attribute("inert") is not None, f"{label}: the sample is only to look at")
+            on = lambda: page.eval_on_selector_all("ul[aria-labelledby=card-on] li[data-key]", "els => els.map((e) => e.dataset.key)")
+            check(on() == ["project", "due", "updated_at"], f"{label}: the sheet starts from what the cards show now ({on()})")
+            check(page.locator("ul[aria-labelledby=card-off] li[data-key=photo]").count() == 0, f"{label}: a picture column is offered as the picture, not as a value")
+            page.click("button[aria-label='Hide Last touched']"); page.click("button[aria-label='Hide Due']")
+            page.click("button[aria-label='Show Waiting on']"); page.click("button[aria-label='Show Pomodoros']")
+            page.click("button[aria-label='Move Waiting on up']")
+            check(on() == ["waiting_on", "project", "pomodoros"], f"{label}: values are shown, hidden and moved up ({on()})")
+            page.select_option("#view-cover", "photo"); page.locator("#view-sheet .type-opt", has_text="Small").click()
+            page.wait_for_selector("#card-sample[data-size=small] .cpic")
+            check(page.locator("#card-sample .val-k", has_text="Pomodoros").count() == 1, f"{label}: the sample follows the choices before they are saved")
+            audit(page, f"{label} sheet")
+            page.screenshot(path=str(SHOTS / f"cards-sheet-{w}.png"))
+            page.click("#view-save"); page.wait_for_selector("#view-sheet", state="detached")
+            sent = last_view(page)
+            check([sent.get(k) for k in ("cover", "card_show", "card_size")] == ["photo", ["waiting_on", "project", "pomodoros"], "small"], f"{label}: the view keeps all three ({sent})")
+            page.wait_for_selector(".board[data-size=small] .card .cpic")
+            check(card.locator(".vals > *").all_inner_texts() == ["The printer", "Stromata"], f"{label}: cards show the chosen values in order ({card.inner_text()!r})")
+            w1 = page.locator(".board .col").first.bounding_box()["width"]
+            check(w1 < w0 * (.7 if w < 500 else .9), f"{label}: small cards make narrower columns ({w0} to {w1})")
+            if w < 500:
+                b = page.locator(".board .col").nth(1).bounding_box()
+                check(b["x"] + b["width"] <= w, f"{label}: two small columns fit a phone ({b})")
+            audit(page, f"{label} board")
+            page.screenshot(path=str(SHOTS / f"cards-board-{w}.png"), full_page=True)
+            # A gallery: the picture from the row's text, then none, which draws text cards.
+            page.goto(base + "/c/parked-actions?view=v-gal"); page.wait_for_selector("#gallery .gcard")
+            n0 = len({round(b["x"]) for b in page.eval_on_selector_all("#gallery .gcard", "(els) => els.map((e) => e.getBoundingClientRect().toJSON())")})
+            page.click("#view-edit"); page.wait_for_selector("#sample-gallery .gcard")
+            page.select_option("#view-cover", ":text"); page.locator("#view-sheet .type-opt", has_text="Large").click()
+            page.click("#view-save"); page.wait_for_selector("#view-sheet", state="detached")
+            page.wait_for_selector("#gallery[data-size=large] .gcard:has-text('Draft the opening') img.gpic")
+            check(page.locator("#gallery img.gpic").count() == 1 and last_view(page)["card_show"] is None, f"{label}: the first picture in the text leads the card, and values nobody chose stay Hord's pick")
+            n1 = len({round(b["x"]) for b in page.eval_on_selector_all("#gallery .gcard", "(els) => els.map((e) => e.getBoundingClientRect().toJSON())")})
+            check(n1 < n0, f"{label}: large cards sit in fewer columns ({n0} to {n1})")
+            audit(page, f"{label} gallery")
+            page.click("#view-edit"); page.wait_for_selector("#sample-gallery .gcard")
+            page.select_option("#view-cover", ":none"); page.wait_for_selector("#sample-gallery.text-cards")
+            check(page.locator("#view-sheet input[name=card-size]").count() == 0, f"{label}: text cards size their own words, so no size is offered")
+            page.click("button[aria-label='Show Waiting on']"); page.click("#view-save"); page.wait_for_selector("#gallery.text-cards .gcard")
+            check("The printer" in page.locator("#gallery .gcard", has_text="Hear back").locator(".m").inner_text(), f"{label}: text cards keep one quiet line, with the chosen values")
+            audit(page, f"{label} text")
+            check(not errors, f"{label}: no script errors {errors[:2]}")
+            ctx.close()
         for w in (1280, 390):
             label = f"{w} gallery"
             ctx = browser.new_context(viewport={"width": w, "height": 860 if w > 500 else 800}, color_scheme="light",
@@ -2224,7 +2288,7 @@ def run():
             check(page.locator("#gallery .pic-broken").count() == 1, f"{label}: a link that won't load shows a quiet mark")
             check(page.get_attribute("#gallery img.gpic >> nth=0", "referrerpolicy") == "no-referrer", f"{label}: pictures load without a referrer")
             first = page.locator("#gallery .gcard", has_text="Sketch the lantern bracket")
-            check(first.locator("img.gpic").count() == 1 and "Home & family · Parked · 3" in first.inner_text(), f"{label}: a card shows its picture and a few values ({first.inner_text()!r})")
+            check(first.locator("img.gpic").count() == 1 and first.locator(".vals .pill").all_inner_texts() == ["Home & family", "Parked"] and first.locator(".val").inner_text().split() == ["Pomodoros", "3"], f"{label}: a card shows its picture and a few values ({first.inner_text()!r})")
             xs = sorted({round(b["x"]) for b in page.eval_on_selector_all("#gallery .gcard", "(els) => els.map((e) => e.getBoundingClientRect().toJSON())")})
             check((len(xs) >= 4) if w > 500 else (len(xs) == 2), f"{label}: cards sit in {'columns' if w > 500 else 'two columns'} ({len(xs)})")
             audit(page, label)
@@ -2236,7 +2300,7 @@ def run():
                 page.wait_for_selector("#view-sheet")
                 page.locator("#view-sheet .type-opt", has_text="Gallery").click()
                 opts = page.locator("#view-cover option").all_inner_texts()
-                check(opts == ["Chat link", "Notion link", "Photo"], f"{label}: the sheet offers the image and link columns ({opts})")
+                check(opts == ["No picture", "Chat link", "Notion link", "Photo", "First picture in the row's text"], f"{label}: the sheet offers none, the image and link columns, and the text ({opts})")
                 check(page.input_value("#view-cover") == "photo", f"{label}: the image column is the first choice")
                 check(page.input_value("#view-group") == "", f"{label}: a new gallery starts ungrouped, with grouping on offer")
                 page.fill("#view-name", "Pictures")

@@ -16,7 +16,11 @@ export interface ViewConfig {
   // A calendar view's date column (HORD-59): rows sit on the day it holds.
   date_by?: string;
   // A gallery view's picture column (HORD-22): each card leads with the image its link points at.
+  // HORD-149: a board's too; ":none" for no picture, ":text" for the first picture in the row's text.
   cover?: string;
+  // HORD-149: the values a board's or gallery's cards show, in order; unset, the ones Hord picks. And how big cards are.
+  card_show?: string[];
+  card_size?: "small" | "large";
   // How a row opens on a computer: a panel beside the table (the default since HORD-46, 10 Dec) or a dialog in the centre.
   open_as?: "centre" | "side";
   // Column widths in pixels for this view, dragged from a header's edge (HORD-40); a column not listed keeps the usual width.
@@ -34,6 +38,7 @@ export interface Collection extends CollectionSummary { id?: string; schema: Pro
 export interface Rec {
   id: string; collection: string | null; title: string; properties: Record<string, any>; body?: string; link?: string;
   created_at?: string; updated_at?: string;
+  picture?: string; // HORD-149: the first picture in its text, on a view whose cards lead with it
   clipped?: boolean | string; // a new row filled in elsewhere (HORD-70 shop page, HORD-86 PDF; a string is its note): kept only when Keith says so
   // Pages only
   area?: string | null; parent?: { id: string; title: string } | null; children?: PageRef[]; linked_from?: LinkRef[]; pinned?: boolean; icon?: string | null;
