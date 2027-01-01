@@ -1062,7 +1062,11 @@ button.hit:disabled { cursor: default; }
 .rule .icon-btn { flex: none; }
 
 /* Cells that edit in place (HORD-17): the title opens the row; other cells are buttons that open their editor. */
-.tr.row .td.t { padding: 0; align-self: stretch; display: flex; }
+/* The tickbox and the title share the title's FIRST baseline, so the box stays with the top line when a title wraps (Keith,
+   1 Jan). The pair centres in a row made taller by another column, and the link's ::after keeps the whole cell clickable. */
+.tr.row .td.t { padding: 0; align-self: stretch; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: first baseline; align-content: center; }
+.tr.row .tl { grid-column: 2; }
+.tr.row .tl::after { content: ""; position: absolute; inset: 0; }
 .tr.row .tl { display: flex; align-items: center; flex: 1; min-width: 0; min-height: var(--row); padding: var(--sp-3) var(--sp-5); color: inherit; text-decoration: none; }
 .tr.row .tl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-xs); }
 .td.ec { padding: 0; align-self: stretch; }
@@ -1177,11 +1181,17 @@ a.rel-chip { min-height: var(--row-nav); }
 .row-tick input { font: var(--t-body); width: var(--icon); height: var(--icon); margin: 0; accent-color: var(--ink); cursor: pointer; }
 .row-tick input:focus { outline: none; }
 .row-tick input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* In a row, the box centres on an empty line of the title's type, which gives it the title's baseline. Its ::after takes the
+   click for the full height of the cell, so a near miss ticks the row rather than opening it. */
+.tr.row .row-tick { --tick-w: calc(var(--sp-5) + var(--icon) + var(--sp-2)); z-index: 1; align-items: center; }
+.tr.row .row-tick::before { content: "\200b"; width: 0; font: var(--t-body); }
+.tr.row .row-tick::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--tick-w); }
+.tr.row .row-tick input { position: relative; z-index: 1; margin-block: -1em; } /* its own height never makes the row taller */
 .tr.row.picked, .tr.row.picked .td.t { background: var(--field-strong); }
 @media (pointer: fine) {
   .row-tick { display: grid; font: var(--t-caption); opacity: 0; }
   .row-tick input { font: var(--t-caption); min-height: var(--sp-12); height: var(--sp-12); }
-  .tr.row .row-tick { flex: none; padding: 0 var(--sp-2) 0 var(--sp-5); }
+  .tr.row .row-tick { display: flex; padding: 0 var(--sp-2) 0 var(--sp-5); }
   .tr.row .row-tick + .tl { padding-left: 0; }
   .th .row-tick { position: absolute; top: 0; bottom: 0; left: var(--sp-5); width: var(--icon); }
   .th .td.t:has(.row-tick:focus-within) .ty, .grid[data-picking] .th .td.t .ty { opacity: 0; }
@@ -1191,7 +1201,7 @@ a.rel-chip { min-height: var(--row-nav); }
   .tr.row:hover .row-tick, .th .td.t:hover .row-tick { opacity: 1; }
   .th .td.t:hover .ty { opacity: 0; }
 }
-@media (pointer: coarse) { .grid[data-picking] .row-tick { display: grid; flex: none; width: var(--tap); } }
+@media (pointer: coarse) { .grid[data-picking] .row-tick { --tick-w: var(--tap); display: flex; justify-content: center; width: var(--tap); } }
 .bulk-bar { align-items: center; gap: 0 var(--sp-8); }
 .bulk-bar .bulk-n { font: var(--t-body-strong); color: var(--ink); padding: var(--sp-5) 0 var(--sp-3); }
 .bulk-bar button { color: var(--ink); }
@@ -1430,9 +1440,11 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 @media (min-width: 900px) {
   .shell.panel-open, .shell:has(> .side-col:not(:empty)) { grid-template-columns: var(--head) minmax(0, 1fr) var(--panel); }
   .shell.tree-open.panel-open, .shell.tree-open:has(> .side-col:not(:empty)) { grid-template-columns: var(--head) var(--tree) minmax(0, 1fr) var(--panel); }
-  .side-col { min-width: 0; position: relative; }
-  /* HORD-103: the left edge drags the panel wider; a hairline shows on hover and focus. */
-  .panel-edge { display: flex; justify-content: center; position: absolute; z-index: 2; top: 0; bottom: 0; left: calc(var(--sp-6) * -1); width: var(--sp-12); cursor: col-resize; touch-action: none; }
+  /* One line parts the table from the row beside it (Keith, 1 Jan): both stand on the ground, so no tone does it. The
+     header's --edge, on the column and not the panel, so a loading row and a side sheet have it too. */
+  .side-col { min-width: 0; position: relative; border-left: var(--hair-w) solid var(--edge); }
+  /* HORD-103: that line drags the panel wider; it darkens on hover and focus. */
+  .panel-edge { display: flex; justify-content: center; position: absolute; z-index: 2; top: 0; bottom: 0; left: calc(var(--sp-6) * -1 - var(--hair-w) / 2); width: var(--sp-12); cursor: col-resize; touch-action: none; }
   .panel-edge::after { content: ""; position: sticky; top: var(--head); display: block; width: 1px; height: calc(100dvh - var(--head)); background: transparent; transition: background var(--dur-state) var(--ease-state); }
   .panel-edge:focus-visible { outline: none; }
   .panel-edge:focus-visible::after, .panel-dragging .panel-edge::after { background: var(--ink); }
@@ -1443,7 +1455,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
   .row-panel .sheet-bar { min-height: var(--sp-20); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--hair); }
   .row-panel .sheet-body { padding: var(--sp-2em) var(--sp-4em) 0; }
 }
-@media (hover: hover) and (pointer: fine) and (min-width: 900px) { .panel-edge:hover::after { background: var(--edge); } }
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) { .panel-edge:hover::after { background: var(--field-line); } }
 @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
   .row-panel { animation: arrive var(--dur-enter) var(--ease-enter); }
 }
