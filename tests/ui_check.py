@@ -2755,6 +2755,9 @@ def run():
             # HORD-103: the panel's left edge drags it wider, up to 60% of the window; the width is kept; a double-click resets it.
             pw = lambda: page.locator(".side-col").bounding_box()["width"]
             before = pw()
+            # 1 Jan: the open row is marked by its fill alone, with no bar at its left.
+            mark = page.evaluate("() => { const o = document.querySelector('.tr.row.open .td.t'), x = document.querySelector('.tr.row:not(.open):not(:hover) .td.t'), f = (e) => getComputedStyle(e); return [f(o).boxShadow, f(o).backgroundColor, f(x).backgroundColor]; }")
+            check(mark[0] == "none" and mark[1] != mark[2], f"{label}: the open row is marked by its fill, with no bar at its side ({mark})")
             # 1 Jan: a line parts the table from the open row at rest, the same line as the header's.
             line = page.evaluate("() => { const c = getComputedStyle(document.querySelector('.side-col')), h = getComputedStyle(document.querySelector('.apphead')); return [c.borderLeftWidth, c.borderLeftColor, h.borderBottomColor]; }")
             check(line[0] == "1px" and line[1] == line[2], f"{label}: a line parts the table from the open row ({line})")

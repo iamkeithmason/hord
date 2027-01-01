@@ -108,8 +108,7 @@
   --shadow-lift: 0 4px 14px color-mix(in srgb, var(--shade) 18%, transparent);
   --shadow-menu: 0 8px 30px light-dark(color-mix(in srgb, #000 16%, transparent), color-mix(in srgb, #000 50%, transparent)); /* deeper in the dark, where it has no line to help it */
   --shadow-sheet: 0 0 40px color-mix(in srgb, var(--shade) 14%, transparent);
-  /* Shadows that draw a line: the open row's ink bar, a column's drop marker, the title field's gold underline. */
-  --shadow-open: inset 2px 0 0 var(--ink);
+  /* Shadows that draw a line: a column's drop marker, the title field's gold underline. */
   --shadow-drop: inset 2px 0 0 var(--focus);
   /* A second button's outline (3:1), and the heavier foot under a field that holds something. */
   --shadow-outline: inset 0 0 0 1px var(--field-line);
@@ -1459,9 +1458,9 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 @media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
   .row-panel { animation: arrive var(--dur-enter) var(--ease-enter); }
 }
+/* The open row or card keeps the fill it has under the pointer, in every view, with no bar at its side (Keith, 1 Jan). */
 .tr.row.open, .tr.row.open .td.t { background: var(--field-strong); }
-.tr.row.open .td.t { box-shadow: var(--shadow-open); }
-.card.open { background: var(--field-strong); box-shadow: var(--shadow-open); }
+.card.open { background: var(--field-strong); }
 .row-step { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .row-step .icon-btn:disabled { color: var(--hair); }
 .row-at { padding: 0 var(--sp-2); font: var(--t-caption); color: var(--mute); font-variant-numeric: tabular-nums; }
@@ -1556,7 +1555,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .cv-add { display: grid; place-items: center; width: var(--sp-12); height: var(--sp-12); padding: 0; border: 0; border-radius: var(--r-xs); background: none; color: var(--mute); }
 .cv-new { width: 100%; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--ink); border-radius: var(--r-xs); background: var(--ground); font: var(--t-caption); }
 .cv-row { display: block; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-xs); background: var(--field-strong); font: var(--t-caption); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: grab; }
-.cv-row.open { box-shadow: var(--shadow-open); }
+.cv-row.open { background: color-mix(in srgb, var(--ink) 8%, var(--field-strong)); }
 .cv-row:active { cursor: grabbing; }
 .cv-undated { margin-top: var(--sp-8); }
 .cv-undated summary { cursor: pointer; font: var(--t-label); color: var(--mute); min-height: var(--tap); display: flex; align-items: center; gap: var(--sp-3); }
@@ -1591,7 +1590,6 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .gcard { display: block; break-inside: avoid; margin: 0 0 var(--sp-8); overflow: hidden; border-radius: var(--r-lg); background: var(--field); color: var(--ink); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .gcard:hover { background: var(--field-strong); } }
 .gcard.open { background: var(--field-strong); }
-.gcard.open .t { box-shadow: var(--shadow-open); }
 .gcard .gpic { display: block; width: 100%; height: auto; }
 .gcard .pic-broken { display: grid; place-items: center; aspect-ratio: 4 / 3; color: var(--mute); }
 .gcard .t { display: block; padding: var(--sp-5) var(--sp-6) var(--sp-1); overflow-wrap: anywhere; font: var(--t-body-strong); }
@@ -1601,8 +1599,7 @@ kbd { font: var(--t-caption); color: var(--mute); padding: 0 var(--sp-2); border
 .text-cards { columns: 3 260px; }
 .text-cards .gcard { border-radius: var(--r-xl); background: var(--tint-fill); color: var(--pill-ink); }
 @media (hover: hover) and (pointer: fine) { .text-cards .gcard:hover { background: color-mix(in srgb, var(--pill-ink) 6%, var(--tint-fill)); } }
-.text-cards .gcard.open { box-shadow: var(--shadow-open); }
-.text-cards .gcard.open .t { box-shadow: none; }
+.text-cards .gcard.open { background: color-mix(in srgb, var(--pill-ink) 6%, var(--tint-fill)); }
 .text-cards .gcard .t { padding: var(--sp-8) var(--sp-8) var(--sp-3); }
 .text-cards .gcard .t:last-child { padding-bottom: var(--sp-8); }
 .text-cards .gcard .m { padding: 0 var(--sp-8) var(--sp-8); color: var(--pill-ink); }
