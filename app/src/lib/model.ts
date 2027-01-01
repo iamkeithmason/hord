@@ -1,5 +1,5 @@
 // How a collection's rows are grouped, ranked and marked. Pure functions of the collection and its view.
-import type { Collection, PropDef, Rec, View } from "./types";
+import type { Collection, Group, PropDef, Rec, View } from "./types";
 import { dayNum, londonToday } from "./dates";
 
 export const propByKey = (c: Collection, k?: string) => c.schema.find((p) => p.key === k);
@@ -113,11 +113,16 @@ export const columns = (c: Collection, v: View) => (v.config?.columns ?? c.schem
 export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", "stone"];
 export function pillTone(c: Collection, p: PropDef, value: string | undefined | null): string {
   if (!value) return "";
+  const own = p.options?.find((o) => o.name === value)?.tint; // chosen in the option editor (HORD-49; a status too, HORD-148)
+  if (own && TINTS.includes(own)) return own;
   if (p.type === "status") {
     const mark = markOf(c, value);
     return mark === "done" ? "moss" : mark === "hollow" ? "amber" : mark === "todo" ? "stone" : "rose";
   }
   const i = (p.options ?? []).findIndex((o) => o.name === value);
-  const tint = p.options?.[i]?.tint; // chosen in the option editor (HORD-49); otherwise by place
-  return tint && TINTS.includes(tint) ? tint : TINTS[(i < 0 ? 7 : i) % TINTS.length];
+  return TINTS[(i < 0 ? 7 : i) % TINTS.length]; // otherwise by place
 }
+
+// A status's three groups, and the option a new row starts as: the one chosen (HORD-148), or the first still to do.
+export const GROUPS: { id: Group; name: string }[] = [{ id: "todo", name: "To do" }, { id: "in_progress", name: "In progress" }, { id: "complete", name: "Complete" }];
+export const startOption = (p?: PropDef) => (p?.options ?? []).find((o) => o.name === p?.start) ?? p?.options?.find((o) => o.group === "todo") ?? p?.options?.[0];

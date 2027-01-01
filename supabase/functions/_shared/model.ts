@@ -16,9 +16,11 @@ export const TINTS = ["rose", "amber", "moss", "clay", "plum", "ochre", "pine", 
 // matching column in that table when the relation shows both ways (Keith, 10 Dec: optional, as in Notion).
 // formula (HORD-105): worked out from the row's other columns by a small formula (formula.ts), each time it is read.
 // rollup: reads one column (prop) of the rows linked through a relation (via), shown as a list or worked out (calc).
+// start (HORD-148): the status option a new row starts as; unset, the app uses the first still to do.
 export interface PropDef {
   key: string; name: string; type: PropType; options?: Option[]; of?: string[]; prefix?: string; description?: string; icon?: string;
   to?: string; back?: string; via?: string; prop?: string; calc?: string; infobox?: boolean; formula?: string;
+  start?: string;
 }
 
 export type Target = { kind: "prop"; key: string } | { kind: "column"; column: "title" | "created_at" | "updated_at" | "num" }
@@ -38,7 +40,7 @@ export class HordError extends Error {
 }
 
 export const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const GROUPS: Group[] = ["todo", "in_progress", "complete"];
+export const GROUPS: Group[] = ["todo", "in_progress", "complete"];
 const AUTO: PropType[] = ["title", "created_time", "last_edited_time", "product", "unique_id", "rollup", "formula"];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -384,6 +386,41 @@ export function renameInView(cfg: any, key: string, from: string, to: string): a
     out.filter = cfg.filter.map(one);
   }
   return changed ? out : null;
+}
+
+// A view's settings with one option taken away (HORD-148): out of its group order and out of any filter on that column; a
+// test left with nothing to compare goes. A filter naming an option the column no longer has would stop the view loading.
+// Returns null when nothing in the view names the option.
+export function dropOptionFromView(cfg: any, key: string, name: string): any | null {
+  if (!cfg) return null;
+  let changed = false;
+  const out = { ...cfg };
+  if (cfg.group_by === key && Array.isArray(cfg.group_order) && cfg.group_order.includes(name)) {
+    changed = true;
+    out.group_order = cfg.group_order.filter((n: unknown) => n !== name);
+  }
+  if (Array.isArray(cfg.filter)) {
+    const one = (f: any): any => {
+      if (Array.isArray(f?.any)) { const any = f.any.map(one).filter(Boolean); return any.length ? { ...f, any } : null; }
+      if (f?.key !== key) return f;
+      if (Array.isArray(f.value) && f.value.includes(name)) {
+        changed = true;
+        const value = f.value.filter((v: unknown) => v !== name);
+        return value.length ? { ...f, value } : null;
+      }
+      if (f.value === name) { changed = true; return null; }
+      return f;
+    };
+    out.filter = cfg.filter.map(one).filter(Boolean);
+  }
+  return changed ? out : null;
+}
+
+// Where a deleted status's rows go (HORD-148): the first other option in its group, else the one new rows start as, else
+// the first left. Undefined when it is the only option.
+export function afterStatus(def: PropDef, name: string): string | undefined {
+  const rest = (def.options ?? []).filter((o) => o.name !== name), group = groupOf(def, name);
+  return (rest.find((o) => o.group === group) ?? rest.find((o) => o.name === def.start) ?? rest.find((o) => o.group === "todo") ?? rest[0])?.name;
 }
 
 // A column's footer calculation in one view (HORD-57, 64, 65). Counts suit every column; sums and averages suit numbers;

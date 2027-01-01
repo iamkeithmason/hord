@@ -6,9 +6,11 @@ import { api } from "@/lib/api";
 import { allCollections, HIDDEN, useApp } from "@/lib/app";
 import { calcChoice, calcGroups, ROLLUP_SHOW } from "@/lib/calc";
 import type { Collection, PropDef, View } from "@/lib/types";
-import { Icon } from "./icons";
+import { Icon, Pill } from "./icons";
 import { IconSheet } from "./IconSheet";
 import { Need, refusal, useNeed } from "./Need";
+import { hasOptions, OptionEditor } from "./OptionEditor";
+import { pillTone } from "@/lib/model";
 import { deleteColumn, typeIcon } from "./ColumnMenu";
 import { Button } from "./ui/button";
 import { SideSheet as Sheet, SheetClose, SheetContent, SheetTitle } from "./ui/sheet";
@@ -60,6 +62,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   const [check, setCheck] = useState<{ type: string; keep: number; lose: number; views?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false); // HORD-62
+  const [shaping, setShaping] = useState(false); // HORD-148: the sheet shows the column's options instead
   // HORD-61: a relation's table and whether it shows both ways; a rollup's relation, column and calculation.
   const [to, setTo] = useState("");
   const [both, setBoth] = useState(true);
@@ -72,7 +75,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
 
   useEffect(() => {
     if (!open) return;
-    setMode(target);
+    setMode(target); setShaping(false);
     setName(target?.kind === "edit" ? target.prop.name : "");
     setType(target?.kind === "edit" ? target.prop.type : "text");
     setAbout(target?.kind === "edit" ? target.prop.description ?? "" : "");
@@ -110,6 +113,7 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
   };
 
   const prop = mode?.kind === "edit" ? mode.prop : null;
+  const live = prop ? col.schema.find((p) => p.key === prop.key) ?? prop : null; // its options as they stand now
   const insert = (side: "left" | "right") => { if (prop) { setMode({ kind: "add", beside: prop.key, side }); setName(""); setType("text"); setCheck(null); } };
   const canRetype = !!prop && TYPES.some((t) => t.type === prop.type);
   const optionList = () => options.split(/\n|,/).map((o) => o.trim()).filter(Boolean);
@@ -182,8 +186,9 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" id="column" aria-describedby={undefined}>
         <div className="sheet-bar">
-          <SheetClose className="icon-btn" aria-label="Close"><Icon name="x" /></SheetClose>
-          <SheetTitle className="crumb">{mode?.kind === "add" ? "New column" : "Column"}</SheetTitle>
+          {shaping ? <button type="button" className="icon-btn" id="opt-back" aria-label="Back to the column" onClick={() => setShaping(false)}><Icon name="arrow-left" /></button>
+            : <SheetClose className="icon-btn" aria-label="Close"><Icon name="x" /></SheetClose>}
+          <SheetTitle className="crumb">{shaping && prop ? `${prop.name} options` : mode?.kind === "add" ? "New column" : "Column"}</SheetTitle>
         </div>
         {mode?.kind === "add" && (
           <form className="sheet-body col-form" onSubmit={add}>
@@ -248,7 +253,10 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
             )}
           </form>
         )}
-        {prop && (
+        {shaping && live && (
+          <div className="sheet-body opt-sheet"><OptionEditor p={live} col={col} bare onColumn={() => { onChanged().catch(fail); }} /></div>
+        )}
+        {prop && !shaping && (
           <div className="sheet-body col-form">
             <form onSubmit={rename}>
               <label className="field"><span className="k">Name</span>
@@ -264,6 +272,13 @@ export function ColumnSheet({ open, onOpenChange, col, view, target, hidden, ord
               {canRetype ? typePicker(check?.type ?? prop.type, (t) => { clear(); retype(t); }, "edit-type") : <p className="w" id="col-auto">{AUTO[prop.type] ?? typeLabel(prop.type)}</p>}
             </fieldset>
             <Need need={need} at="edit-type" />
+            {live && hasOptions(live) && !check && (
+              <div className="field"><span className="k">Options</span>
+                <button type="button" className="opt-go" id="col-options" onClick={() => setShaping(true)}>
+                  <span className="opt-few">{(live.options ?? []).length ? live.options!.map((o) => <Pill key={o.name} tone={pillTone(col, live, o.name)}>{o.name}</Pill>) : "None yet"}</span>
+                  <span className="do">Edit</span><Icon name="caret-right" />
+                </button></div>
+            )}
             {prop.type === "formula" && <>
               <FormulaField value={formula} onChange={(v) => { setFormula(v); clear(); }} columns={col.schema.filter((p) => p.key !== prop.key)} id="col-formula-edit"
                 need={need} mark={mark} />

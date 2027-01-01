@@ -5,7 +5,7 @@ import { api, local } from "@/lib/api";
 import { areaOf, collectionOf, useApp, useAreaSlugs } from "@/lib/app";
 import { age, duePhrase, longDate, stamp } from "@/lib/dates";
 import { gridKeys, roveGrid } from "@/lib/grid";
-import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
+import { closedGroups, columns, groupProp, groups, markOf, pillTone, propByKey, startOption, statusProp, valueOf, withTimes, type RowGroup } from "@/lib/model";
 import { useNav } from "@/lib/nav";
 import type { Collection, PropDef, Rec, View } from "@/lib/types";
 import { Icon, PinnedIcon, Pill, Stone } from "@/components/icons";
@@ -31,6 +31,7 @@ import { GalleryView, Picture } from "@/components/GalleryView";
 import { EmptyWords } from "@/components/EmptyWords";
 import { tintOf } from "@/components/Cuts";
 import { ColumnMenu } from "@/components/ColumnMenu";
+import { hasOptions } from "@/components/OptionEditor";
 import { PropertiesPopover } from "@/components/PropertiesPopover";
 import { CellPeek } from "@/components/CellPeek";
 import { ViewChips } from "@/components/ViewChips";
@@ -618,8 +619,11 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
   };
   async function addRow(g: RowGroup, title: string): Promise<boolean> {
     if (!col || !view) return false;
+    // HORD-148: a new row starts as the status the table says; one typed under "No status" stays without.
+    const sp = statusProp(col), first = startOption(sp);
+    const starts = sp && first ? { [sp.key]: gp === sp && !sp.options!.some((o) => o.name === g.name) ? null : first.name } : {};
     try {
-      const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title, properties: groupValues(g), body: col.template ?? "" }] });
+      const [made] = await api<Rec[]>("create", { collection: col.slug, records: [{ title, properties: { ...starts, ...groupValues(g) }, body: col.template ?? "" }] });
       const out = await loadRows(col, view);
       const shut = statusProp(col)?.options?.find((o) => o.name === g.name)?.group === "complete";
       if (!shut && !out.some((r) => r.id === made.id)) toast(`Kept ${title}. This view's filter hides it.`);
@@ -644,7 +648,7 @@ export function CollectionScreen({ slug, version, onNew }: { slug: string; versi
         : undefined;
       return <EditCell key={p.key} p={p} col={col} value={v} after={after} linked={!!parts} label={`${p.name} for ${rec.title}`} className={s.cls} self={rec.id}
         onSave={async (v) => { await saveCell(rec, p, v); }} onCreate={(name, picked) => createOption(rec, p, name, picked)}
-        onColumn={p.type === "select" || p.type === "multi_select" ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{parts ? <CellLinks parts={parts} /> : s.node}</span></EditCell>;
+        onColumn={hasOptions(p) ? optionsEdited(p) : undefined}><span className="cv" title={s.title}>{parts ? <CellLinks parts={parts} /> : s.node}</span></EditCell>;
     }
     return <span key={p.key} role="cell" className={`td ${s.cls}`} title={s.title}>{s.node}</span>;
   };

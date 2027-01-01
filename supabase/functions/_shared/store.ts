@@ -437,6 +437,8 @@ export async function createRecords(c: Collection, items: any[], who: Actor) {
     props: validateProps(c.schema, it?.properties ?? {}, { partial: false }),
     body: String(it?.body ?? ""),
   }));
+  // HORD-148: a row that says nothing of its status takes the one chosen for new rows; an explicit null leaves it empty.
+  for (const p of c.schema) if (p.type === "status" && p.start) for (const x of clean) if (!(p.key in x.props)) x.props[p.key] = p.start;
   for (const x of clean) for (const k of Object.keys(x.props)) if (x.props[k] === null) delete x.props[k];
   for (const x of clean) await checkLinks(c, x.props);
   await checkWriteCap(who, clean.length);
@@ -818,7 +820,8 @@ export async function duplicateRecord(ref: string, title: string | undefined, wh
   const { record, collection: c } = await fetchRecord(ref);
   const name = title !== undefined ? title : record.title;
   if (c) {
-    const [made] = await createRecords(c, [{ title: name, properties: record.props ?? {}, body: record.body ?? "" }], who);
+    const blank = Object.fromEntries(c.schema.filter((p) => p.type === "status").map((p) => [p.key, null])); // a copy without a status stays so
+    const [made] = await createRecords(c, [{ title: name, properties: { ...blank, ...(record.props ?? {}) }, body: record.body ?? "" }], who);
     return made;
   }
   const made: any = await createPage({ title: name, body: record.body ?? "", ...(record.parent_id ? { parent: record.parent_id } : { area: record.area_id }) }, who);

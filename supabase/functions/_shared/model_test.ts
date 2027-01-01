@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView, summaryText, spanOf,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView, dropOptionFromView, afterStatus, summaryText, spanOf,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -355,6 +355,26 @@ Deno.test("a summary's parts: one line, empty as none, and refused when they run
   assertEquals(summaryText(undefined, "next_step", 20), null);
   assertThrows(() => summaryText("x".repeat(21), "gist", 20), HordError, "20 characters at most");
   assertThrows(() => summaryText(4, "gist", 20), HordError);
+});
+
+Deno.test("a deleted option leaves the views that name it (HORD-148)", () => {
+  const cfg = { group_by: "status", group_order: ["Doing", "Parked"], columns: ["title"], filter: [
+    { key: "status", op: "in", value: ["Doing", "Parked"] }, { key: "status", op: "is", value: "Doing" }, { key: "project", op: "is", value: "Doing" },
+    { any: [{ key: "status", op: "is", value: "Doing" }] }, { any: [{ key: "status", op: "is", value: "Doing" }, { key: "due", op: "is_empty" }] },
+    { key: "status", op: "group_is_not", value: "complete" }] };
+  assertEquals(dropOptionFromView(cfg, "status", "Doing"), { group_by: "status", group_order: ["Parked"], columns: ["title"], filter: [
+    { key: "status", op: "in", value: ["Parked"] }, { key: "project", op: "is", value: "Doing" }, { any: [{ key: "due", op: "is_empty" }] },
+    { key: "status", op: "group_is_not", value: "complete" }] });
+  assertEquals(dropOptionFromView(cfg, "status", "Waiting"), null);
+});
+
+Deno.test("a deleted status's rows go to its group, then to where new rows start (HORD-148)", () => {
+  const st = schema.find((p) => p.key === "status")!;
+  assertEquals(afterStatus(st, "Done"), "Dropped");
+  assertEquals(afterStatus(st, "Parked"), "Doing");
+  const alone: PropDef = { ...st, start: "Waiting", options: st.options!.filter((o) => o.name !== "Dropped") };
+  assertEquals(afterStatus(alone, "Done"), "Waiting");
+  assertEquals(afterStatus({ ...st, options: [st.options![0]] }, "Parked"), undefined);
 });
 
 Deno.test("spans of days (HORD-150): this is the calendar's, past and next roll and take in today", () => {

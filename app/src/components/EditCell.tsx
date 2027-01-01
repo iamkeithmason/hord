@@ -3,7 +3,8 @@
 // picker beside the cell (HORD-35): an option list to type into, or a day field with a month grid.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import type { Collection, Link, PropDef } from "@/lib/types";
-import { DayPicker, OptionList, type OnColumn } from "./Pickers";
+import type { OnColumn } from "./OptionEditor";
+import { DayPicker, OptionList } from "./Pickers";
 import { links, RelationList, toggled } from "./RelationPicker";
 import { Icon } from "./icons";
 import { Popover, PopoverAnchor, PopoverContent } from "./ui/popover";

@@ -1,9 +1,9 @@
 // Columns (HORD-4): Keith shapes a table's columns from its header in the app. Kept apart from store.ts so the store
 // stays as it was; this builds on its reads, its event log and the pure helpers in model.ts.
 import {
-  calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, PropDef, renameInView, TINTS,
+  calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, Option, PropDef, renameInView, TINTS,
   planMove, rollupCalcs, ROLLUP_SOURCES, validateProps,
-  SchemaChanged, withSchemaRetry, dropFromView,
+  SchemaChanged, withSchemaRetry, dropFromView, dropOptionFromView, afterStatus, Group, GROUPS,
 } from "./model.ts";
 import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, recordOut, sql } from "./store.ts";
 import { formulaProps, renameInFormula } from "./formula.ts";
@@ -13,8 +13,16 @@ import { formulaProps, renameInFormula } from "./formula.ts";
 
 export const NEW_COLUMN_TYPES = ["text", "number", "select", "multi_select", "checkbox", "date", "url", "image"];
 const WITH_OPTIONS = ["select", "multi_select"];
+const OPTIONED = [...WITH_OPTIONS, "status"]; // HORD-148: a status's options change too; each also has a group
 const TYPE_WORDS: Record<string, string> = { text: "text", number: "a number", select: "a select", multi_select: "tags", checkbox: "a tickbox",
   date: "a date", url: "a web link", image: "an image" };
+
+// A status option joins the end of its group, so the whole list still reads to do, under way, complete.
+function intoGroup(opts: Option[], o: Option): Option[] {
+  const last = opts.findLastIndex((x) => x.group === o.group);
+  const at = last >= 0 ? last + 1 : opts.findIndex((x) => GROUPS.indexOf(x.group!) > GROUPS.indexOf(o.group!));
+  return at < 0 ? [...opts, o] : [...opts.slice(0, at), o, ...opts.slice(at)];
+}
 
 export function editColumn(args: Parameters<typeof editColumnOnce>[0], who: Actor) {
   return withSchemaRetry(() => editColumnOnce(args, who));
@@ -24,7 +32,7 @@ async function editColumnOnce(args: {
   collection?: string; op?: string; key?: string; name?: string; type?: string; options?: string[];
   beside?: string; side?: "left" | "right"; view?: string; confirm?: boolean; columns?: string[]; width?: number | null;
   to?: string; tint?: string | null; names?: string[]; description?: string | null; on?: boolean; calc?: string | null; icon?: string | null;
-  both?: boolean; back_name?: string; via?: string; prop?: string; formula?: string; undo?: any;
+  both?: boolean; back_name?: string; via?: string; prop?: string; formula?: string; undo?: any; group?: string;
 }, who: Actor) {
   const c = await getCollection(String(args.collection ?? ""));
   const schema: PropDef[] = [...c.schema];
@@ -367,66 +375,86 @@ async function editColumnOnce(args: {
     return { collection: c.slug, column: def, restored: values.length };
   }
 
-  // HORD-141: take an option off a select or tags column. Rows that held it lose it; Undo puts the option and those
-  // rows back.
+  const groupIn = (g: unknown): Group => {
+    if (!GROUPS.includes(g as Group)) throw new HordError(`A status option goes in one of three groups: ${GROUPS.join(", ")}.`);
+    return g as Group;
+  };
+
+  // HORD-141: take an option off a column. Rows that held it lose it, or, for a status, move to another option (HORD-148),
+  // since a row without a status would drop out of its group. Views that name it stop naming it. Undo puts it all back.
   if (args.op === "option_remove" || args.op === "option_restore") {
     const p = find(args.key);
-    if (!WITH_OPTIONS.includes(p.type)) throw new HordError(`Only a select or tags column's options are removed here; ${p.name} is a ${p.type}.`);
+    if (!OPTIONED.includes(p.type)) throw new HordError(`Only a select, tags or status column has options; ${p.name} is a ${p.type}.`);
     const opts = p.options ?? [];
     if (args.op === "option_remove") {
       const o = opts.find((x) => x.name === args.name);
       if (!o) throw new HordError(`"${args.name}" isn't an option for ${p.name}.`, "not_found");
-      const rows = p.type === "select"
-        ? (await sql`select id from hord.records where collection_id = ${c.id} and props->>${p.key} = ${o.name}`).map((r: any) => r.id)
-        : (await sql`select id from hord.records where collection_id = ${c.id} and jsonb_typeof(props->${p.key}) = 'array' and props->${p.key} ? ${o.name}`).map((r: any) => r.id);
+      if (p.type === "status" && opts.length < 2) throw new HordError(`${o.name} is ${p.name}'s only option. Add another before deleting it.`);
+      const rows = p.type === "multi_select"
+        ? (await sql`select id from hord.records where collection_id = ${c.id} and jsonb_typeof(props->${p.key}) = 'array' and props->${p.key} ? ${o.name}`).map((r: any) => r.id)
+        : (await sql`select id from hord.records where collection_id = ${c.id} and props->>${p.key} = ${o.name}`).map((r: any) => r.id);
+      const to = p.type === "status" && rows.length ? afterStatus(p, o.name) : undefined;
+      const def: PropDef = { ...p, options: opts.filter((y) => y !== o) };
+      if (def.start === o.name) delete def.start;
+      const changed = views.map((v: any) => [v, dropOptionFromView(v.config, p.key, o.name)]).filter((x: any) => x[1]);
       await sql.begin(async (tx: any) => {
-        await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? { ...p, options: opts.filter((y) => y !== o) } : x)));
+        await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? def : x)));
+        if (rows.length && to) await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, to_jsonb(${to}::text)) where id = any(${rows})`;
         if (rows.length && p.type === "select") await tx`update hord.records set props = props - ${p.key} where id = any(${rows})`;
         if (rows.length && p.type === "multi_select") await tx`update hord.records set props = jsonb_set(props, ${[p.key]},
           coalesce((select jsonb_agg(e) from jsonb_array_elements(props->${p.key}) e where e <> to_jsonb(${o.name}::text)), '[]'::jsonb)) where id = any(${rows})`;
+        for (const [v, cfg] of changed) await tx`update hord.views set config = ${sql.json(cfg)} where id = ${v.id}`;
       });
-      await logEvent(who, "option_remove", null, c.id, { key: p.key, name: o.name, rows: rows.length });
-      return { collection: c.slug, column: { ...p, options: opts.filter((y) => y !== o) }, key: p.key, name: o.name, removed: rows.length, undo: { option: o, index: opts.indexOf(o), rows } };
+      await logEvent(who, "option_remove", null, c.id, { key: p.key, name: o.name, rows: rows.length, ...(to ? { to } : {}) });
+      return { collection: c.slug, column: def, key: p.key, name: o.name, removed: rows.length, ...(to ? { to } : {}),
+        undo: { option: o, index: opts.indexOf(o), rows, start: p.start === o.name, views: changed.map(([v]: any) => [v.id, v.config]) } };
     }
     const u = args.undo ?? {};
     const o = u.option;
     if (!o?.name) throw new HordError("Nothing to put back.");
+    if (p.type === "status") groupIn(o.group);
     const rows: string[] = Array.isArray(u.rows) ? u.rows.map(String) : [];
     const has = opts.some((x) => x.name === o.name);
     const nextOpts = has ? opts : [...opts.slice(0, Number(u.index) || 0), o, ...opts.slice(Number(u.index) || 0)];
+    const def: PropDef = { ...p, options: nextOpts, ...(u.start && p.type === "status" ? { start: o.name } : {}) };
+    const viewIds = new Set(views.map((v: any) => v.id));
     await sql.begin(async (tx: any) => {
-      if (!has) await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? { ...p, options: nextOpts } : x)));
-      if (rows.length && p.type === "select") await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, to_jsonb(${o.name}::text)) where id = any(${rows}) and collection_id = ${c.id}`;
+      if (!has) await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? def : x)));
+      if (rows.length && p.type !== "multi_select") await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, to_jsonb(${o.name}::text)) where id = any(${rows}) and collection_id = ${c.id}`;
       if (rows.length && p.type === "multi_select") await tx`update hord.records set props = jsonb_set(props, ${[p.key]},
         case when jsonb_typeof(props->${p.key}) = 'array' then (props->${p.key}) || to_jsonb(${o.name}::text) else jsonb_build_array(${o.name}::text) end)
         where id = any(${rows}) and collection_id = ${c.id} and not coalesce(props->${p.key} ? ${o.name}, false)`;
+      for (const [id, cfg] of (Array.isArray(u.views) ? u.views : [])) if (viewIds.has(id)) await tx`update hord.views set config = ${sql.json(cfg)} where id = ${id}`;
     });
     await logEvent(who, "option_restore", null, c.id, { key: p.key, name: o.name, rows: rows.length });
-    return { collection: c.slug, column: { ...p, options: nextOpts }, key: p.key, name: o.name, restored: rows.length };
+    return { collection: c.slug, column: has ? p : def, key: p.key, name: o.name, restored: rows.length };
   }
 
   // A select or tags column may start with no options (HORD-138): its cells create them as they're typed (HORD-35).
-  // Add an option to a select column (HORD-35: "Create …" in the option picker). An existing one is simply returned.
+  // Add an option (HORD-35: "Create …" in the option picker; HORD-148: the option editor, where a status option says its
+  // group and joins the end of it). An existing one is simply returned.
   if (args.op === "option") {
     const p = find(args.key);
-    if (!WITH_OPTIONS.includes(p.type)) throw new HordError(`Only a select or tags column takes new options here; ${p.name} is a ${p.type}.`);
+    if (!OPTIONED.includes(p.type)) throw new HordError(`Only a select, tags or status column takes options; ${p.name} is a ${p.type}.`);
     const name = String(args.name ?? "").trim().slice(0, 60);
     if (!name) throw new HordError("An option needs a name.");
+    const group = p.type === "status" ? groupIn(args.group) : undefined;
     const opts = p.options ?? [];
     const hit = opts.find((o) => fold(o.name) === fold(name));
-    if (hit) return { collection: c.slug, column: p, option: hit.name };
-    if (opts.length >= 50) throw new HordError(`${p.name} has 50 options, the most a select takes.`);
-    const def: PropDef = { ...p, options: [...opts, { name }] };
+    if (hit) return { collection: c.slug, column: p, option: hit.name, said: `${p.name} already has ${hit.name}.` };
+    if (opts.length >= 50) throw new HordError(`${p.name} has 50 options, the most a column takes.`);
+    const def: PropDef = { ...p, options: group ? intoGroup(opts, { name, group }) : [...opts, { name }] };
     schema[schema.indexOf(p)] = def;
     await saveSchema(c, schema);
-    await logEvent(who, "column_option", null, c.id, { key: p.key, name });
+    await logEvent(who, "column_option", null, c.id, { key: p.key, name, ...(group ? { group } : {}) });
     return { collection: c.slug, column: def, option: name };
   }
 
   // Shape a select's or tags column's options from its picker (HORD-49): rename (rows and views follow), recolour, reorder.
-  if (args.op === "option_rename" || args.op === "option_tint" || args.op === "option_order") {
+  // A status's options (HORD-148) also move between its three groups, and one of them is where new rows start.
+  if (["option_rename", "option_tint", "option_order", "option_group", "option_start"].includes(args.op ?? "")) {
     const p = find(args.key);
-    if (!WITH_OPTIONS.includes(p.type)) throw new HordError(`Only a select or tags column's options change here; ${p.name} is a ${p.type}.`);
+    if (!OPTIONED.includes(p.type)) throw new HordError(`Only a select, tags or status column has options; ${p.name} is a ${p.type}.`);
     const opts = p.options ?? [];
     const save = async (def: PropDef, detail: unknown) => {
       schema[schema.indexOf(p)] = def;
@@ -434,14 +462,22 @@ async function editColumnOnce(args: {
       await logEvent(who, args.op!, null, c.id, detail);
       return { collection: c.slug, column: def };
     };
-    if (args.op === "option_order") {
+    const ordered = (list: Option[]) => {
       const names = Array.isArray(args.names) ? args.names.map(String) : [];
-      const same = names.length === opts.length && new Set(names).size === names.length && names.every((n) => opts.some((o) => o.name === n));
+      const same = names.length === list.length && new Set(names).size === names.length && names.every((n) => list.some((o) => o.name === n));
       if (!same) throw new HordError("A new order has the same options, each once.");
-      return save({ ...p, options: names.map((n) => opts.find((o) => o.name === n)!) }, { key: p.key });
-    }
+      return names.map((n) => list.find((o) => o.name === n)!);
+    };
+    if (args.op === "option_order") return save({ ...p, options: ordered(opts) }, { key: p.key });
     const o = opts.find((x) => x.name === args.name);
     if (!o) throw new HordError(`"${args.name}" isn't an option for ${p.name}.`, "not_found");
+    if (args.op === "option_group" || args.op === "option_start") {
+      if (p.type !== "status") throw new HordError(`Only a status column has groups and a starting option; ${p.name} is a ${p.type}.`);
+      if (args.op === "option_start") return save({ ...p, start: o.name }, { key: p.key, name: o.name });
+      const moved = { ...o, group: groupIn(args.group) };
+      return save({ ...p, options: args.names ? ordered(opts.map((x) => (x === o ? moved : x))) : intoGroup(opts.filter((x) => x !== o), moved) },
+        { key: p.key, name: o.name, group: moved.group });
+    }
     if (args.op === "option_tint") {
       if (args.tint !== null && !TINTS.includes(String(args.tint))) throw new HordError(`An option's colour is one of: ${TINTS.join(", ")}.`);
       const next = { ...o };
@@ -454,10 +490,11 @@ async function editColumnOnce(args: {
     if (opts.some((x) => x !== o && fold(x.name) === fold(to))) throw new HordError(`${p.name} already has an option called ${to}.`);
     const def: PropDef = { ...p, options: opts.map((x) => (x === o ? { ...x, name: to } : x)) };
     const from = o.name;
+    if (def.start === from) def.start = to;
     // The option's new name reaches every row that holds it and every view that groups or filters by it, all at once.
     await sql.begin(async (tx: any) => {
       await writeSchema(tx, c.id, c.schema, schema.map((x) => (x === p ? def : x)));
-      if (p.type === "select") {
+      if (p.type !== "multi_select") {
         await tx`update hord.records set props = jsonb_set(props, ${[p.key]}, to_jsonb(${to}::text))
           where collection_id = ${c.id} and props->>${p.key} = ${from}`;
       } else {
@@ -531,7 +568,7 @@ async function editColumnOnce(args: {
     return { collection: c.slug, ...(said ? { said } : {}), column: def, keep: plan.length - lost, lose: lost };
   }
 
-  throw new HordError("op is add, rename, describe, icon, formula, infobox, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, option_remove, option_restore, delete, restore, hide or show.");
+  throw new HordError("op is add, rename, describe, icon, formula, infobox, rollup, retype, move, order, width, wrap, calc, option, option_rename, option_tint, option_order, option_group, option_start, option_remove, option_restore, delete, restore, hide or show.");
 }
 
 // A new column joins every view that lists its columns, beside the column it was added from where there is one.

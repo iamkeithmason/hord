@@ -8,6 +8,7 @@ import { startUsage, track } from "@/lib/usage";
 import { AppContext, areaOf, collectionOf } from "@/lib/app";
 import { NavContext, type Go } from "@/lib/nav";
 import { HeadContext, type Head } from "@/lib/head";
+import { startOption } from "@/lib/model";
 import type { Collection, Outline, Rec } from "@/lib/types";
 import { Nav } from "@/components/Nav";
 import { Header, Rail, TabBar, Tree, type Here } from "@/components/Shell";
@@ -235,7 +236,7 @@ export default function App() {
         const col = await collection(slug);
         if (!live) return;
         const sp = col.schema.find((x) => x.type === "status");
-        const first = sp?.options?.find((o) => o.group === "todo") ?? sp?.options?.[0];
+        const first = startOption(sp);
         const draft = into && url.searchParams.get("draft") ? takeDraft(slug) : null; // HORD-86: a row read from a PDF
         const shared = into && url.searchParams.get("shared") ? sharedFill(col, url.searchParams) : null; // HORD-135
         const given = draft ?? shared ?? (into ? prefill(col, url.searchParams) : null);

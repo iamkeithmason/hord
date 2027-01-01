@@ -1143,28 +1143,63 @@ a.rel-chip { min-height: var(--row-nav); }
 .tick-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 @media (hover: hover) and (pointer: fine) { .tick-btn:hover { background: var(--field-strong); } }
 .opt-edit-item { border-top: 1px solid var(--hair); }
-/* Editing a column's options (HORD-49): a name field, a colour and a drag handle per option. */
-.opt-edit { display: grid; gap: var(--sp-2); }
-.opt-edit .w { margin: var(--sp-2); font: var(--t-caption); color: var(--mute); }
-.opt-edit-head { display: flex; align-items: center; gap: var(--sp-2); }
+/* Editing a column's options (HORD-49, HORD-148): each as its pill with a handle; pressed, it opens in place for its
+   name, colour, group and the rest. A status lists them under its three groups. */
+.opt-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.opt-edit .w { margin: 0; font: var(--t-caption); color: var(--mute); }
+.opt-edit-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-nav); padding-left: var(--sp-2); }
 .opt-edit-head .icon-btn { margin-left: 0; width: var(--row-nav); height: var(--row-nav); }
 .opt-edit-head .k { font: var(--t-label); color: var(--mute); }
-.opt-edit ul { display: grid; gap: var(--sp-1); max-height: min(50vh, var(--radix-popover-content-available-height)); overflow-y: auto; }
+.opt-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+.popover .opt-groups { max-height: min(60vh, calc(var(--radix-popover-content-available-height) - 2 * var(--sp-20))); overflow-y: auto; }
+.opt-group + .opt-group { border-top: 1px solid var(--hair); padding-top: var(--sp-2); }
+.opt-group-head { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--row-nav); padding-left: var(--sp-2); }
+.opt-group-head h3 { margin: 0; font: var(--t-label); color: var(--ink); }
+.opt-group-head .w { flex: 1; min-width: 0; }
+.opt-group-head .icon-btn { margin: 0 0 0 auto; width: var(--row-nav); height: var(--row-nav); }
+.opt-edit ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .opt-edit li.dragging { opacity: .5; }
 .opt-edit li.over { box-shadow: inset 0 2px 0 var(--focus); }
-.opt-row { display: flex; align-items: center; gap: var(--sp-2); }
+.opt-group.over-end ul { box-shadow: inset 0 -2px 0 var(--focus); }
+.opt-edit li.open { border-radius: var(--r); background: var(--field); }
+.opt-none { padding: var(--sp-2); }
+.opt-row { display: flex; align-items: center; gap: var(--sp-1); }
+.opt-open { display: flex; flex: 1; align-items: center; gap: var(--sp-4); min-width: 0; min-height: var(--row-nav); padding: 0 var(--sp-4) 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--mute); font: var(--t-caption); text-align: left; }
+.opt-open .lbl { display: flex; flex: 1; min-width: 0; }
+.opt-open .ic { color: var(--mute); }
+.opt-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.opt-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+.opt-more .k { display: block; margin-bottom: var(--sp-2); font: var(--t-caption); color: var(--mute); }
+.opt-seg { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.opt-seg button { min-height: var(--row-nav); padding: 0 var(--sp-5); border: 0; border-radius: var(--r-sm); background: var(--field-strong); color: var(--ink); font: var(--t-label); }
+.opt-seg button[aria-checked="true"] { background: var(--ink); color: var(--ground); }
+.opt-seg button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.opt-do { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2) var(--sp-8); }
+.opt-do .word-btn { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.opt-add { display: flex; align-items: center; gap: var(--sp-2); padding-left: var(--sp-2); }
+.opt-sheet { padding-bottom: var(--sp-16); }
+.opt-sheet .opt-open { font: var(--t-label); font-weight: 400; }
+.opt-go { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--tap); padding: var(--sp-5) var(--sp-6); border: 0; border-radius: var(--r); background: var(--field); color: var(--ink); font: var(--t-body); text-align: left; }
+.opt-go:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.opt-go .ic { color: var(--mute); }
+.opt-few { display: flex; flex: 1; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; max-height: calc(3 * var(--sp-12) + 2 * var(--sp-2)); overflow: hidden; }
 .grip-btn, .swatch-btn { display: grid; place-items: center; flex: none; width: var(--row-nav); height: var(--row-nav); border: 0; border-radius: var(--r-sm); background: none; color: var(--mute); }
-.grip-btn { cursor: grab; }
-.opt-name { flex: 1; min-width: 0; min-height: var(--row-nav); padding: 0 var(--sp-3); border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--ground); font: var(--t-body); color: var(--ink); }
+.grip-btn { cursor: grab; touch-action: none; }
+.opt-name { flex: 1; min-width: 0; min-height: var(--row-nav); padding: 0 var(--sp-3); border: 1px solid var(--field-line); border-radius: var(--r-sm); background: var(--ground); font: var(--t-input); color: var(--ink); }
+.popover .opt-name { font: var(--t-body); }
+.popover .opt-add .opt-name { border-radius: var(--r-xs); }
+.opt-remove { margin-left: auto; }
+@media (pointer: coarse) { .popover .opt-name { font: var(--t-input); } }
 .opt-name:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
 .swatch { display: block; width: var(--sp-8); height: var(--sp-8); border-radius: var(--r-xs); box-shadow: inset 0 0 0 1px var(--hair); }
 .swatch.tint-rose { background: var(--pill-rose-fill); } .swatch.tint-amber { background: var(--pill-amber-fill); } .swatch.tint-moss { background: var(--pill-moss-fill); }
 .swatch.tint-clay { background: var(--pill-clay-fill); } .swatch.tint-plum { background: var(--pill-plum-fill); } .swatch.tint-ochre { background: var(--pill-ochre-fill); }
 .swatch.tint-pine { background: var(--pill-pine-fill); } .swatch.tint-stone { background: var(--pill-stone-fill); }
-.swatches { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: var(--sp-1) 0 var(--sp-2) calc(var(--row-nav) + var(--sp-2)); }
+.swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.swatches .swatch-btn { width: 100%; }
 .swatch-btn[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
 .grip-btn:focus-visible, .swatch-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-@media (hover: hover) and (pointer: fine) { .grip-btn:hover, .swatch-btn:hover { background: var(--field-strong); } }
+@media (hover: hover) and (pointer: fine) { .grip-btn:hover, .swatch-btn:hover, .opt-open:hover { background: var(--field-strong); } }
 .opt-foot { display: flex; justify-content: flex-end; padding-top: var(--sp-2); border-top: 1px solid var(--hair); margin-top: var(--sp-2); }
 .td.ec input, .td.ec select { width: 100%; min-height: var(--row); padding: var(--sp-3) var(--sp-5); border-radius: 0; background-color: var(--ground); font: var(--t-body); color: var(--ink); outline: 2px solid var(--focus); outline-offset: -2px; }
 
@@ -1231,9 +1266,11 @@ a.rel-chip { min-height: var(--row-nav); }
 @media (hover: hover) and (pointer: fine) { .word-btn:not(.on):hover { background: var(--field-strong); } }
 /* In a popover's corners (4 + 8 = 12; see .popover). Out here, past the components layer, so it outranks .word-btn. */
 .popover .word-btn { border-radius: var(--r-xs); }
+.opt-do .word-btn { border-radius: var(--r-xs); } /* in an open option's corner (4 + 8 = 12) */
 
 /* Pickers (HORD-35): an option list to type into, and a day field with a month grid. */
 .opt-pop { width: calc(7 * var(--sp-20)); padding: var(--sp-4); }
+.opt-pop.wide { width: calc(8 * var(--sp-20)); }
 .day-pop { width: calc(8 * var(--sp-20)); padding: var(--sp-4); }
 .cmd { display: grid; gap: var(--sp-2); }
 .cmd-input, .day-in { min-height: var(--row); padding: var(--sp-3) var(--sp-4); font: var(--t-body); }
