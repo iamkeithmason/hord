@@ -5,6 +5,7 @@ back and got a black screen; reopened, the list still showed the gift until he r
   - the text editor's file gone (Hord released while the app was open) or an error while drawing never empties the app
   - a changed row leaves a filtered list by the time the swipe back is done, with no refresh; beside a table it waits
   - a second tap on a slow row adds no extra step back, and a row left before it arrives never opens over the list
+  - a filter changed from its chip shows its rows after one wait, and a failed save puts the rows back
   - every screen shows its skeleton while its reads are on their way
 
   python3 tests/return_check.py            # build, then check
@@ -101,6 +102,32 @@ def run():
         page = open_at("/", wait=700); enter(page)
         page.locator(ROW).first.click(); page.wait_for_timeout(250); page.go_back(); page.wait_for_timeout(1800)
         U.check(page.locator("#sheet, #opening").count() == 0 and where(page) == "/c/parked-actions", "a row left before it arrives never opens over the list")
+        page.context.close()
+
+        # A filter shows its rows after one wait, not one for each call (Keith, 1 Jan 2027: a delay on his phone), even where
+        # the view comes in several pages; and a filter Hord couldn't keep puts the rows back.
+        PAGED = r"""(() => { const t = window.__HORD_TEST__, api = t.api;
+          t.api = async (a, b) => { if (a === "view" && window.__REFUSE__) { await api("query", b).catch(() => {}); throw new Error("Not kept"); }
+            return api(a, a === "query" && b.limit > 1 ? { ...b, limit: 2 } : b); }; })();"""
+        page = open_at("/", extra=PAGED + SLOW % 20); enter(page)
+        n = page.locator(ROW).count()
+        U.check(n == 10 and len(set(page.locator(ROW).all_inner_texts())) == n, f"a view in pages of two shows every open row once ({n})")
+        def tick():  # adds Project is Home & family, and times the tick to the rows changing
+            page.click("#chip-add-filter"); page.locator("#chip-pop-add-filter").get_by_role("option", name="Project").click()
+            return page.evaluate("""() => new Promise((ok) => { const n0 = document.querySelectorAll(".tr.row").length, t0 = performance.now();
+              window.__WAIT__ = 400;
+              [...document.querySelectorAll("[aria-label='Project value'] [role=checkbox]")].find((b) => b.textContent.includes("Home")).click();
+              const look = () => { const n = document.querySelectorAll(".tr.row").length, ms = Math.round(performance.now() - t0);
+                if (n !== n0 || ms > 5000) ok([n, ms]); else requestAnimationFrame(look); }; look(); })""")
+        page.click("#chips-toggle")
+        left, ms = tick()
+        U.check(left == 2 and ms < 750, f"a ticked filter shows its rows within one wait of 400 ms ({left} rows, {ms} ms)")
+        page.wait_for_function("window.__HORD_CALLS__.some((c) => c.action === 'view')")
+        page.evaluate("window.__WAIT__ = 20"); page.click("#chip-remove")
+        page.wait_for_function("(n) => document.querySelectorAll('.tr.row').length === n", arg=n)
+        page.evaluate("window.__REFUSE__ = true"); tick(); page.evaluate("window.__WAIT__ = 20")
+        page.keyboard.press("Escape"); page.wait_for_timeout(1600)
+        U.check(page.locator(ROW).count() == n, f"a filter Hord couldn't keep: the rows come back ({page.locator(ROW).count()} of {n})")
         page.context.close()
 
         # Skeletons.

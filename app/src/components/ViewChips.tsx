@@ -2,7 +2,6 @@
 // beside it; every change applies and saves at once. "Filter" and "Sort" add one, starting from a column picked
 // from a list. Hord checks each filter on the server too, so a bad one comes back with a plain reason.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { canon, clauseText, firstValue, groupNames, once, opsFor, orList, SPANS, valueState } from "@/lib/filters";
 import { longDate, spanOf } from "@/lib/dates";
@@ -12,12 +11,13 @@ import { Icon, Pill } from "./icons";
 import { typeIcon } from "./ColumnMenu";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
+const TYPING = 300; // ms after the last key before a typed value is used
 type Sort = { key: string; dir?: string };
 // A chip holds one test, or several of which one must hold (HORD-60: "+ Or" in its popover).
 const testsOf = (f: FilterItem): Clause[] => ("any" in f ? f.any : [f]);
 const pack = (list: Clause[]): FilterItem => (list.length === 1 ? list[0] : { any: list });
 
-export function ViewChips({ col, view, onChanged }: { col: Collection; view: View; onChanged: (viewId?: string) => Promise<void> }) {
+export function ViewChips({ col, view, onChange }: { col: Collection; view: View; onChange: (next: { filter?: FilterItem[]; sort?: Sort[] }) => Promise<void> }) {
   const { fail } = useApp();
   const cfg = view.config ?? {};
   const [filter, setFilter] = useState<FilterItem[]>(cfg.filter ?? []);
@@ -39,7 +39,7 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
     window.clearTimeout(timer.current);
     const run = async () => {
       if (next.filter) sent.current = JSON.stringify(next.filter);
-      try { await api("view", { op: "update", collection: col.slug, view: view.id, ...next }); await onChanged(view.id); }
+      try { await onChange(next); }
       catch (e) { sent.current = JSON.stringify(cfg.filter ?? []); fail(e); }
     };
     if (wait) timer.current = window.setTimeout(run, wait); else void run();
@@ -139,12 +139,12 @@ export function ViewChips({ col, view, onChanged }: { col: Collection; view: Vie
       const ends = Array.isArray(c.value) ? (c.value as unknown[]) : ["", ""], kind = o.value === "numbers" ? "number" : "date";
       return (
         <div className="range">
-          {box(ends[0], (v) => set([v, ends[1]], 600), `${label}, from`, kind === "number" ? "From" : "today", kind)}
+          {box(ends[0], (v) => set([v, ends[1]], TYPING), `${label}, from`, kind === "number" ? "From" : "today", kind)}
           <span>and</span>
-          {box(ends[1], (v) => set([ends[0], v], 600), `${label}, to`, kind === "number" ? "To" : "+7d", kind)}
+          {box(ends[1], (v) => set([ends[0], v], TYPING), `${label}, to`, kind === "number" ? "To" : "+7d", kind)}
         </div>);
     }
-    return box(c.value, (v) => set(v, 600), label, o.value === "date" ? "today, +7d or 2026-12-31" : o.value === "number" ? "A number" : "Type a word", o.value as "number" | "date" | "text");
+    return box(c.value, (v) => set(v, TYPING), label, o.value === "date" ? "today, +7d or 2026-12-31" : o.value === "number" ? "A number" : "Type a word", o.value as "number" | "date" | "text");
   };
 
   const chip = (key: string, label: ReactNode, aria: string, body: ReactNode, cls = "chip") => (

@@ -26,6 +26,7 @@ function cors(req: Request) {
     "access-control-allow-origin": ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
     "access-control-allow-headers": "authorization, content-type, x-hord-token, apikey",
     "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-max-age": "7200", // the browser asks before its first call, not every few seconds
     vary: "origin",
   };
 }
@@ -38,7 +39,7 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
     if (t?.summaries) catchUp(c.id); // HORD-104: any long row still waiting for its summary
     return { ...c, template: t?.template ?? "", summaries: !!t?.summaries, views: await getViews(c.id) };
   },
-  query: async (b) => queryRecords(await getCollection(b.collection), b),
+  query: async (b) => queryRecords(await getCollection(b.collection), b, 300), // the app reads whole views
   search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
   fetch: async (b) => {
     const { record, collection } = await fetchRecord(b.id);
