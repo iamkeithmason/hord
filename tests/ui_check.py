@@ -718,6 +718,17 @@ def tick_lines(page):
       return { off: Math.abs(i.top + i.height / 2 - b.top - lh / 2), lines: Math.round(b.height / lh) }; })""")
     return max(r["lines"] for r in rows) > 1 and all(r["off"] <= 1 for r in rows)
 
+def cells_off_line(page):
+    """Cells whose value (a pill, a date, a word, a picture) isn't centred on the first line of its row's title (1 Jan)."""
+    return page.evaluate("""() => [...document.querySelectorAll('main .tr.row')].flatMap((r) => {
+      const t = r.querySelector('.tl .clamp'), lh = parseFloat(getComputedStyle(t).lineHeight), y = t.getBoundingClientRect().top + lh / 2;
+      return [...r.querySelectorAll('.td:not(.t)')].flatMap((c) => {
+        const el = c.querySelector('.pill, img, button > .ic'), w = document.createTreeWalker(c.querySelector('.cv') || c, NodeFilter.SHOW_TEXT), n = w.nextNode();
+        let b = el && el.getBoundingClientRect();
+        if (!b && n) { const g = document.createRange(); g.selectNodeContents(n); b = g.getClientRects()[0]; }
+        const off = b && b.height ? b.top + b.height / 2 - y : 0;
+        return Math.abs(off) > 1.5 ? [[c.className, c.textContent.slice(0, 20), +off.toFixed(1)]] : []; }); })""")
+
 def field_names(page):
     return page.eval_on_selector_all("main .gh h2", "els => els.map(e => e.textContent)")
 
@@ -1684,6 +1695,8 @@ def run():
                 band = rows.nth(0).evaluate("e => { const t = e.querySelector('.row-tick input'), r = t.getBoundingClientRect(), c = e.getBoundingClientRect(), cell = e.querySelector('.td.t'), icon = document.querySelector('main .th .td.t .ty').getBoundingClientRect(); return { cell: getComputedStyle(cell).backgroundColor, row: getComputedStyle(e).backgroundColor, inside: r.left >= c.left - 1, lined: Math.abs(r.left - icon.left) < 1 }; }")
                 check(band["cell"] == band["row"] and band["inside"] and band["lined"], f"{label}: the hovered row's band holds its tickbox, in line with the header's icon ({band})")
                 check(tick_lines(page), f"{label}: each tickbox sits level with its title's first line")
+                off = cells_off_line(page)
+                check(not off, f"{label}: every value sits level with its title's first line ({off[:4]})")
                 rows.nth(0).locator(".row-tick input").click()
                 rows.nth(2).hover()
                 rows.nth(2).locator(".row-tick input").click(modifiers=["Shift"])
@@ -1694,6 +1707,8 @@ def run():
                 page.wait_for_selector("#bulk-bar")
                 check(rows.nth(1).locator(".row-tick").is_visible(), f"{label}: once one row is ticked, every row shows its tickbox")
                 check(tick_lines(page), f"{label}: each tickbox sits level with its title's first line")
+                off = cells_off_line(page)
+                check(not off, f"{label}: every value sits level with its title's first line ({off[:4]})")
                 rows.nth(1).locator(".row-tick input").click()
                 rows.nth(2).locator(".row-tick input").click()
             page.wait_for_selector("#bulk-bar")
@@ -3274,6 +3289,8 @@ def run():
             sent = page.evaluate("window.__HORD_CALLS__.filter((c) => c.op === 'wrap').pop()")
             check(sent["key"] == "project" and sent["on"] is True and sent["view"] == "v-open", f"{label}: wrap is kept on the view ({sent})")
             ws = page.eval_on_selector(".tr.row .td.wrap .cv", "e => getComputedStyle(e).whiteSpace")
+            off = cells_off_line(page)
+            check(not off, f"{label}: beside a wrapped column, values stay level with the title's first line ({off[:4]})")
             check(ws == "normal", f"{label}: the wrapped column's text runs onto more lines ({ws})")
             row.locator(".td.wrap .cv").evaluate("e => { e.textContent = 'A long piece of text that needs more than one line to show in full in this column' }")
             after = row.bounding_box()["height"]

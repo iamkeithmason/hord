@@ -171,6 +171,7 @@
   --hair-w: 1px;
   /* Half the leading of a line: drops a 1em icon to the middle of the first line of the text beside it (Keith, 15 Dec). */
   --sp-lead: calc((1lh - 1em) / 2);
+  --sp-first: calc((var(--row) - 22px) / 2); /* above a table row's first line (22px, --t-body's), so a row of one line centres */
   /* Newsreader sets its capitals 0.1em above the middle of its line (ascent .735, descent .265, cap height .67), so an icon
      centred on a serif line looks low. This lifts it to the capitals' middle (Keith, 19 Dec). Hanken Grotesk needs none. */
   --cap-lift: -0.1em;
@@ -1062,15 +1063,20 @@ button.hit:disabled { cursor: default; }
 
 /* Cells that edit in place (HORD-17): the title opens the row; other cells are buttons that open their editor. */
 /* The tickbox and the title share the title's FIRST baseline, so the box stays with the top line when a title wraps (Keith,
-   1 Jan). The pair centres in a row made taller by another column, and the link's ::after keeps the whole cell clickable. */
-.tr.row .td.t { padding: 0; align-self: stretch; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: first baseline; align-content: center; }
+   1 Jan). The link's ::after keeps the whole cell clickable.
+   Every other value in the row, pills above all, centres on that same first line: each cell's content fills one --row at the
+   top, and the title and wrapped text start --sp-first down, which is where a single line of --row sits. */
+.tr.row .td.t { padding: 0; align-self: stretch; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: first baseline; align-content: start; }
 .tr.row .tl { grid-column: 2; }
 .tr.row .tl::after { content: ""; position: absolute; inset: 0; }
-.tr.row .tl { display: flex; align-items: center; flex: 1; min-width: 0; min-height: var(--row); padding: var(--sp-3) var(--sp-5); color: inherit; text-decoration: none; }
+.tr.row .tl { display: flex; align-items: flex-start; flex: 1; min-width: 0; min-height: var(--row); padding: var(--sp-first) var(--sp-5) var(--sp-3); color: inherit; text-decoration: none; }
 .tr.row .tl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-xs); }
+.tr.row > .td:not(.t, .ec, .more, .wrap) { align-self: start; min-height: var(--row); align-content: center; padding-block: 0; }
+.tr.row > .td.more { align-self: start; }
 .td.ec { padding: 0; align-self: stretch; }
-.td.ec > button { position: relative; display: flex; align-items: center; gap: var(--sp-4); width: 100%; height: 100%; min-height: var(--row); padding: var(--sp-3) var(--sp-5); border: 0; background: none; font: var(--t-body); color: inherit; text-align: left; cursor: text; }
-.td.ec > button .cv { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; display: flex; align-items: center; gap: var(--sp-4); }
+.td.ec > button { position: relative; display: flex; align-items: flex-start; gap: var(--sp-4); width: 100%; height: 100%; min-height: var(--row); padding: 0 var(--sp-5); border: 0; background: none; font: var(--t-body); color: inherit; text-align: left; cursor: text; }
+.td.ec:not(.linked) > button > .ic { height: var(--row); } /* a tickbox */
+.td.ec > button .cv { min-height: var(--row); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; display: flex; align-items: center; gap: var(--sp-4); }
 .td.ec.st > button { color: var(--ink); }
 .td.ec.over > button { color: var(--ink); font-weight: 600; }
 .td.ec > button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
@@ -1078,16 +1084,16 @@ button.hit:disabled { cursor: default; }
 .td.ec.editing { overflow: visible; }
 /* A link cell's open-in-a-new-tab icon (HORD-73): beside the value, shown on the row's hover with a mouse. */
 .td.ec:has(> .cell-open) { display: flex; align-items: stretch; }
-.td.ec > .cell-open { flex: none; display: grid; place-items: center; width: var(--sp-16); font: var(--t-body); color: var(--mute); border-radius: var(--r-xs); }
+.td.ec > .cell-open { flex: none; height: var(--row); display: grid; place-items: center; width: var(--sp-16); font: var(--t-body); color: var(--mute); border-radius: var(--r-xs); }
 .td.ec > .cell-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (pointer: fine) { .td.ec > .cell-open { opacity: 0; } .td.ec > .cell-open:focus-visible { opacity: 1; } }
 @media (pointer: coarse) { .td.ec > .cell-open { width: var(--tap); } }
 @media (hover: hover) and (pointer: fine) { .tr.row:hover .td.ec > .cell-open { opacity: 1; } .td.ec > .cell-open:hover { color: var(--ink); background: var(--ground); } }
 /* A cell with links (Keith, 22 Dec): the links open, and lie over the button that edits, so a press beside them edits.
    The pencil keeps a clear place to press when a link fills the cell. */
-.td.ec.linked { position: relative; display: flex; align-items: center; }
+.td.ec.linked { position: relative; display: flex; align-items: flex-start; }
 .td.ec.linked > button { position: absolute; inset: 0; justify-content: flex-end; padding: 0; color: var(--mute); }
-.td.ec.linked > button .ic { flex: none; margin: 0 var(--sp-4); }
+.td.ec.linked > button .ic { flex: none; height: var(--row); margin: 0 var(--sp-4); }
 .td.ec.linked > .cv { position: relative; flex: 1; min-width: 0; margin-right: var(--sp-16); padding: 0 0 0 var(--sp-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body); line-height: var(--row); pointer-events: none; }
 .cell-link { padding: calc((var(--row) - 1.3em) / 2) 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--field-line); text-underline-offset: var(--sp-1); pointer-events: auto; }
 .cell-link:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-xs); }
@@ -1095,13 +1101,12 @@ button.hit:disabled { cursor: default; }
 @media (pointer: fine) { .td.ec.linked > button .ic { opacity: 0; } .td.ec.linked > button:focus-visible .ic { opacity: 1; } }
 @media (pointer: coarse) { .td.ec.linked > .cv { margin-right: var(--tap); } .td.ec.linked > button .ic { margin: 0 calc((var(--tap) - 1em) / 2); } }
 @media (hover: hover) and (pointer: fine) { .tr.row:hover .td.ec.linked > button .ic { opacity: 1; } }
-.td.ec.linked.wrap { align-items: flex-start; }
-.td.ec.linked.wrap > .cv { padding-block: var(--sp-3); white-space: normal; overflow-wrap: anywhere; line-height: inherit; }
+.td.ec.linked.wrap > .cv { padding-block: var(--sp-first) var(--sp-3); white-space: normal; overflow-wrap: anywhere; line-height: inherit; }
 .td.wrap .cell-link { padding: 0; }
 /* HORD-55: a wrapped column shows its text in full, every line, from the top of the row. */
 .td.wrap { white-space: normal; overflow-wrap: anywhere; align-self: stretch; }
-.td.ec.wrap > button { align-items: flex-start; }
-.td.ec.wrap > button .cv { display: block; white-space: normal; overflow-wrap: anywhere; }
+.tr.row > .td.wrap:not(.ec), .td.ec.wrap > button { padding-block: var(--sp-first) var(--sp-3); }
+.td.ec.wrap > button .cv { display: block; min-height: 0; white-space: normal; overflow-wrap: anywhere; }
 .td.wrap .tags { flex-wrap: wrap; }
 .tags { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow: hidden; }
 .pick-btn .lbl.tags { display: flex; flex-wrap: wrap; white-space: normal; }
