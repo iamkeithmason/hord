@@ -126,3 +126,27 @@ export function pillTone(c: Collection, p: PropDef, value: string | undefined | 
 // A status's three groups, and the option a new row starts as: the one chosen (HORD-148), or the first still to do.
 export const GROUPS: { id: Group; name: string }[] = [{ id: "todo", name: "To do" }, { id: "in_progress", name: "In progress" }, { id: "complete", name: "Complete" }];
 export const startOption = (p?: PropDef) => (p?.options ?? []).find((o) => o.name === p?.start) ?? p?.options?.find((o) => o.group === "todo") ?? p?.options?.[0];
+
+// HORD-149: what a board's or gallery's card shows under its title, in order: the columns its view chose, or else the ones
+// Hord picks. A board's are its selects, statuses, dates and when it was edited; a gallery's add numbers (a price) and tags.
+// The column a board sorts by is left out of its own pick, since the heading says it.
+export function cardProps(col: Collection, view: View): PropDef[] {
+  const cfg = view.config ?? {};
+  if (cfg.card_show) return cfg.card_show.map((k) => propByKey(col, k)).filter((p): p is PropDef => !!p && p.type !== "title" && p.type !== "image");
+  const board = view.kind === "board", by = board ? groupProp(col, view)?.key : undefined;
+  const types = board ? ["select", "status", "date", "last_edited_time"] : ["select", "status", "number", "date", "multi_select"];
+  return col.schema.filter((p) => types.includes(p.type) && p.key !== by && (!cfg.columns || cfg.columns.includes(p.key) || p.type === "last_edited_time"));
+}
+// The column cards take their picture from: the view's own or, in a gallery, the table's first image column.
+export function coverProp(col: Collection, view: View): PropDef | undefined {
+  const cover = view.config?.cover;
+  if (cover === ":none" || cover === ":text") return undefined;
+  return col.schema.find((p) => p.key === cover && (p.type === "image" || p.type === "url"))
+    ?? (view.kind === "gallery" ? col.schema.find((p) => p.type === "image") : undefined);
+}
+export const hasPictures = (col: Collection, view: View) => view.config?.cover === ":text" || !!coverProp(col, view);
+export function cardPicture(col: Collection, view: View, rec: Rec): string | null {
+  const p = coverProp(col, view);
+  const src = view.config?.cover === ":text" ? rec.picture : p && valueOf(rec, p);
+  return typeof src === "string" && /^(https?:\/\/|hopper:)/i.test(src) ? src : null;
+}

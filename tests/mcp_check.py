@@ -206,5 +206,7 @@ if not any(v["name"] == "MCP check" for v in out["views"]):
     check("edit_view makes a view", not err and out["name"] == "MCP check", out)
 err, out = call("edit_view", {"table": "scratch", "op": "update", "view": "MCP check", "sort": [{"key": "Number", "dir": "desc"}], "group_by": None})
 check("edit_view changes a view by name", not err and out["config"]["sort"][0]["dir"] == "desc", out)
+err, out = call("edit_view", {"table": "scratch", "op": "update", "view": "MCP check", "cover": "none", "card_show": ["Number"], "card_size": "small"})
+check("edit_view says what cards show", not err and [out["config"].get(k) for k in ("cover", "card_size")] == [":none", "small"] and len(out["config"]["card_show"]) == 1, out)
 
 print("All checks passed.")

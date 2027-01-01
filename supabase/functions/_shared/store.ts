@@ -271,7 +271,15 @@ async function queryByRollup(c: Collection, where: any, sorts: SortKey[], limit:
   return { total: keyed.length, rows: keyed.slice(offset, offset + limit).map((k) => k.r) };
 }
 
-export async function queryRecords(c: Collection, args: { filter?: any; sort?: any; limit?: number; offset?: number; fields?: string[] }, most = 100) {
+// HORD-149: cards that lead with the first picture in a row's text. Bodies are read only when a view asks, and stay here.
+async function pictured<T extends { id: string }>(rows: T[], asked?: boolean): Promise<(T & { picture?: string })[]> {
+  if (asked !== true || !rows.length) return rows;
+  const texts = await sql`select id, body from hord.records where id = any(${rows.map((r) => r.id)}::uuid[]) and (body like '%![%' or body ilike '%<img%')`;
+  const first = new Map(texts.map((t: any) => [t.id, picturesIn(String(t.body ?? ""))[0]]));
+  return rows.map((r) => (first.get(r.id) ? { ...r, picture: first.get(r.id) } : r));
+}
+
+export async function queryRecords(c: Collection, args: { filter?: any; sort?: any; limit?: number; offset?: number; fields?: string[]; text_picture?: boolean }, most = 100) {
   const clauses = normaliseFilter(c.schema, args.filter, londonToday());
   const sorts = normaliseSort(c.schema, args.sort);
   const limit = Math.min(Math.max(Number(args.limit ?? 50) | 0, 1), most);
@@ -282,7 +290,7 @@ export async function queryRecords(c: Collection, args: { filter?: any; sort?: a
     const { total, rows } = await queryByRollup(c, where, sorts, limit, offset);
     return {
       total,
-      rows: rows.map((r: any) => recordOut(r, c, fieldKeys)),
+      rows: await pictured(rows.map((r: any) => recordOut(r, c, fieldKeys)), args.text_picture),
       ...(offset + rows.length < total ? { next_offset: offset + rows.length } : {}),
     };
   }
@@ -292,7 +300,7 @@ export async function queryRecords(c: Collection, args: { filter?: any; sort?: a
   const total = rows.length ? Number(rows[0].total) : 0;
   return {
     total,
-    rows: (await withLinks(rows, c)).map((r) => recordOut(r, c, fieldKeys)),
+    rows: await pictured((await withLinks(rows, c)).map((r) => recordOut(r, c, fieldKeys)), args.text_picture),
     ...(offset + rows.length < total ? { next_offset: offset + rows.length } : {}),
   };
 }

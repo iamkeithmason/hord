@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView, dropOptionFromView, afterStatus, summaryText, spanOf,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, cardShape, dropFromView, dropOptionFromView, afterStatus, summaryText, spanOf,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -405,4 +405,22 @@ Deno.test("filter (HORD-150): between, within and the wider text tests", () => {
   assertThrows(() => one({ key: "due", op: "between", value: "today" }), HordError, "two values");
   assertThrows(() => one({ key: "pomodoros", op: "within", value: "this week" }), HordError);
   assertThrows(() => one({ key: "due", op: "starts_with", value: "2" }), HordError);
+});
+
+Deno.test("what a view's cards show: picture, values in order and size (HORD-149)", () => {
+  const cols: PropDef[] = [{ key: "title", name: "Gift", type: "title" }, { key: "price", name: "Price", type: "number" }, { key: "status", name: "Status", type: "select" },
+    { key: "photo", name: "Image", type: "image" }, { key: "link", name: "Link", type: "url" }, { key: "text", name: "Text", type: "text" }];
+  const shape = (args: any, cfg: any = {}) => { cardShape(cols, args, cfg); return cfg; };
+  assertEquals(shape({ cover: "Image", card_show: ["Status", "Gift", "price", "status"], card_size: "small" }), { cover: "photo", card_show: ["status", "price"], card_size: "small" });
+  assertEquals([shape({ cover: "none" }), shape({ cover: "text" }), shape({ cover: ":text" }), shape({ cover: "link" })],
+    [{ cover: ":none" }, { cover: ":text" }, { cover: ":text" }, { cover: "link" }]);
+  assertEquals(shape({ cover: null, card_show: null, card_size: "medium" }, { cover: "photo", card_show: ["price"], card_size: "large", sort: [] }), { sort: [] });
+  assertEquals(shape({}, { card_show: [] }), { card_show: [] });
+  assertEquals(shape({ card_show: [] }), { card_show: [] });
+  assertThrows(() => shape({ cover: "Price" }), HordError, "Price isn't one");
+  assertThrows(() => shape({ cover: "Colour" }), HordError, "Unknown property");
+  assertThrows(() => shape({ card_show: ["Image"] }), HordError, "cover instead");
+  assertThrows(() => shape({ card_show: "price" }), HordError, "list of columns");
+  assertThrows(() => shape({ card_size: "huge" }), HordError, "small, medium or large");
+  assertEquals(dropFromView({ cover: ":text", card_show: ["text", "price"] }, "text"), { cover: ":text", card_show: ["price"] });
 });

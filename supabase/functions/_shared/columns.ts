@@ -3,7 +3,7 @@
 import {
   calcsFor, columnWidth, convertValue, findProp, fold, HordError, newKey, newSlug, normaliseFilter, normaliseSort, Option, PropDef, renameInView, TINTS,
   planMove, rollupCalcs, ROLLUP_SOURCES, validateProps,
-  SchemaChanged, withSchemaRetry, dropFromView, dropOptionFromView, afterStatus, Group, GROUPS,
+  SchemaChanged, withSchemaRetry, dropFromView, dropOptionFromView, afterStatus, cardShape, Group, GROUPS,
 } from "./model.ts";
 import { Actor, Collection, fetchRecord, getCollection, getViews, logEvent, recordOut, sql } from "./store.ts";
 import { formulaProps, renameInFormula } from "./formula.ts";
@@ -741,15 +741,7 @@ function viewShape(schema: PropDef[], args: any, current: any) {
       cfg.date_by = d.key;
     }
   }
-  // HORD-22: a gallery shows each row as a card led by a picture from one image (or link) column.
-  if (args.cover !== undefined) {
-    if (args.cover === null || args.cover === "") delete cfg.cover;
-    else {
-      const c = findProp(schema, args.cover);
-      if (c.type !== "image" && c.type !== "url") throw new HordError(`A gallery's cards show a picture from an image column; ${c.name} isn't one.`);
-      cfg.cover = c.key;
-    }
-  }
+  cardShape(schema, args, cfg); // HORD-22, HORD-149: a card's picture, values and size
   // HORD-101: a table view may keep its title column in place while the rest swipe sideways. Off unless asked.
   if (args.freeze_title !== undefined) {
     if (args.freeze_title === true) cfg.freeze_title = true; else delete cfg.freeze_title;
@@ -779,7 +771,7 @@ function boardCheck(schema: PropDef[], kind: string, cfg: any) {
 
 export async function editView(args: {
   collection?: string; op?: string; view?: string; name?: string; kind?: string;
-  filter?: unknown; sort?: unknown; group_by?: string | null; freeze_title?: boolean | null; open_as?: string | null; date_by?: string | null; cover?: string | null; config?: unknown; position?: number;
+  filter?: unknown; sort?: unknown; group_by?: string | null; freeze_title?: boolean | null; open_as?: string | null; date_by?: string | null; cover?: string | null; card_show?: string[] | null; card_size?: string | null; config?: unknown; position?: number;
 }, who: Actor) {
   let c = await getCollection(String(args.collection ?? ""));
   const views = await getViews(c.id);
