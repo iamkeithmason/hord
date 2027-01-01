@@ -711,6 +711,13 @@ def audit(page, label):
     check(not a["red"], f"{label}: no red text {a['red'][:3]}")
     check(not a["dead"], f"{label}: whatever floats over the page takes presses {a['dead'][:3]}")
 
+def tick_lines(page):
+    """Every row's tickbox centres on the first line of its title, in rows of one line and of two (1 Jan)."""
+    rows = page.evaluate("""() => [...document.querySelectorAll('main .tr.row')].map((r) => {
+      const i = r.querySelector('.row-tick input').getBoundingClientRect(), t = r.querySelector('.tl .clamp'), b = t.getBoundingClientRect(), lh = parseFloat(getComputedStyle(t).lineHeight);
+      return { off: Math.abs(i.top + i.height / 2 - b.top - lh / 2), lines: Math.round(b.height / lh) }; })""")
+    return max(r["lines"] for r in rows) > 1 and all(r["off"] <= 1 for r in rows)
+
 def field_names(page):
     return page.eval_on_selector_all("main .gh h2", "els => els.map(e => e.textContent)")
 
@@ -1676,6 +1683,7 @@ def run():
                 # 15 Dec: the tickbox sits inside the title cell, in line with the header's type icon, never past the table's edge.
                 band = rows.nth(0).evaluate("e => { const t = e.querySelector('.row-tick input'), r = t.getBoundingClientRect(), c = e.getBoundingClientRect(), cell = e.querySelector('.td.t'), icon = document.querySelector('main .th .td.t .ty').getBoundingClientRect(); return { cell: getComputedStyle(cell).backgroundColor, row: getComputedStyle(e).backgroundColor, inside: r.left >= c.left - 1, lined: Math.abs(r.left - icon.left) < 1 }; }")
                 check(band["cell"] == band["row"] and band["inside"] and band["lined"], f"{label}: the hovered row's band holds its tickbox, in line with the header's icon ({band})")
+                check(tick_lines(page), f"{label}: each tickbox sits level with its title's first line")
                 rows.nth(0).locator(".row-tick input").click()
                 rows.nth(2).hover()
                 rows.nth(2).locator(".row-tick input").click(modifiers=["Shift"])
@@ -1685,6 +1693,7 @@ def run():
                 page.click("#row-menu-select")
                 page.wait_for_selector("#bulk-bar")
                 check(rows.nth(1).locator(".row-tick").is_visible(), f"{label}: once one row is ticked, every row shows its tickbox")
+                check(tick_lines(page), f"{label}: each tickbox sits level with its title's first line")
                 rows.nth(1).locator(".row-tick input").click()
                 rows.nth(2).locator(".row-tick input").click()
             page.wait_for_selector("#bulk-bar")
@@ -2746,6 +2755,12 @@ def run():
             # HORD-103: the panel's left edge drags it wider, up to 60% of the window; the width is kept; a double-click resets it.
             pw = lambda: page.locator(".side-col").bounding_box()["width"]
             before = pw()
+            # 1 Jan: the open row is marked by its fill alone, with no bar at its left.
+            mark = page.evaluate("() => { const o = document.querySelector('.tr.row.open .td.t'), x = document.querySelector('.tr.row:not(.open):not(:hover) .td.t'), f = (e) => getComputedStyle(e); return [f(o).boxShadow, f(o).backgroundColor, f(x).backgroundColor]; }")
+            check(mark[0] == "none" and mark[1] != mark[2], f"{label}: the open row is marked by its fill, with no bar at its side ({mark})")
+            # 1 Jan: a line parts the table from the open row at rest, the same line as the header's.
+            line = page.evaluate("() => { const c = getComputedStyle(document.querySelector('.side-col')), h = getComputedStyle(document.querySelector('.apphead')); return [c.borderLeftWidth, c.borderLeftColor, h.borderBottomColor]; }")
+            check(line[0] == "1px" and line[1] == line[2], f"{label}: a line parts the table from the open row ({line})")
             edge = page.locator("#panel-edge").bounding_box()
             page.mouse.move(edge["x"] + edge["width"] / 2, 400)
             page.mouse.down()
