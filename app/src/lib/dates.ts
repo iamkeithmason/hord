@@ -32,6 +32,25 @@ export function age(iso: string) {
 export const longDate = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export const stamp = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
+// HORD-150: the days a span such as "this week" stands for, first and last. Mirrors spanOf in the server's model.ts,
+// which does the filtering; here it only says the days under the filter.
+export function spanOf(value: string, today = londonToday()): [string, string] | null {
+  const [which, unit] = value.split(" "), now = dayNum(today);
+  const y = +today.slice(0, 4), mo = +today.slice(5, 7) - 1, d = +today.slice(8, 10);
+  const at = (yy: number, mm: number, dd: number) => ymd(Date.UTC(yy, mm, dd) / 864e5);
+  if (unit === "day") { const t = ymd(now + (which === "this" ? 0 : which === "past" ? -1 : 1)); return [t, t]; }
+  if (which === "this") {
+    if (unit === "week") { const mon = now - ((new Date(now * 864e5).getUTCDay() + 6) % 7); return [ymd(mon), ymd(mon + 6)]; }
+    return unit === "month" ? [at(y, mo, 1), at(y, mo + 1, 0)] : unit === "year" ? [at(y, 0, 1), at(y, 11, 31)] : null;
+  }
+  if (which !== "past" && which !== "next") return null;
+  if (unit === "week") return which === "past" ? [ymd(now - 6), today] : [today, ymd(now + 6)];
+  if (unit !== "month" && unit !== "year") return null;
+  const far = mo + (which === "past" ? -1 : 1) * (unit === "month" ? 1 : 12);
+  const day = Math.min(d, new Date(Date.UTC(y, far + 1, 0)).getUTCDate());
+  return which === "past" ? [at(y, far, day + 1), today] : [today, at(y, far, day - 1)];
+}
+
 // A day typed in Keith's words (HORD-35): today, tomorrow, yesterday, +7d, -3d, +2w, 2026-12-31, 31/12/2026, 31/12,
 // "31 Dec 2026" or "31 dec". Returns YYYY-MM-DD, or null when it isn't a day. Day before month, as in Britain.
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];

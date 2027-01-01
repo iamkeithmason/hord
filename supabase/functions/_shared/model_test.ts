@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
 import {
-  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView, summaryText,
+  HordError, normaliseFilter, normaliseSort, parseDateWord, PropDef, sameProps, validateProps, snippet, hitSnippet, convertValue, newKey, newSlug, columnWidth, renameInView, calcsFor, planMove, rollupValue, rollupCalcs, applyBodyEdits, compareRollup, plainText, quoteIn, SchemaChanged, withSchemaRetry, dropFromView, summaryText, spanOf,
 } from "./model.ts";
 
 const schema: PropDef[] = [
@@ -355,4 +355,34 @@ Deno.test("a summary's parts: one line, empty as none, and refused when they run
   assertEquals(summaryText(undefined, "next_step", 20), null);
   assertThrows(() => summaryText("x".repeat(21), "gist", 20), HordError, "20 characters at most");
   assertThrows(() => summaryText(4, "gist", 20), HordError);
+});
+
+Deno.test("spans of days (HORD-150): this is the calendar's, past and next roll and take in today", () => {
+  const fri = new Date("2027-01-01T00:00:00Z");
+  const all = (d: Date) => Object.fromEntries(["this", "past", "next"].flatMap((w) => ["day", "week", "month", "year"].map((u) => [`${w} ${u}`, spanOf(`${w} ${u}`, d).join(" ")])));
+  assertEquals(all(fri), {
+    "this day": "2027-01-01 2027-01-01", "this week": "2026-12-28 2027-01-03", "this month": "2027-01-01 2027-01-31", "this year": "2027-01-01 2027-12-31",
+    "past day": "2026-12-31 2026-12-31", "past week": "2026-12-26 2027-01-01", "past month": "2026-12-02 2027-01-01", "past year": "2026-01-02 2027-01-01",
+    "next day": "2027-01-02 2027-01-02", "next week": "2027-01-01 2027-01-07", "next month": "2027-01-01 2027-01-31", "next year": "2027-01-01 2027-12-31",
+  });
+  // A Sunday ends its week, a Monday starts one; a month shorter than today's date stops at its last day.
+  assertEquals(spanOf("this week", new Date("2027-01-03T00:00:00Z")), ["2026-12-28", "2027-01-03"]);
+  assertEquals(spanOf("this_week", new Date("2027-01-04T00:00:00Z")), ["2027-01-04", "2027-01-10"]);
+  assertEquals(spanOf("past month", new Date("2027-03-31T00:00:00Z")), ["2027-03-01", "2027-03-31"]);
+  assertEquals(spanOf("next month", new Date("2027-01-31T00:00:00Z")), ["2027-01-31", "2027-02-27"]);
+  assertThrows(() => spanOf("last fortnight", fri), HordError, "isn't a span");
+});
+
+Deno.test("filter (HORD-150): between, within and the wider text tests", () => {
+  const today = new Date("2027-01-01T00:00:00Z");
+  const one = (f: any) => { const c = normaliseFilter(schema, [f], today)[0]; return [c.op, c.values]; };
+  assertEquals(one({ key: "due", op: "between", value: ["today", "+7d"] }), ["between", ["2027-01-01", "2027-01-08"]]);
+  assertEquals(one({ key: "due", op: "between", value: ["+7d", "today"] }), ["between", ["2027-01-01", "2027-01-08"]]);
+  assertEquals(one({ key: "pomodoros", op: "between", value: [10, 9] }), ["between", [9, 10]]);
+  assertEquals(one({ key: "Last touched", op: "within", value: "this week" }), ["between", ["2026-12-28", "2027-01-03"]]);
+  assertEquals(one({ key: "resume note", op: "not_contains", value: "x" }), ["not_contains", ["x"]]);
+  assertEquals(one({ key: "title", op: "starts_with", value: "x" }), ["starts_with", ["x"]]);
+  assertThrows(() => one({ key: "due", op: "between", value: "today" }), HordError, "two values");
+  assertThrows(() => one({ key: "pomodoros", op: "within", value: "this week" }), HordError);
+  assertThrows(() => one({ key: "due", op: "starts_with", value: "2" }), HordError);
 });
