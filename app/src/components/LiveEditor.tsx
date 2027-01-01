@@ -199,6 +199,8 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
   const { go } = useNav();
   const keyHook = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const touched = useRef(false);
+  const opened = useRef<{ md: string; body: string } | null>(null); // the text as it opened: as the editor writes it, and as it came
+  const told = useRef(""); // the text as last handed on
   const readingTap = useRef(false); // the press now under way is a finger on a link, in text not being written in
   // Tables shown in place: which box holds which table.
   const [shown, setShown] = useState<{ el: HTMLElement; key: number; s: Shown }[]>([]);
@@ -260,11 +262,19 @@ export default function LiveEditor({ body, self, onChange, onBlur, onFocus, onEs
         focus: () => { touched.current = true; return false; },
       },
     },
-    onUpdate: ({ editor }) => onChange(editor.getMarkdown().trimEnd()),
+    onUpdate: ({ editor }) => {
+      const md = editor.getMarkdown().trimEnd();
+      if (md === told.current) return;
+      told.current = md;
+      onChange(md === opened.current?.md ? opened.current.body : md); // everything undone: the text exactly as it came
+    },
     onBlur: () => onBlur(),
     onFocus: () => onFocus?.(),
     immediatelyRender: true,
   });
+  // The editor puts an empty line after a list, heading, table or picture that ends the text, as a place to write on,
+  // and may write markdown its own way. Neither is a change, so the text is compared with how it stood when it opened.
+  if (editor && !opened.current) opened.current = { md: (told.current = editor.getMarkdown().trimEnd()), body };
 
   // New notes, or another one opened: shade the text again (a step that changes nothing but the shading).
   const noteKey = `${(notes ?? []).map((n) => n.id).join(",")}|${activeNote ?? ""}`;
