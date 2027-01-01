@@ -13,7 +13,7 @@ import { longDate, stamp } from "@/lib/dates";
 import { pillTone, valueOf } from "@/lib/model";
 import { A, useNav } from "@/lib/nav";
 import { optionsChanged, rowChanged, rowOrder } from "@/lib/rows";
-import { grow, Saver, type Patch } from "@/lib/saver";
+import { grow, sameBody, Saver, type Patch } from "@/lib/saver";
 import type { Collection, Link, PropDef, Rec } from "@/lib/types";
 import { formulaText, rollupText } from "@/lib/calc";
 import { links, RelationList, toggled } from "@/components/RelationPicker";
@@ -85,6 +85,7 @@ export function RecordSheet({ rec: first, col, onClose, onLeft, onSignedOut, onC
   const saver = useMemo(() => new Saver(
     async (patch: Patch) => {
       const s = state.current;
+      if (s.id && !saver.unsure && sameBody(patch, s.rec.body)) return;
       if (!s.id) {
         const props = { ...s.rec.properties, ...(patch.properties ?? {}) };
         const clean = Object.fromEntries(Object.entries(props).filter(([, v]) => v !== null && v !== ""));

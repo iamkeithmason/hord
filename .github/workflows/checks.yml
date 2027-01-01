@@ -23,5 +23,6 @@ jobs:
       - run: python3 tests/offline_check.py
       - run: HORD_SKIP_BUILD=1 python3 tests/shift_check.py
       - run: HORD_SKIP_BUILD=1 python3 tests/return_check.py
+      - run: HORD_SKIP_BUILD=1 python3 tests/open_check.py
       - run: HORD_SKIP_BUILD=1 python3 tests/design_check.py --selftest
       - run: HORD_SKIP_BUILD=1 python3 tests/design_check.py

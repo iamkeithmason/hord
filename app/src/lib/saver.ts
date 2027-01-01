@@ -2,9 +2,15 @@
 // edits made while a save is in flight go in the next one. A failed save keeps its change for the next try.
 export type Patch = { title?: string; body?: string; properties?: Record<string, unknown> };
 
+/** Writing that was undone again leaves the text as it is kept: nothing to send, so "last touched" stays true. */
+export function sameBody(patch: Patch, kept: string | null | undefined): boolean {
+  return patch.body !== undefined && patch.body === (kept ?? "") && patch.title === undefined && !patch.properties;
+}
+
 export class Saver {
   patch: Patch | null = null;
   kept = false;
+  unsure = false; // the last save failed, and may have reached the server all the same
   private timer = 0;
   private saving: Promise<void> | null = null;
 
@@ -35,9 +41,10 @@ export class Saver {
     this.saving = (async () => {
       try {
         await this.save(patch);
-        this.kept = true;
+        this.kept = true; this.unsure = false;
         this.status("Kept.");
       } catch (e) {
+        this.unsure = true;
         if (this.signedOut(e)) return;
         const later = this.patch as Patch | null;
         this.patch = { ...patch, ...(later ?? {}), properties: { ...(patch.properties ?? {}), ...(later?.properties ?? {}) } };

@@ -11,7 +11,7 @@ import { Editor } from "@/components/Editor";
 import { stamp } from "@/lib/dates";
 import { A, internalPath, useNav } from "@/lib/nav";
 import { TableEmbed } from "@/components/TableEmbed";
-import { grow, Saver, type Patch } from "@/lib/saver";
+import { grow, sameBody, Saver, type Patch } from "@/lib/saver";
 import type { Rec } from "@/lib/types";
 import { Icon, PageMark, PinnedIcon, Stone } from "@/components/icons";
 import { IconSheet } from "@/components/IconSheet";
@@ -89,6 +89,7 @@ export function PageScreen({ page: first, isNew, onSignedOut }: { page: PageRec;
   const saver = useMemo(() => new Saver(
     async (patch: Patch) => {
       const s = state.current;
+      if (s.id && !saver.unsure && sameBody(patch, s.page.body)) return;
       let out: PageRec;
       if (!s.id) {
         out = await api<PageRec>("create_page", { area: s.page.area, parent: s.page.parent?.id ?? undefined, title: named(patch.title ?? s.page.title), body: patch.body ?? s.page.body ?? "" });
