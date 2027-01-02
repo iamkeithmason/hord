@@ -26,11 +26,13 @@ export function londonToday(): Date {
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
+// Rows are counted from an index before the tables are joined, so the count never reads the rows themselves (2 Jan 2027).
 export async function listCollections() {
   return await sql`
-    select c.slug, c.name, c.description, c.icon, c.schema, a.slug as area, c.pinned, count(r.id)::int as records
-    from hord.collections c left join hord.records r on r.collection_id = c.id left join hord.areas a on a.id = c.area_id
-    group by c.id, a.slug order by c.name`;
+    select c.slug, c.name, c.description, c.icon, c.schema, a.slug as area, c.pinned, coalesce(n.records, 0) as records
+    from hord.collections c left join hord.areas a on a.id = c.area_id
+      left join (select collection_id, count(*)::int as records from hord.records where collection_id is not null group by collection_id) n on n.collection_id = c.id
+    order by c.name`;
 }
 
 export async function getCollection(ref: string): Promise<Collection> {
@@ -689,17 +691,19 @@ export async function getArea(ref: string): Promise<Area> {
 // Everything the drawer and sidebar need in one read: areas with their tables and top-level pages,
 // the tables outside any area, and what Keith has pinned.
 export async function outline() {
-  const areas = await sql<Area[]>`select id, slug, name, icon, position from hord.areas order by position, name`;
-  const cols = await listCollections();
-  const pages = await sql`select p.id, p.title, p.icon, a.slug as area, p.updated_at,
-      (select count(*)::int from hord.records k where k.parent_id = p.id) as children
-    from hord.records p join hord.areas a on a.id = p.area_id
-    where p.collection_id is null and p.parent_id is null order by lower(p.title)`;
-  const pinnedRecs = await sql`select r.id, r.title, r.icon, r.collection_id, c.slug as collection, c.icon as col_icon, c.name as col_name,
-      a.slug as area, a.icon as area_icon, a.name as area_name
-    from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
-    where r.pinned order by lower(r.title)`;
-  const views = await sql`select c.slug, v.id, v.name, v.kind from hord.views v join hord.collections c on c.id = v.collection_id order by v.position`;
+  const [areas, cols, pages, pinnedRecs, views] = await Promise.all([ // side by side: every screen waits for this read
+    sql<Area[]>`select id, slug, name, icon, position from hord.areas order by position, name`,
+    listCollections(),
+    sql`select p.id, p.title, p.icon, a.slug as area, p.updated_at,
+        (select count(*)::int from hord.records k where k.parent_id = p.id) as children
+      from hord.records p join hord.areas a on a.id = p.area_id
+      where p.collection_id is null and p.parent_id is null order by lower(p.title)`,
+    sql`select r.id, r.title, r.icon, r.collection_id, c.slug as collection, c.icon as col_icon, c.name as col_name,
+        a.slug as area, a.icon as area_icon, a.name as area_name
+      from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
+      where r.pinned order by lower(r.title)`,
+    sql`select c.slug, v.id, v.name, v.kind from hord.views v join hord.collections c on c.id = v.collection_id order by v.position`,
+  ]);
   const strip = (c: any) => ({ slug: c.slug, name: c.name, description: c.description, icon: c.icon, records: c.records, area: c.area, pinned: c.pinned,
     views: views.filter((v: any) => v.slug === c.slug).map((v: any) => ({ id: v.id, name: v.name, kind: v.kind })) });
   return {
@@ -720,14 +724,16 @@ export async function outline() {
 
 // A page as callers see it: its area, the pages above it (nearest last) and the pages inside it.
 export async function pageOut(r: any) {
-  const trail = await sql`with recursive up as (
-      select id, title, icon, parent_id, 0 as depth from hord.records where id = ${r.parent_id ?? null}
-      union all select p.id, p.title, p.icon, p.parent_id, up.depth + 1 from hord.records p join up on p.id = up.parent_id where up.depth < 20
-    ) select id, title, icon from up order by depth desc`;
-  const children = await sql`select k.id, k.title, k.icon, k.updated_at, (select count(*)::int from hord.records g where g.parent_id = k.id) as children
-    from hord.records k where k.parent_id = ${r.id} order by lower(k.title)`;
-  const [a] = await sql`select slug, name, icon from hord.areas where id = ${r.area_id}`;
-  const linked = await linkedFrom(r.id);
+  const [trail, children, [a], linked] = await Promise.all([
+    sql`with recursive up as (
+        select id, title, icon, parent_id, 0 as depth from hord.records where id = ${r.parent_id ?? null}
+        union all select p.id, p.title, p.icon, p.parent_id, up.depth + 1 from hord.records p join up on p.id = up.parent_id where up.depth < 20
+      ) select id, title, icon from up order by depth desc`,
+    sql`select k.id, k.title, k.icon, k.updated_at, (select count(*)::int from hord.records g where g.parent_id = k.id) as children
+      from hord.records k where k.parent_id = ${r.id} order by lower(k.title)`,
+    sql`select slug, name, icon from hord.areas where id = ${r.area_id}`,
+    linkedFrom(r.id),
+  ]);
   return {
     ...recordOut({ ...r, area_slug: a?.slug }, null),
     icon: r.icon ?? null,
@@ -745,10 +751,12 @@ export async function pageOut(r: any) {
 // HORD-12: pages and rows whose text links here (/r/<id>), newest first. Worked out on read, so
 // nothing is stored and a removed link drops out at once.
 // Pages and rows whose text links here: an @-mention (HORD-85) or any /r/ link, in the body or a long text property.
+// search_text already holds the title, every property and the body in lower case. Reading it takes about a tenth of the
+// time of turning each row's properties into text, which had grown to most of a page's wait (2 Jan 2027).
 export async function linkedFrom(id: string) {
   const rows = await sql`select r.id, r.title, r.icon, r.collection_id, c.name as collection_name, a.name as area_name
     from hord.records r left join hord.collections c on c.id = r.collection_id left join hord.areas a on a.id = r.area_id
-    where r.id <> ${id} and (r.body like ${"%/r/" + id + "%"} or r.props::text like ${"%/r/" + id + "%"})
+    where r.id <> ${id} and r.search_text like ${"%/r/" + id.toLowerCase() + "%"}
     order by r.updated_at desc limit 20`;
   return rows.map((x: any) => ({
     id: x.id, title: x.title, icon: x.icon ?? null,

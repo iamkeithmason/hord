@@ -23,6 +23,8 @@ async function setting(key: string): Promise<string | undefined> {
 
 // Owner tokens already checked, by hash, for a few minutes, so each call doesn't ask Supabase Auth again.
 const checked = new Map<string, number>();
+// A screen's first reads arrive together; they share one check rather than each making its own.
+const checking = new Map<string, Promise<"owner" | "forbidden" | null>>();
 
 export async function caller(req: Request, opts: { staticToken: boolean }): Promise<Caller | "forbidden" | null> {
   const invoke = req.headers.get("x-hord-token");
@@ -33,10 +35,19 @@ export async function caller(req: Request, opts: { staticToken: boolean }): Prom
   const hash = await sha256(token);
   if (opts.staticToken && hash === (await setting("mcp_token_sha256"))) return "token";
   if ((checked.get(hash) ?? 0) > Date.now()) return "owner";
-  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { authorization: `Bearer ${token}`, apikey: KEY } });
+  let check = checking.get(hash);
+  if (!check) {
+    check = askOwner(token, hash).finally(() => checking.delete(hash));
+    checking.set(hash, check);
+  }
+  return check;
+}
+
+async function askOwner(token: string, hash: string): Promise<"owner" | "forbidden" | null> {
+  const [r, owner] = await Promise.all([
+    fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { authorization: `Bearer ${token}`, apikey: KEY } }), setting("owner_email")]);
   if (!r.ok) return null;
   const user = await r.json();
-  const owner = await setting("owner_email");
   if (!owner || !user?.email || String(user.email).toLowerCase() !== owner.toLowerCase()) return "forbidden";
   checked.set(hash, Date.now() + 5 * 60_000);
   if (checked.size > 50) for (const [k, t] of checked) if (t < Date.now()) checked.delete(k);

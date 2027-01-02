@@ -507,7 +507,7 @@ FAKE = r"""
         return { asin: k.asin, title: k.title, book: known ? { id: "x", title: "Known" } : null, made: !known, added: fresh.length, had: refs.length - fresh.length };
       }) };
     }
-    if (action === "home" || action === "shelf") {
+    if (action === "home" || action === "shelf" || action === "suggested") {
       const where = (p) => areas.find((a) => a.slug === p.area).name;
       // Mirrors excerpt() in supabase/functions/_shared/shelves.ts: list items kept apart with " · ", cut on a whole word.
       const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
@@ -535,7 +535,9 @@ FAKE = r"""
         throw new Error("Unknown shelf " + key);
       };
       if (action === "shelf") return { ...shelfOf(b.shelf), state: shelfState[b.shelf] ?? null };
-      const shelves = [shelfOf("pinned"), ...(shelfState["mentions:Mil Beluir"] === "hidden" ? [] : [shelfOf("mentions:Mil Beluir")])];
+      const mil = shelfState["mentions:Mil Beluir"], named = mil === "hidden" ? [] : [shelfOf("mentions:Mil Beluir")];
+      if (action === "suggested") return { shelves: mil === "kept" ? [] : named };
+      const shelves = [shelfOf("pinned"), ...(b.quick && mil !== "kept" ? [] : named)]; // quick: the suggested come on their own
       return { areas: areas.filter((a) => a.slug !== "scratch").map((a) => ({ slug: a.slug, summary: summaries[a.slug] ?? "", pages: pages.filter((p) => p.area === a.slug).length, tables: (a.made ?? []).length })),
         shelves, recent: [{ ...table, area: null, change: "3 rows edited" },
           ...(recs.length ? [{ kind: "row", id: recs[0].id, title: recs[0].title, excerpt: "", where: "Parked actions", icon: "push-pin", updated_at: "%(today)sT08:00:00Z", area: null, change: "edited", image: "/icon-512.png" }] : []),

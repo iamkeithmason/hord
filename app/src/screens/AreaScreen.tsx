@@ -2,7 +2,7 @@
 // 26 weeks and what changed lately. The add button starts a new page here; New table sits on the Tables card.
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { areaOf, HIDDEN, HOLD_MS, useApp, useAreaSlugs } from "@/lib/app";
+import { areaOf, HIDDEN, useApp, useAreaSlugs, useScreenReads } from "@/lib/app";
 import { age } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import { Icon, PageMark, Stone, viewIcon } from "@/components/icons";
@@ -33,14 +33,7 @@ export function AreaScreen({ slug }: { slug: string }) {
   // The activity and recent changes come with the area's own read; the rest is in the outline already.
   // The card waits for that read (or its failure) and draws once: drawn early, the summary and Recent arrived later and
   // pushed Tables and Pages down under a finger (Keith, 19 Dec). A later read, after the outline changes, swaps in place.
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let live = true;
-    api<AreaIndex>("area", { area: slug }).then((x) => { if (live) setIndex(x); }).catch(() => { /* the card shows what the outline has */ })
-      .finally(() => { if (live) setReady(true); });
-    const cap = setTimeout(() => setReady(true), HOLD_MS); // a dying connection doesn't keep the card blank
-    return () => { live = false; clearTimeout(cap); };
-  }, [slug, outline]);
+  const ready = useScreenReads(slug, (current) => api<AreaIndex>("area", { area: slug }).then((x) => { if (current()) setIndex(x); }));
   if (!outline) return <><TopBar /><main id="main" className="area idx"><Bones kind="area" /></main></>;
   if (!area) return <Missing what={`There's no area called "${slug}".`} />;
   const tables = area.collections.filter((c) => !HIDDEN.has(c.slug));
