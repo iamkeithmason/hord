@@ -7,6 +7,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 // No delete tool: rows end as Done or Dropped. Writes are capped at 300 an hour. Every call is logged in hord.events.
 // Auth: see _shared/auth.ts. OAuth clients find the authorisation server through the protected-resource metadata.
 import { caller } from "../_shared/auth.ts";
+import { passHome } from "../_shared/region.ts";
 import { findProp, fold, HordError, TINTS } from "../_shared/model.ts";
 import {
   Actor, Collection, createPage, createRecords, duplicateRecord, fetchRecord, getCollection, getVersion, getViews, linkedFrom, listCollections,
@@ -643,6 +644,8 @@ const resourceMetadata = () => new Response(JSON.stringify({
 Deno.serve(async (req: Request) => {
   try {
     if (new URL(req.url).pathname.endsWith("/.well-known/oauth-protected-resource")) return resourceMetadata();
+    const answered = await passHome(req, RESOURCE);
+    if (answered) return answered;
     const who = await caller(req, { staticToken: true });
     if (who === "forbidden") {
       return new Response(JSON.stringify({ error: "forbidden: this account isn't Hord's owner" }), { status: 403, headers: { "content-type": "application/json" } });
