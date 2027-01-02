@@ -15,7 +15,7 @@ import { catchUp, hideSummary, setSummaries, summaryOf } from "../_shared/summar
 import { importKindle } from "../_shared/kindle_import.ts";
 import { coverPictures, setCover, withCoverUrl } from "../_shared/covers.ts";
 import { areaIndex } from "../_shared/areas.ts";
-import { answerShelf, createArea, home, setSummary, setTemplate, shelf } from "../_shared/home.ts";
+import { answerShelf, createArea, home, setSummary, setTemplate, shelf, suggested } from "../_shared/home.ts";
 
 const ALLOWED_ORIGINS = (Deno.env.get("HORD_APP_ORIGINS") ?? "https://hord-keith.vercel.app,http://localhost:4173").split(",");
 const APP: Actor = { actor: "keith", via: "app" };
@@ -35,18 +35,21 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   collections: async () => listCollections(),
   collection: async (b) => {
     const c = await getCollection(b.collection);
-    const [t] = await sql`select * from hord.collections where id = ${c.id}`;
+    const [[t], views] = await Promise.all([sql`select * from hord.collections where id = ${c.id}`, getViews(c.id)]);
     if (t?.summaries) catchUp(c.id); // HORD-104: any long row still waiting for its summary
-    return { ...c, template: t?.template ?? "", summaries: !!t?.summaries, views: await getViews(c.id) };
+    return { ...c, template: t?.template ?? "", summaries: !!t?.summaries, views };
   },
   query: async (b) => queryRecords(await getCollection(b.collection), b, 300), // the app reads whole views
   search: async (b) => searchRecords(b.query, b.collection, b.limit ?? 30),
   fetch: async (b) => {
     const { record, collection } = await fetchRecord(b.id);
-    if (!collection) return { ...(await withCoverUrl(await pageOut(record))), notes: await openNotes(record.id) }; // HORD-144: notes come with the read
-    const [linked] = await withLinks([record], collection);
+    if (!collection) { // HORD-144: notes come with the read
+      const [page, notes] = await Promise.all([pageOut(record).then(withCoverUrl), openNotes(record.id)]);
+      return { ...page, notes };
+    }
+    const [[linked], linked_from, notes, summary] = await Promise.all([withLinks([record], collection), linkedFrom(record.id), openNotes(record.id), summaryOf(record.id)]);
     return { ...recordOut(linked, collection), pinned: !!record.pinned, created_at: record.created_at, updated_at: record.updated_at,
-      linked_from: await linkedFrom(record.id), notes: await openNotes(record.id), summary: await summaryOf(record.id) }; // HORD-85: rows list what links to them too
+      linked_from, notes, summary }; // HORD-85: rows list what links to them too
   },
   // HORD-115: what names a page or row without linking it, asked for once the page is showing.
   mentions: async (b) => { const { record } = await fetchRecord(b.id); return { rows: await mentionedIn(record.id, record.title) }; },
@@ -67,7 +70,8 @@ const ACTIONS: Record<string, (b: any, who: string) => Promise<unknown>> = {
   hide_summary: async (b) => hideSummary(b, APP),
   outline: async () => outline(),
   area: async (b) => areaIndex(b),
-  home: async () => home(),
+  home: async (b) => home(b),
+  suggested: async () => ({ shelves: await suggested() }),
   shelf: async (b) => shelf(b),
   shelf_answer: async (b) => answerShelf(b, APP),
   area_summary: async (b) => setSummary(b, APP),

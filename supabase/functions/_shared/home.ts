@@ -84,25 +84,37 @@ async function tablesWhere(where: any): Promise<Item[]> {
   }));
 }
 
-export async function home() {
-  const areas = await sql`
+type HomeShelf = { key: string; title: string; kind: "kept" | "suggested"; items: Item[]; total: number };
+
+// quick leaves the suggested shelves out: working them out reads 1,500 texts, so the app asks for them on their own once
+// home is showing (2 Jan 2027). Without it home answers whole, as before.
+export async function home(args: { quick?: boolean } = {}) {
+  const answers = stored();
+  const [areas, kept, more, latest] = await Promise.all([homeAreas(), answers.then(keptShelves),
+    args.quick === true ? [] : answers.then(suggested), recent()]);
+  return { areas, shelves: [...kept, ...more], recent: latest };
+}
+
+const homeAreas = () => sql`
     select a.slug, a.summary,
       (select count(*)::int from hord.records r where r.area_id = a.id and r.collection_id is null) as pages,
       (select count(*)::int from hord.collections c where c.area_id = a.id) as tables
     from hord.areas a where a.slug <> all(${HIDDEN_AREAS}) order by a.position, a.name`;
 
-  const answers = await stored();
+async function keptShelves(answers: { rule: string; state: string }[]): Promise<HomeShelf[]> {
   const kept = answers.filter((x) => x.state === "kept").map((x) => x.rule);
-  const shelves: { key: string; title: string; kind: "kept" | "suggested"; items: Item[]; total: number }[] = [];
-  for (const key of ["pinned", "drafts", ...kept]) {
-    const s = parseShelf(key);
-    if (!s) continue;
-    const { items, total } = await shelfItems(key, SHELF);
-    if (!items.length && key !== "pinned") continue;
-    shelves.push({ key, kind: "kept", total, items,
-      title: s.kind === "pinned" ? "Pinned" : s.kind === "drafts" ? "Drafts left unfinished" : `Pages that mention ${s.name}` });
-  }
+  const keys = ["pinned", "drafts", ...kept].filter((key) => parseShelf(key));
+  const read = await Promise.all(keys.map((key) => shelfItems(key, SHELF)));
+  return keys.flatMap((key, i) => {
+    const s = parseShelf(key)!, { items, total } = read[i];
+    if (!items.length && key !== "pinned") return [];
+    return [{ key, kind: "kept" as const, total, items,
+      title: s.kind === "pinned" ? "Pinned" : s.kind === "drafts" ? "Drafts left unfinished" : `Pages that mention ${s.name}` }];
+  });
+}
 
+export async function suggested(known?: { rule: string; state: string }[]): Promise<HomeShelf[]> {
+  const answers = known ?? await stored();
   // Suggested: names shared by three or more recent pages and rows, not already kept or hidden. At most two at a time.
   const texts = await sql`select r.id, r.title, r.body, r.collection_id from hord.records r left join hord.collections c on c.id = r.collection_id
     left join hord.areas a on a.id = coalesce(r.area_id, c.area_id)
@@ -110,13 +122,11 @@ export async function home() {
   const skip = answers.map((x) => x.rule.replace(/^mentions:/, ""));
   // HORD-74: a name must reach more than one table (pages count as one), and near-twin shelves merge.
   const named = sharedNames(texts.map((t: any) => ({ id: t.id, text: `${leadWithQuote(t.title)}\n${leadWithQuote(t.body ?? "")}`, group: t.collection_id })), 3, skip, 2);
-  for (const s of pickShelves(named, 2)) {
+  return await Promise.all(pickShelves(named, 2).map(async (s) => {
     const key = `mentions:${s.name}`;
     const { items, total } = await shelfItems(key, SHELF);
-    shelves.push({ key, kind: "suggested", title: mentionTitle(s.names), items, total });
-  }
-
-  return { areas, shelves, recent: await recent() };
+    return { key, kind: "suggested" as const, title: mentionTitle(s.names), items, total };
+  }));
 }
 
 // What a change was, in a word or two, from the event log's action.

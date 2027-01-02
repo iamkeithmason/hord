@@ -380,13 +380,15 @@ const HANDLERS: Record<string, (a: any) => Promise<unknown>> = {
     if (/^hord:\/\/docs\/markdown$/i.test(id.trim())) return MARKDOWN_GUIDE;
     if (/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) || /^[a-z]+-\d+$/i.test(id.trim())) {
       const { record, collection } = await fetchRecord(id);
-      if (!collection) return { ...(await pageOut(record)), notes: await openNotes(record.id) };
-      const [linked] = await withLinks([record], collection);
+      if (!collection) {
+        const [page, notes] = await Promise.all([pageOut(record), openNotes(record.id)]);
+        return { ...page, notes };
+      }
+      const [[linked], notes, summary, linked_from] = await Promise.all([
+        withLinks([record], collection), openNotes(record.id), summaryOf(record.id), linkedFrom(record.id)]);
       return {
         ...recordOut(linked, collection),
-        notes: await openNotes(record.id),
-        summary: await summaryOf(record.id),
-        linked_from: await linkedFrom(record.id),
+        notes, summary, linked_from,
         created_at: new Date(record.created_at).toISOString(),
         updated_at: new Date(record.updated_at).toISOString(),
       };

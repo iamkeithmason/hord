@@ -132,9 +132,9 @@ def run():
 
         # Skeletons.
         for w in (390, 1280):
-            for what, path, at in (("home", "/", 1100), ("area", "/a/work", 1100), ("table", "/c/parked-actions", 1100), ("page", "/r/" + U.PAGE1, 500), ("bin", "/bin", 500)):
+            for what, path, at in (("home", "/", 500), ("area", "/a/work", 500), ("table", "/c/parked-actions", 1100), ("page", "/r/" + U.PAGE1, 500), ("bin", "/bin", 500)):
                 page = open_at(path, w=w, wait=900)
-                page.wait_for_timeout(at)  # where the outline comes first it is in, and the screen's own read isn't
+                page.wait_for_timeout(at)  # home and an area read beside the outline, so one wait brings both; a table reads its rows after its columns
                 U.check(page.locator(".bones:visible").count() > 0, f"{w} {what}: a skeleton while it loads")
                 over = page.evaluate("document.documentElement.scrollWidth - innerWidth")
                 U.check(over <= 0, f"{w} {what}: the skeleton fits the screen ({over} px over)")

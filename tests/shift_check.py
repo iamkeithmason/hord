@@ -18,9 +18,10 @@ from playwright.sync_api import sync_playwright
 
 # Each read waits about as long as hord-api does from a phone; the outline comes back last, as on a cold start.
 SLOW = r"""(() => {
-  const wait = { outline: 700, home: 500, area: 500, collection: 400, query: 900, fetch: 600, mentions: 400 };
+  const wait = { outline: 700, home: 500, suggested: 900, area: 500, collection: 400, query: 900, fetch: 600, mentions: 400 };
   const t = window.__HORD_TEST__, api = t.api;
-  t.api = async (a, b) => { await new Promise((r) => setTimeout(r, wait[a] ?? 300)); return api(a, b); };
+  window.__ASKED__ = [];
+  t.api = async (a, b) => { window.__ASKED__.push(a); await new Promise((r) => setTimeout(r, wait[a] ?? 300)); return api(a, b); };
   window.__SHIFTS__ = [];
   const name = (n) => !n || !n.tagName ? String(n?.nodeName) : n.tagName.toLowerCase() + (n.id ? "#" + n.id : "")
     + (typeof n.className === "string" && n.className.trim() ? "." + n.className.trim().split(/\s+/).slice(0, 2).join(".") : "");
@@ -51,6 +52,10 @@ def run():
                 score = sum(s["v"] for s in shifts)
                 moved = [x for s in shifts if s["v"] > 0.001 for x in s["src"]][:3]
                 U.check(score < BAR, f"{w} {what}: nothing moves while it loads (CLS {score:.3f}) {moved if moved else ''}")
+                # Home and an area ask for their own reads beside the outline, once, rather than after it (2 Jan 2027).
+                if what in ("home", "area"):
+                    asked = page.evaluate("window.__ASKED__")
+                    U.check(asked.count(what) == 1 and asked.index(what) <= 2, f"{w} {what}: its read goes out beside the outline's, once ({asked[:5]})")
                 page.close()
             # Coming back home after a visit draws it once too, not in stages.
             page = ctx.new_page()

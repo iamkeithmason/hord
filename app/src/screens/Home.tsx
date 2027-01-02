@@ -5,7 +5,7 @@ import { wordSize } from "@/lib/words";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Picture } from "@/components/GalleryView";
 import { api } from "@/lib/api";
-import { areaOf, collectionOf, HIDDEN, HOLD_MS, useApp } from "@/lib/app";
+import { areaOf, collectionOf, HIDDEN, useApp, useScreenReads } from "@/lib/app";
 import { age, duePhrase } from "@/lib/dates";
 import { A, useNav } from "@/lib/nav";
 import type { Hit, HomeData, Item, Rec, Shelf } from "@/lib/types";
@@ -39,20 +39,18 @@ export function Home() {
   // back (or failed), so the screen arrives once and nothing moves under a finger already on its way (Keith, 19 Dec:
   // cards drawn early were pushed down by the ones that came later, and a tap landed on the wrong one).
   const [parked, setParked] = useState<ParkedRows | null>(null);
-  const [ready, setReady] = useState(false);
-  const load = () => api<HomeData>("home", {}).then(setData).catch(() => { /* the outline still draws areas and Pinned */ });
+  // Suggested shelves are worked out from every recent text, so they come on their own once the rest is in. They sit last on
+  // the page, so nothing moves when they arrive.
+  const [suggested, setSuggested] = useState<Shelf[]>([]);
+  const load = async () => {
+    await api<HomeData>("home", { quick: true }).then(setData).catch(() => { /* the outline still draws areas and Pinned */ });
+    void api<{ shelves: Shelf[] }>("suggested").then((r) => setSuggested(r.shelves)).catch(() => { /* home is whole without them */ });
+  };
   const parkedTable = outline?.loose.find((c) => c.slug === PARKED);
-  useEffect(() => {
-    if (!outline) return;
-    let live = true;
-    const rows = parkedTable ? api<ParkedRows>("query", {
-      collection: PARKED, filter: [{ key: "status", op: "group_is_not", value: "complete" }],
-      sort: [{ key: "updated_at", dir: "desc" }], limit: 100,
-    }).then((r) => { if (live) setParked(r); }).catch(() => { /* home still draws without it */ }) : null;
-    Promise.allSettled([load(), rows]).then(() => { if (live) setReady(true); });
-    const cap = setTimeout(() => setReady(true), HOLD_MS); // a dying connection doesn't keep home blank
-    return () => { live = false; clearTimeout(cap); };
-  }, [outline]);
+  const ready = useScreenReads("home", (current) => Promise.all([load(), !outline || parkedTable ? api<ParkedRows>("query", {
+    collection: PARKED, filter: [{ key: "status", op: "group_is_not", value: "complete" }],
+    sort: [{ key: "updated_at", dir: "desc" }], limit: 100,
+  }).then((r) => { if (current()) setParked(r); }).catch(() => { /* home still draws without it */ }) : null]));
 
   useEffect(() => {
     const words = q.trim();
@@ -81,7 +79,8 @@ export function Home() {
     items: outline.pinned.map((p) => ({ kind: p.kind === "collection" ? "table" : p.kind === "record" ? "row" : "page", id: p.id, title: p.title,
       excerpt: "", where: p.where ?? null, icon: p.icon ?? null, updated_at: "" })),
   }] : [];
-  const shelves = (data?.shelves ?? early).filter((s) => s.items.length > 0);
+  const main = data?.shelves ?? early;
+  const shelves = [...main, ...suggested.filter((s) => main.every((m) => m.key !== s.key))].filter((s) => s.items.length > 0);
   const slugs = areas.map((a) => a.slug);
   // HORD-128: areas whose name or summary starts a word with what's typed come first, as their gems.
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
